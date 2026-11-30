@@ -31,8 +31,9 @@ jobs:
         run: |
           node build.js
           mkdir -p _site
-          cp index.html app.html _site/
+          cp -r index.html app.html sw.js manifest.webmanifest icon.svg vendor _site/
           touch _site/.nojekyll
+          (cd _site && zip -qr ../mostabeen-offline.zip index.html app.html manifest.webmanifest icon.svg vendor) && mv mostabeen-offline.zip _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

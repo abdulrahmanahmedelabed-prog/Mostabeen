@@ -13,7 +13,6 @@
   /* ---------- (1a) Qualtrics ---------- */
   const QX_META = ['startdate', 'enddate', 'status', 'ipaddress', 'progress', 'duration (in seconds)', 'finished', 'recordeddate', 'responseid',
     'recipientlastname', 'recipientfirstname', 'recipientemail', 'externalreference', 'locationlatitude', 'locationlongitude', 'distributionchannel', 'userlanguage'];
-  const QX_CODE = /^(Q\d+|QID\d+)([_.#\-][\w.#\-]+)*$/i;
   // Returns {rows, step} or null. Row 3 of a Qualtrics export is {"ImportId":"QID1"} in every cell; some exports omit it.
   function fixQualtrics(rows){
     if (rows.length < 4) return null;
@@ -23,9 +22,10 @@
     if (filled.length >= 2 && ids.length >= .8 * filled.length) drop = 2;
     else {
       // two-row variant: codes in row 1, the same metadata spelled out in row 2 ("StartDate" / "Start Date")
-      const codes = r0.filter(Boolean), meta = [];
+      // (question codes are often renamed by the survey author, so they are not required to look like Q1)
+      const meta = [];
       r0.forEach((v, j) => { if (QX_META.includes(v.toLowerCase())) meta.push(j); });
-      const allCodes = codes.length >= 4 && codes.every(v => QX_META.includes(v.toLowerCase()) || QX_CODE.test(v));
+      const allCodes = r0.filter(Boolean).length >= 4 && !r1.some(numLike);
       const echoed = meta.filter(j => r1[j] && r1[j].replace(/\s+/g, '').toLowerCase() === r0[j].replace(/\s+/g, '').toLowerCase()).length;
       if (allCodes && meta.length >= 3 && echoed >= 3 && echoed >= .8 * meta.length && rows.length >= 4) drop = 1;
     }
@@ -67,6 +67,17 @@
       if (isResp(r1[j])) continue;
       const vs = new Set(body.map(r => flat(cell(r && r[j]))).filter(Boolean));
       if (vs.has(r1[j]) && vs.size > 1) return null;
+    }
+    if (!hasToken) {
+      // free text under an unnamed column (names, comments) would make row 2 a data row: require answers that recur
+      let filledCells = 0, recurring = 0;
+      for (let j = 0; j < w; j++) {
+        if (!grouped(j)) continue;
+        const cnt = new Map();
+        for (const r of body) { const v = flat(cell(r && r[j])); if (v) cnt.set(v, (cnt.get(v) || 0) + 1); }
+        for (const [v, c] of cnt) { filledCells += c; if (c >= 2 || numLike(v) || v === r1[j]) recurring += c; }
+      }
+      if (filledCells < 2 || recurring < .5 * filledCells) return null;
     }
     const seen = new Set(), head = [], groups = new Set();
     for (let j = 0; j < w; j++) {
@@ -116,6 +127,7 @@
     { name: ',', has: s => /,(?!\d{3}(?!\d))/.test(s), split: s => s.split(/,(?!\d{3}(?!\d))/) },
   ];
   // Returns {delim, options:[label…]} when the values look like a multi-select question, else null.
+  const optKey = s => s.toLowerCase();   // «Email» and «email» are one option
   function detectMulti(values){
     const cells = values.map(cell).filter(Boolean), n = cells.length;
     if (n < 6) return null;
@@ -123,28 +135,31 @@
     for (const d of DELIMS) {
       const withD = cells.filter(d.has).length;
       if (withD < 3 || withD < .2 * n) continue;
-      const freq = new Map(), combos = new Map(), sizes = new Set();
+      const freq = new Map(), combos = new Map(), sizes = new Set(), label = new Map(), first = new Set(), later = new Set();
       let dupCells = 0, tokens = 0, bad = false;
       for (const c of cells) {
-        const parts = d.split(c).map(flat).filter(Boolean), set = new Set(parts);
+        const raw = d.split(c).map(flat).filter(Boolean), parts = raw.map(optKey), set = new Set(parts);
         if (!parts.length) { bad = true; break; }
         if (set.size < parts.length) dupCells++;
         sizes.add(set.size);
         const key = [...set].sort().join('\u0001');
+        parts.forEach((p, i) => { if (!label.has(p)) label.set(p, raw[i]); (i ? later : first).add(p); });
         for (const p of set) { freq.set(p, (freq.get(p) || 0) + 1); tokens++; if (!combos.has(p)) combos.set(p, new Set()); combos.get(p).add(key); }
       }
       if (bad) continue;
       const opts = [...freq.keys()], K = opts.length;
+      // "job title, department": each word keeps its place. A ticked option comes first or later depending on what else was ticked.
+      if (opts.filter(o => first.has(o) && later.has(o)).length < (K >= 4 ? 2 : 1)) continue;
       if (K < 2 || K > 15 || K > n / 2) continue;                              // small vocabulary
       if (sizes.size < 2) continue;                                            // "city, country": always the same number of parts
       if (dupCells > .02 * n) continue;                                        // an option is never ticked twice
-      if (opts.some(o => o.length > 60 || o.split(' ').length > 8)) continue;  // sentences, not options
+      if (opts.some(o => o.length > 60 || o.split(' ').length > 8 || /@|https?:/.test(o))) continue;  // sentences, not options
       if (opts.every(numLike)) continue;
       const recur = opts.reduce((s, o) => s + (freq.get(o) >= 2 ? freq.get(o) : 0), 0);
       if (recur < .9 * tokens) continue;                                       // options recur across rows
       if (opts.filter(o => combos.get(o).size >= 2).length < .5 * K) continue; // options combine freely ("نعم، دائماً" does not)
       opts.sort((a, b) => freq.get(b) - freq.get(a));
-      return { delim: d, options: opts, counts: opts.map(o => freq.get(o)), answered: n };
+      return { delim: d, keys: opts, options: opts.map(o => label.get(o)), counts: opts.map(o => freq.get(o)), answered: n };
     }
     return null;
   }
@@ -159,8 +174,8 @@
         const m = plan[j], v = r ? r[j] : '';
         if (!m) { o.push(v == null ? '' : v); continue; }
         if (i === 0) { const h = flat(cell(v)); m.options.forEach(op => o.push(h + ': ' + op)); continue; }
-        const c = cell(v), set = c ? new Set(m.delim.split(c).map(flat)) : null;
-        m.options.forEach(op => o.push(!set ? '' : set.has(op) ? YES : NO));
+        const c = cell(v), set = c ? new Set(m.delim.split(c).map(flat).map(optKey)) : null;
+        m.keys.forEach(k => o.push(!set ? '' : set.has(k) ? YES : NO));
       }
       return o;
     });
@@ -193,18 +208,19 @@
     return parts.join('، ');
   }
   function stepHTML(s){
-    if (s.kind === 'qualtrics') return `<div class="check"><span class="pill ok">عناوين</span><div><b>تصدير Qualtrics بعدة صفوف عناوين</b><small>اعتُمد نص السؤال عنواناً لـ ${num(s.renamed)} عموداً (والرمز حيث لا نص)، وحُذف ${num(s.dropped)} من صفوف العناوين الزائدة حتى لا تُحسب استجابات.</small></div></div>`;
-    if (s.kind === 'tworow') return `<div class="check"><span class="pill ok">عناوين</span><div><b>صفّا عناوين (نمط SurveyMonkey)</b><small>دُمج الصفان في عنوان واحد بصيغة «السؤال — الخيار» لـ ${num(s.merged)} عموداً ضمن ${num(s.groups)} سؤالاً، وحُذف صف العناوين الثاني.</small></div></div>`;
+    if (s.kind === 'qualtrics') return `<div class="check"><span class="pill ok">عناوين</span><div><b>تصدير Qualtrics بعدة صفوف عناوين</b><br><small class="muted">اعتُمد نص السؤال عنواناً لـ ${num(s.renamed)} من الأعمدة (والرمز حيث لا نص)، وحُذف ${num(s.dropped)} من صفوف العناوين الزائدة حتى لا تُحسب استجابات.</small></div></div>`;
+    if (s.kind === 'tworow') return `<div class="check"><span class="pill ok">عناوين</span><div><b>صفّا عناوين (نمط SurveyMonkey)</b><br><small class="muted">دُمج الصفان في عنوان واحد بصيغة «السؤال — الخيار» لـ ${num(s.merged)} من الأعمدة (عدد الأسئلة: ${num(s.groups)})، وحُذف صف العناوين الثاني.</small></div></div>`;
     const rows = s.questions.map(q => `<tr><td>${esc(q.q)}</td><td>${q.delim ? esc(q.delim) : 'عمود لكل خيار'}</td><td class="n">${q.options}</td><td class="n">${q.answered}</td><td class="small">${q.labels ? q.labels.map((l, i) => esc(l) + ' ' + num('(' + q.counts[i] + ')')).join(' · ') : '<span class="muted">كما في الملف</span>'}</td></tr>`).join('');
     const title = s.kind === 'expand' ? 'اختيار متعدد في خلية واحدة' : 'اختيار متعدد موزَّع على أعمدة';
     const what = s.kind === 'expand' ? 'فُصل كل سؤال إلى عمود «نعم/لا» لكل خيار وحُذف العمود الأصلي. الخلية الفارغة تبقى فارغة.' : 'وُحّدت القيم إلى «نعم/لا». من ترك أعمدة السؤال كلها فارغة يبقى فارغاً.';
-    return `<div class="check"><span class="pill ok">اختيار متعدد</span><div><b>${title}</b><small>${what}</small></div></div>
+    return `<div class="check"><span class="pill ok">اختيار متعدد</span><div><b>${title}</b><br><small class="muted">${what}</small></div></div>
       <div class="scroll"><table><thead><tr><th>السؤال</th><th>الفاصل</th><th class="n">الخيارات</th><th class="n">المجيبون</th><th>الخيارات (عدد من اختارها)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function render(){
     const toggle = `<label class="row small" for="ingest-auto"><input type="checkbox" id="ingest-auto" ${auto ? 'checked' : ''}> تهيئة الملف تلقائياً عند التحميل</label>`;
     const note = `<p class="muted small">الكشف يعتمد على نمط واضح فقط: صف معرّفات Qualtrics، أو خلايا عناوين مدموجة فوق صف خيارات، أو خيارات قليلة تتكرر بفاصل ثابت. الأنماط الملتبسة تُترك كما هي، ولا نميّز في الأعمدة الموزَّعة بين من لم يختر شيئاً ومن تخطّى السؤال. إن بدا التغيير خاطئاً فأوقف التهيئة من المربع أعلاه.</p>`;
-    if (!last) return `<div class="sheet"><header><h2>تهيئة الملف</h2>${toggle}</header><p class="muted">لم يُحمَّل ملف بعد.</p>${note}</div>`;
+    // the core may reject a file after preprocess ran (too few rows): the log then describes a file that is not on screen
+    if (!last || (typeof S !== 'undefined' && S.name !== last.name)) return `<div class="sheet"><header><h2>تهيئة الملف</h2>${toggle}</header><p class="muted">لا يوجد سجل تهيئة للجدول المعروض حالياً.</p>${note}</div>`;
     const L = last, changed = L.steps.length > 0;
     const hdr = L.steps.reduce((s, x) => s + (x.dropped || 0), 0), qs = L.steps.reduce((s, x) => s + (x.questions ? x.questions.length : 0), 0);
     const body = !auto ? '<p class="muted">التهيئة التلقائية متوقفة: قُرئ الملف كما هو، بصف عناوين واحد ودون فصل الاختيار المتعدد.</p>'
@@ -213,8 +229,8 @@
     return `<div class="sheet"><header><h2>تهيئة الملف</h2>${toggle}</header>
       <p class="muted small">ما أُجري على «${esc(L.name)}» قبل تحليله.</p>
       <div class="tiles">
-        <div class="tile"><span class="k">الأعمدة</span><span class="v">${L.after.cols}</span><span class="s">${changed ? 'كانت ' + L.before.cols : 'دون تغيير'}</span></div>
-        <div class="tile"><span class="k">صفوف العناوين المحذوفة</span><span class="v">${hdr}</span><span class="s">الصفوف ${L.before.rows} ← ${L.after.rows}</span></div>
+        <div class="tile"><span class="k">الأعمدة</span><span class="v">${L.after.cols}</span><span class="s">${L.after.cols !== L.before.cols ? 'كانت ' + L.before.cols : 'العدد لم يتغير'}</span></div>
+        <div class="tile"><span class="k">صفوف العناوين المحذوفة</span><span class="v">${hdr}</span><span class="s">صفوف الملف مع العناوين: ${L.before.rows} ← ${L.after.rows}</span></div>
         <div class="tile"><span class="k">أسئلة اختيار متعدد عولجت</span><span class="v">${qs}</span><span class="s">${qs ? 'عمود «نعم/لا» لكل خيار' : 'لا يوجد'}</span></div>
       </div>
       ${body}${note}</div>`;
@@ -233,7 +249,7 @@
     change(t){
       if (!t || t.id !== 'ingest-auto') return false;
       auto = t.checked;
-      if (raw) loadTable(raw, rawName, S.sample, !!S.book); else render();
+      if (raw && rawName === S.name) loadTable(raw, rawName, S.sample, !!S.book); else render();
       return true;
     },
     report(){

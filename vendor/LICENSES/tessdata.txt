@@ -1,0 +1,3 @@
+ara.traineddata and eng.traineddata (tessdata_best, integer) are from the tesseract-ocr/tessdata_best project,
+redistributed through the @tesseract.js-data npm packages, under the Apache License 2.0.
+https://github.com/tesseract-ocr/tessdata_best
