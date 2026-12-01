@@ -76,9 +76,9 @@ ok('text-noalt', M.issuesFor({ width: 2000, height: 2000, ocr: { words: 40 } }, 
   ok('skewAngle 0 on straight lines', Math.abs(M.skewAngle({ data: flat, width: W, height: H })) < .3); }
 { const wd = (text, x0, y0, x1, y1, c = 90) => ({ text, bbox: { x0, y0, x1, y1 }, confidence: c });
   // two Arabic columns: right column must come first, each top-to-bottom
-  const r = M.readingOrder([wd('أ1', 600, 10, 650, 30), wd('أ2', 520, 10, 590, 30), wd('ب1', 600, 50, 650, 70), wd('ب2', 520, 50, 590, 70),
-    wd('ج1', 200, 10, 250, 30), wd('ج2', 120, 10, 190, 30), wd('د1', 200, 50, 250, 70), wd('د2', 120, 50, 190, 70)], true);
-  ok('readingOrder two columns RTL', r.text === 'أ1 أ2\nب1 ب2\n\nج1 ج2\nد1 د2' && r.columns === 2);
+  const col = (p, x, y) => [wd(p + '1', x + 160, y, x + 210, y + 20), wd(p + '2', x + 80, y, x + 150, y + 20), wd(p + '3', x, y, x + 70, y + 20)];
+  const r = M.readingOrder([...col('أ', 440, 10), ...col('ب', 440, 50), ...col('ج', 0, 10), ...col('د', 0, 50)], true);
+  ok('readingOrder two columns RTL', r.text === 'أ1 أ2 أ3\nب1 ب2 ب3\n\nج1 ج2 ج3\nد1 د2 د3' && r.columns === 2);
   // Latin run inside an Arabic line keeps its left-to-right order; duplicated box keeps the confident word
   const m = M.readingOrder([wd('استخدمنا', 500, 10, 600, 30), wd('Microsoft', 300, 10, 390, 30), wd('Excel', 400, 10, 480, 30), wd('اليوم', 200, 10, 280, 30), wd('Exce1', 401, 10, 479, 30, 40)], true);
   ok('readingOrder LTR run + dedupe', m.text === 'استخدمنا Microsoft Excel اليوم');
@@ -87,5 +87,5 @@ ok('text-noalt', M.issuesFor({ width: 2000, height: 2000, ocr: { words: 40 } }, 
   ok('readingOrder table rows', t.table && t.text === 'الإدارة | العدد\nالمالية | 45');
   ok('readingOrder repeated line dropped', M.readingOrder([wd('سطر', 100, 10, 200, 30), wd('مكرر', 0, 10, 90, 30), wd('سطر', 100, 50, 200, 70), wd('مكرر', 0, 50, 90, 70)]).text === 'سطر مكرر'); }
 // CER: python reference — Levenshtein('كتاب جميل', 'كتب جميلة') = 2 over 9 characters
-ok('cer', close(M.cer('كتب  جميلة', 'كتاب جميل'), 2 / 9, 1e-12) && M.cer('', '') === 0);
+close('cer', M.cer('كتب  جميلة', 'كتاب جميل'), 2 / 9, 1e-12); ok('cer empty', M.cer('', '') === 0);
 done();

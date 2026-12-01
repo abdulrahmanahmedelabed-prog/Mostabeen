@@ -163,12 +163,12 @@
     return { data: o, width: w, height: h }; }
   // Median height of text lines from the row-ink profile of a binarised image (px); null when no lines are found.
   function lineHeight(g, t){ const w = g.width, h = g.height, d = g.data, rows = new Float64Array(h); t = t == null ? otsu(g) : t;
-    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] < t) c++; rows[y] = c > w * .5 ? 0 : c; }
+    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] <= t) c++; rows[y] = c > w * .5 ? 0 : c; }
     const mx = Math.max(...rows), runs = []; let s = -1; for (let y = 0; y <= h; y++){ const on = y < h && rows[y] > mx * .03; if (on && s < 0) s = y; if (!on && s >= 0){ if (y - s >= 3) runs.push(y - s); s = -1; } }
     if (!runs.length) return null; runs.sort((a, b) => a - b); return runs[runs.length >> 1]; }
   // Skew angle (degrees) maximising the variance of the row-ink projection (Postl 1986), searched in [-max, max].
   function skewAngle(g, max = 6, step = .25){ const w = g.width, h = g.height, d = g.data, t = otsu(g), pts = [];
-    const sub = Math.max(1, Math.round(Math.sqrt(w * h / 3e5))); for (let y = 0; y < h; y += sub) for (let x = 0; x < w; x += sub) if (d[y * w + x] < t) pts.push(x, y);
+    const sub = Math.max(1, Math.round(Math.sqrt(w * h / 3e5))); for (let y = 0; y < h; y += sub) for (let x = 0; x < w; x += sub) if (d[y * w + x] <= t) pts.push(x, y);
     if (pts.length < 40) return 0; const cx = w / 2, cy = h / 2, score = a => { const r = a * Math.PI / 180, s = Math.sin(r), c = Math.cos(r), bins = new Map();
       for (let i = 0; i < pts.length; i += 2){ const b = Math.round(((pts[i + 1] - cy) * c - (pts[i] - cx) * s) / sub); bins.set(b, (bins.get(b) || 0) + 1); } let v = 0; bins.forEach(n => v += n * n); return v; };
     let best = 0, bs = score(0); for (let a = -max; a <= max + 1e-9; a += step){ const v = score(a); if (v > bs * 1.0001){ bs = v; best = a; } }
