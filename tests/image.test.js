@@ -88,4 +88,7 @@ ok('text-noalt', M.issuesFor({ width: 2000, height: 2000, ocr: { words: 40 } }, 
   ok('readingOrder repeated line dropped', M.readingOrder([wd('سطر', 100, 10, 200, 30), wd('مكرر', 0, 10, 90, 30), wd('سطر', 100, 50, 200, 70), wd('مكرر', 0, 50, 90, 70)]).text === 'سطر مكرر'); }
 // CER: python reference — Levenshtein('كتاب جميل', 'كتب جميلة') = 2 over 9 characters
 close('cer', M.cer('كتب  جميلة', 'كتاب جميل'), 2 / 9, 1e-12); ok('cer empty', M.cer('', '') === 0);
+// regression: an image that cannot be read/decoded must not look healthy (no metrics, one severity-5 'unreadable' issue)
+{ const iss = M.issuesFor({ name: 'x.png', error: 'تعذّر فك الصورة', metrics: null, width: 4000, height: 3000, unreadable: true });
+  ok('unreadable image flagged', iss.length === 1 && iss[0].id === 'unreadable' && iss[0].severity === 5); }
 done();

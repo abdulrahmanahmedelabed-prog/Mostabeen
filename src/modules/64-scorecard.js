@@ -14,6 +14,7 @@
     for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]){ const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
     return pts[pts.length - 1][1];
   }
+  const STW = s => ({ pass: 'مستوفى', ok: 'مستوفى', warn: 'يحتاج مراجعة', fail: 'غير مستوفى', na: 'لا ينطبق' }[s] || s);
   const fmtPts = pts => pts.map(p => `${p[0]}→${p[1]}`).join('، ');
 
   const GRADES = [['A', 85, 'ممتاز'], ['B', 70, 'جيد'], ['C', 55, 'مقبول'], ['D', 40, 'ضعيف'], ['E', -Infinity, 'حرج']];
@@ -237,12 +238,12 @@
     const dims = base.dims.filter(d => d.id !== 'access');
     const wa = checksScore(w.a11y), allA = (w.a11y || []).concat(base.acc.filter(c => c.id === 'alt' || c.id === 'lang'));
     dims.push(dim('wcag', 'إتاحة الوصول (الويب)', checksScore(allA), 1.25, 'WCAG 2.2 (فحوص آلية جزئية)', 'الدرجة = 100 × (المستوفى + 0.5×الجزئي) ÷ الفحوص المنطبقة',
-      allA.map(c => `${c.t}: ${c.status}${c.e ? ` (${c.e})` : ''}`).concat(wa == null ? ['لا فحوص إتاحة من وحدة الويب'] : [])));
+      allA.map(c => `${c.t}: ${STW(c.status)}${c.e ? ` (${c.e})` : ''}`).concat(wa == null ? ['لا فحوص إتاحة من وحدة الويب'] : [])));
     dims.push(dim('seo', 'أساسيات محركات البحث', checksScore(w.seo) ?? (w.title || w.description ? 50 * !!w.title + 50 * !!w.description : null), .5, 'إرشادات محركات البحث العامة (ممارسة)',
-      'الدرجة = 100 × (المستوفى + 0.5×الجزئي) ÷ الفحوص المنطبقة', (w.seo || []).map(c => `${c.t}: ${c.status}`).concat([w.title ? `العنوان: ${w.title}` : 'لا عنوان', w.description ? 'يوجد وصف' : 'لا وصف'])));
+      'الدرجة = 100 × (المستوفى + 0.5×الجزئي) ÷ الفحوص المنطبقة', (w.seo || []).map(c => `${c.t}: ${STW(c.status)}`).concat([w.title ? `العنوان: ${w.title}` : 'لا عنوان', w.description ? 'يوجد وصف' : 'لا وصف'])));
     const tr = w.trackers || [], pc = checksScore(w.privacy);
     dims.push(dim('webprivacy', 'خصوصية الزائر', (pc == null ? 100 : pc) - Math.min(40, 10 * tr.length), 1.5, 'ISO/IEC 29100 · مبادئ الموافقة على ملفات التعريف',
-      '(نسبة فحوص الخصوصية المستوفاة × 100، أو 100 بلا فحوص) − min(40، 10×عدد المتتبعات)', [`${tr.length} متتبع${tr.length ? ': ' + tr.join('، ') : ''}`].concat((w.privacy || []).map(c => `${c.t}: ${c.status}`)), 2));
+      '(نسبة فحوص الخصوصية المستوفاة × 100، أو 100 بلا فحوص) − min(40، 10×عدد المتتبعات)', [`${tr.length} متتبع${tr.length ? ': ' + tr.join('، ') : ''}`].concat((w.privacy || []).map(c => `${c.t}: ${STW(c.status)}`)), 2));
     const url = String(w.url || ''), https = /^https:/i.test(url), scripts = w.scripts || [];
     const hosts = new Set(scripts.map(s => { const m = String(s).match(/^(?:https?:)?\/\/([^/]+)/i); return m ? m[1].toLowerCase() : null; }).filter(Boolean));
     let own = ''; try { own = new URL(url).host.toLowerCase(); } catch (e) {} hosts.delete(own);

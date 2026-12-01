@@ -81,9 +81,9 @@
       const t1 = cand.map(o => benford1(o.xs)), t2 = cand.map(o => benford2(o.xs)), a1 = holm(t1.map(t => t.p)), a2 = holm(t2.map(t => t.p));
       cand.forEach((o, i) => { const r = t1[i], s = t2[i]; digitRows.push({ col: o.c.name, first: r, second: s, p1: a1[i], p2: a2[i] });
         if (a1[i] < .05 && r.mad > .012) flags.push(mk('benford1-' + i, `توزيع الخانة الأولى في «${o.c.name}» يبتعد عن قانون بنفورد`, r.mad > .015 ? 3 : 2, 'fabrication',
-          { m: `n = ${r.n}، χ² = ${r.chi.toFixed(2)} (د.ح 8)، p بعد تصحيح هولم = ${pS(a1[i])}، MAD = ${r4(r.mad)} (${r.band})`, th: 'p مصحح < 0.05 وMAD > 0.012 (نطاقات نيغريني: 0.006 / 0.012 / 0.015)', b: 'Benford 1938؛ Nigrini 2012 Benford’s Law' }, { col: o.c.name }));
+          { m: `n = ${r.n}، χ² = ${r.chi.toFixed(2)} (د.ح 8)، p بعد تصحيح هولم = ${pS(a1[i])}، MAD = ${r4(r.mad)} (${r.band})`, th: 'p مصحح < 0.05 وMAD > 0.012 (نطاقات نيغريني: 0.006 / 0.012 / 0.015)', b: 'قانون بنفورد (Benford 1938)؛ نطاقات المطابقة لنيغريني (Nigrini 2012)' }, { col: o.c.name }));
         if (s.n >= 100 && a2[i] < .05 && s.mad > .010) flags.push(mk('benford2-' + i, `توزيع الخانة الثانية في «${o.c.name}» يبتعد عن قانون بنفورد`, 2, 'fabrication',
-          { m: `n = ${s.n}، χ² = ${s.chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(a2[i])}، MAD = ${r4(s.mad)} (${s.band})`, th: 'p مصحح < 0.05 وMAD > 0.010 (نطاقات نيغريني للخانة الثانية: 0.008 / 0.010 / 0.012)', b: 'Nigrini 2012' }, { col: o.c.name })); });
+          { m: `n = ${s.n}، χ² = ${s.chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(a2[i])}، MAD = ${r4(s.mad)} (${s.band})`, th: 'p مصحح < 0.05 وMAD > 0.010 (نطاقات نيغريني للخانة الثانية: 0.008 / 0.010 / 0.012)', b: 'نطاقات المطابقة للخانة الثانية (Nigrini 2012)' }, { col: o.c.name })); });
       checks.push(chk('benford', 'اختبار بنفورد للخانة الأولى والثانية', flags.some(x => /^benford/.test(x.id)) ? 'warn' : 'pass', `${cand.length} عمود مؤهل؛ تصحيح هولم عبر الأعمدة.`));
     }
     /* last digit + heaping on integer-valued columns */
@@ -91,7 +91,7 @@
     if (!intCols.length) checks.push(chk('lastdigit', 'تجانس الخانة الأخيرة والتقريب (التكدّس)', 'na', 'لا يوجد عمود رقمي صحيح فيه 100 قيمة ≥ 10 على الأقل.'));
     else {
       const ld = intCols.map(o => lastDigit(o.xs)), ldOk = ld.map(t => t.n >= 100), hp = intCols.map(o => heaping(o.xs)), al = holm(ld.map(t => t.p)), ah = holm(hp.map(t => t.p)); let w = 0;
-      intCols.forEach((o, i) => { if (ldOk[i] && al[i] < .05){ w++; flags.push(mk('lastdigit-' + i, `الخانة الأخيرة في «${o.c.name}» غير متجانسة`, 2, 'fabrication', { m: `n = ${ld[i].n}، χ² = ${ld[i].chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(al[i])}`, th: 'p مصحح بهولم < 0.05 مقابل توزيع منتظم 10% (أعداد صحيحة ≥ 100)', b: 'Nigrini 2012 (last-digits test)؛ Beber & Scacco 2012' }, { col: o.c.name })); }
+      intCols.forEach((o, i) => { if (ldOk[i] && al[i] < .05){ w++; flags.push(mk('lastdigit-' + i, `الخانة الأخيرة في «${o.c.name}» غير متجانسة`, 2, 'fabrication', { m: `n = ${ld[i].n}، χ² = ${ld[i].chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(al[i])}`, th: 'p مصحح بهولم < 0.05 مقابل توزيع منتظم 10% (أعداد صحيحة ≥ 100)', b: 'اختبار الخانة الأخيرة (Nigrini 2012؛ Beber & Scacco 2012)' }, { col: o.c.name })); }
         if (ah[i] < .05 && hp[i].whipple > 125){ w++; flags.push(mk('heap-' + i, `تقريب مفرط إلى 0 أو 5 في «${o.c.name}»`, hp[i].whipple > 175 ? 3 : 2, 'fabrication', { m: `${pct(hp[i].share)} من ${hp[i].n} قيمة تنتهي بـ0 أو 5 (المتوقع 20%)، مؤشر ويبل = ${hp[i].whipple.toFixed(0)}، p مصحح = ${pS(ah[i])}`, th: 'مؤشر ويبل > 125 وp مصحح < 0.05', b: 'مؤشر ويبل (الأمم المتحدة، تقييم جودة بيانات العمر)' }, { col: o.c.name })); } });
       checks.push(chk('lastdigit', 'تجانس الخانة الأخيرة والتقريب (التكدّس)', w ? 'warn' : 'pass', `${intCols.length} عمود صحيح القيم.`));
     }
@@ -100,20 +100,20 @@
     const straight = [], zz = [];
     if (scales.length >= 5){ rowsIdx.forEach(i => { const xs = scales.map(c => c.num[i]).filter(x => x != null); if (xs.length >= 5 && xs.every(x => x === xs[0])) straight.push(i); else if (zigzag(xs)) zz.push(i); });
       const sh = straight.length / n; if (straight.length) flags.push(mk('straight', `إجابات بخط مستقيم (القيمة نفسها لكل البنود) في ${straight.length} استجابة`, sh > .1 ? 3 : sh > .03 ? 2 : 1, 'fabrication',
-        { m: `${straight.length} من ${n} (${pct(sh)}) على ${scales.length} بنداً ترتيبياً`, th: '5 بنود مجابة على الأقل كلها بالقيمة نفسها', b: 'Meade & Craig 2012؛ ISO 20252:2019 (تحقق جودة بيانات المسوح)' }, { rows: straight }));
+        { m: `${straight.length} من ${n} (${pct(sh)}) على ${scales.length} بنداً ترتيبياً`, th: '5 بنود مجابة على الأقل كلها بالقيمة نفسها', b: 'رصد الإجابات غير المكترثة (Meade & Craig 2012)؛ ISO 20252:2019 (تحقق جودة بيانات المسوح)' }, { rows: straight }));
       if (zz.length) flags.push(mk('zigzag', `نمط متعرج أو دوري في ${zz.length} استجابة`, zz.length / n > .03 ? 2 : 1, 'fabrication',
-        { m: `${zz.length} من ${n}`, th: '6 بنود على الأقل بتناوب بفرق ≥ 2 كل خطوة أو تكرار دوري (1،2،3،1،2،3)', b: 'Meade & Craig 2012 (أنماط الإجابة غير المكترثة)' }, { rows: zz }));
+        { m: `${zz.length} من ${n}`, th: '6 بنود على الأقل بتناوب بفرق ≥ 2 كل خطوة أو تكرار دوري (1،2،3،1،2،3)', b: 'أنماط الإجابة غير المكترثة (Meade & Craig 2012)' }, { rows: zz }));
       checks.push(chk('patterns', 'الخط المستقيم والنمط المتعرج', straight.length || zz.length ? 'warn' : 'pass', `${scales.length} بنداً ترتيبياً.`));
     } else checks.push(chk('patterns', 'الخط المستقيم والنمط المتعرج', 'na', 'يلزم 5 بنود ترتيبية على الأقل.'));
     const vecCols = cols.filter(c => !['id', 'pii', 'ignore', 'text'].includes(c.type) && c !== dur);
     if (vecCols.length >= 5){ const V = rowsIdx.map(i => { const v = vecCols.map(c => c.raw[i]); return v.filter(x => x !== '').length >= .8 * v.length ? v : null; });
       const ex = nearDupClusters(V).exact; let exRows = [], seen = new Map(); V.forEach((v, i) => { if (!v) return; const k = v.join('\u0001'); if (seen.has(k)) exRows.push([seen.get(k) + 1, i + 1]); else seen.set(k, i); });
-      if (ex) flags.push(mk('dupexact', `${ex} استجابة مطابقة تماماً لاستجابة أخرى`, ex / n > .02 ? 3 : 2, 'duplication', { m: `${ex} تكرار على ${vecCols.length} عموداً (بلا المعرفات والبيانات الشخصية والمدة)`, th: 'تطابق كل القيم المجابة', b: 'ISO 20252:2019؛ Kuriakose & Robbins 2016' }, { pairs: exRows.slice(0, 50) }));
+      if (ex) flags.push(mk('dupexact', `${ex} استجابة مطابقة تماماً لاستجابة أخرى`, ex / n > .02 ? 3 : 2, 'duplication', { m: `${ex} تكرار على ${vecCols.length} عموداً (بلا المعرفات والبيانات الشخصية والمدة)`, th: 'تطابق كل القيم المجابة', b: 'ISO 20252:2019؛ نسبة التطابق القصوى بين الاستجابات (Kuriakose & Robbins 2016)' }, { pairs: exRows.slice(0, 50) }));
       checks.push(chk('dupexact', 'الاستجابات المكررة تماماً', ex ? 'fail' : 'pass', `${vecCols.length} عموداً.`)); }
     if (items.length >= 10){ const stS = new Set(straight), V = rowsIdx.map(i => { if (stS.has(i)) return null; const v = items.map(c => c.num[i] == null ? '' : String(c.num[i])); return v.filter(x => x !== '').length >= .8 * v.length ? v : null; });
       const r = nearDupClusters(V), inC = r.clusters.reduce((a, c) => a + c.length, 0);
       if (r.clusters.length) flags.push(mk('neardup', `${r.clusters.length} مجموعة من الاستجابات شبه المتطابقة (تختلف في بند واحد على الأكثر)`, inC / n > .05 ? 3 : 2, 'duplication',
-        { m: `${inC} استجابة في ${r.clusters.length} مجموعة، أكبرها ${r.clusters[0].length}، على ${items.length} بنداً (بلا الخط المستقيم)`, th: 'مسافة هامنغ ≤ 1 على 10 بنود على الأقل', b: 'Kuriakose & Robbins 2016 (maximum percent match)' }, { clusters: r.clusters.slice(0, 20).map(c => c.map(i => i + 1)) }));
+        { m: `${inC} استجابة في ${r.clusters.length} مجموعة، أكبرها ${r.clusters[0].length}، على ${items.length} بنداً (بلا الخط المستقيم)`, th: 'مسافة هامنغ ≤ 1 على 10 بنود على الأقل', b: 'نسبة التطابق القصوى بين الاستجابات (Kuriakose & Robbins 2016)' }, { clusters: r.clusters.slice(0, 20).map(c => c.map(i => i + 1)) }));
       checks.push(chk('neardup', 'الاستجابات شبه المتطابقة', r.clusters.length ? 'warn' : 'pass', `${items.length} بنداً. قد تتطابق إجابات صادقة بالصدفة إذا كانت الإجابات متركزة.`));
     } else checks.push(chk('neardup', 'الاستجابات شبه المتطابقة', 'na', `يلزم 10 بنود ترتيبية أو رقمية على الأقل (المتاح ${items.length}).`));
     /* identical open text */
@@ -134,13 +134,13 @@
     let ol = 0;
     num.concat(nps).forEach(c => { const idx = [], xs = []; c.num.forEach((x, i) => { if (x != null){ idx.push(i); xs.push(x); } }); if (xs.length < 20) return; const r = modZ(xs); if (!r.z) return;
       const hit = idx.filter((_, k) => Math.abs(r.z[k]) > 3.5); if (!hit.length) return; ol++;
-      flags.push(mk('outlier-' + ol, `${hit.length} قيمة متطرفة في «${c.name}»`, hit.length / xs.length > .05 ? 2 : 1, 'inconsistency', { m: `${hit.length} من ${xs.length}؛ الوسيط ${+r.med.toFixed(3)}، MAD = ${+r.mad.toFixed(3)}`, th: '|z المعدّل| > 3.5', b: 'Iglewicz & Hoaglin 1993' }, { col: c.name, rows: hit.slice(0, 50).map(i => i + 1) })); });
+      flags.push(mk('outlier-' + ol, `${hit.length} قيمة متطرفة في «${c.name}»`, hit.length / xs.length > .05 ? 2 : 1, 'inconsistency', { m: `${hit.length} من ${xs.length}؛ الوسيط ${+r.med.toFixed(3)}، MAD = ${+r.mad.toFixed(3)}`, th: '|z المعدّل| > 3.5', b: 'الدرجة المعيارية المعدّلة (Iglewicz & Hoaglin 1993)' }, { col: c.name, rows: hit.slice(0, 50).map(i => i + 1) })); });
     checks.push(chk('outliers', 'القيم المتطرفة (z المعدّل)', ol ? 'warn' : 'pass', 'الأعمدة الرقمية وNPS ذات 20 قيمة فأكثر وتشتت غير صفري.'));
     /* duration */
     if (dur){ const xs = dur.num.filter(x => x != null), s = [...xs].sort((a, b) => a - b), med = STX().q(s, .5), fast = [], slow = [];
       dur.num.forEach((x, i) => { if (x == null) return; if (x < med / 3) fast.push(i + 1); else if (x > med * 10) slow.push(i + 1); });
       if (fast.length) flags.push(mk('speed', `${fast.length} استجابة سريعة جداً`, fast.length / xs.length > .05 ? 3 : 2, 'fabrication', { m: `${fast.length} من ${xs.length}؛ وسيط المدة ${f0(med)}`, th: 'أقل من ثلث الوسيط', b: 'المستجيبون المتعجّلون (Greszki, Meyer & Schoen 2015)' }, { rows: fast }));
-      if (slow.length) flags.push(mk('slow', `${slow.length} استجابة طويلة جداً`, 1, 'inconsistency', { m: `${slow.length} من ${xs.length}`, th: 'أكثر من 10 أضعاف الوسيط (انقطاع أو استئناف)', b: 'Leiner 2019 (مؤشرات المدة)' }, { rows: slow }));
+      if (slow.length) flags.push(mk('slow', `${slow.length} استجابة طويلة جداً`, 1, 'inconsistency', { m: `${slow.length} من ${xs.length}`, th: 'أكثر من 10 أضعاف الوسيط (انقطاع أو استئناف)', b: 'مؤشرات مدة الإجابة (Leiner 2019)' }, { rows: slow }));
       checks.push(chk('duration', 'شذوذ مدة الإجابة', fast.length ? 'warn' : 'pass', `عمود «${dur.name}».`)); }
     else checks.push(chk('duration', 'شذوذ مدة الإجابة', 'na', 'لا يوجد عمود مدة إجابة.'));
     /* timestamps */
@@ -157,7 +157,7 @@
     if (scales.length >= 3){ const rows = [], M = []; rowsIdx.forEach(i => { const r = scales.map(c => c.num[i]); if (r.every(x => x != null)){ rows.push(i); M.push(r); } });
       const res = M.length >= Math.max(30, 5 * scales.length) ? mahal(M) : null;
       if (res){ const k = scales.length, hit = []; res.d2.forEach((d, j) => { const lo = STX().gammp(k / 2, d / 2); if (lo < .001 && M[j].every((x, a) => Math.abs(x - res.mu[a]) < res.sd[a])) hit.push(rows[j] + 1); });
-        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'Mahalanobis؛ استجابات قريبة من المتوسط بشكل مريب في كشف البيانات المختلقة (Blasius & Thiessen 2012)' }, { rows: hit }));
+        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'مسافة ماهالانوبيس؛ استجابات قريبة من المتوسط بشكل مريب في كشف البيانات المختلقة (Blasius & Thiessen 2012)' }, { rows: hit }));
         checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب (مسافة ماهالانوبيس الصغيرة)', hit.length ? 'warn' : 'pass', `${M.length} حالة كاملة.`)); }
       else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'حالات كاملة غير كافية أو مصفوفة تغاير منفردة.')); }
     else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'يلزم 3 بنود ترتيبية على الأقل.'));
@@ -177,10 +177,10 @@
       const p = s.match(PF); if (p){ pfN += p.length; if (pfLoc.length < 10) pfLoc.push(where(b)); }
       for (const w of s.match(/[\p{L}\p{M}]{2,}/gu) || []){ const sc = (/\p{Script=Latin}/u.test(w) ? 1 : 0) + (/\p{Script=Cyrillic}/u.test(w) ? 1 : 0) + (/\p{Script=Greek}/u.test(w) ? 1 : 0); if (sc >= 2 && homo.length < 200) homo.push({ w, at: where(b) }); } });
     const lst = a => [...new Set(a.slice(0, 8).map(x => x.cp + ' (' + x.at + ')'))].join('، ');
-    if (inv.bidi.length) flags.push(mk('bidi', `${inv.bidi.length} محرف تحكم بالاتجاه (تجاوز أو عزل)`, 3, 'hidden-content', { m: lst(inv.bidi), th: 'أي محرف من U+202A–202E أو U+2066–2069', b: 'Unicode TR#36؛ CVE-2021-42574 (Trojan Source)' }, { at: inv.bidi.slice(0, 50) }));
+    if (inv.bidi.length) flags.push(mk('bidi', `${inv.bidi.length} محرف تحكم بالاتجاه (تجاوز أو عزل)`, 3, 'hidden-content', { m: lst(inv.bidi), th: 'أي محرف من U+202A–202E أو U+2066–2069', b: 'اعتبارات أمان يونيكود (Unicode TR#36)؛ ثغرة «المصدر الطروادي» CVE-2021-42574' }, { at: inv.bidi.slice(0, 50) }));
     if (inv.zw.length) flags.push(mk('zw', `${inv.zw.length} محرف عرض صفري غير مرئي`, 2, 'hidden-content', { m: lst(inv.zw), th: 'U+200B أو U+FEFF داخل النص', b: 'Unicode TR#36 (مخاطر المحارف غير المرئية)؛ تُستعمل لإفساد البحث أو لتمرير نص منسوخ' }, { at: inv.zw.slice(0, 50) }));
     if (inv.marks.length) flags.push(mk('marks', `${inv.marks.length} علامة اتجاه أو وصل غير مرئية`, 1, 'hidden-content', { m: lst(inv.marks), th: 'U+200C–200F', b: 'Unicode TR#9؛ كثيراً ما تكون مشروعة في النص المختلط العربي واللاتيني' }, { at: inv.marks.slice(0, 50) }));
-    if (homo.length) flags.push(mk('homoglyph', `${homo.length} كلمة تخلط حروفاً لاتينية وسيريلية أو يونانية`, 3, 'tampering', { m: homo.slice(0, 8).map(x => `«${x.w}» (${x.at})`).join('، '), th: 'حرفان من نظامي كتابة مختلفين أو أكثر داخل كلمة واحدة', b: 'Unicode TR#39 (mixed-script confusables)' }, { words: homo.slice(0, 50) }));
+    if (homo.length) flags.push(mk('homoglyph', `${homo.length} كلمة تخلط حروفاً لاتينية وسيريلية أو يونانية`, 3, 'tampering', { m: homo.slice(0, 8).map(x => `«${x.w}» (${x.at})`).join('، '), th: 'حرفان من نظامي كتابة مختلفين أو أكثر داخل كلمة واحدة', b: 'الحروف المتشابهة من أنظمة كتابة مختلطة (Unicode TR#39)' }, { words: homo.slice(0, 50) }));
     if (pfN) flags.push(mk('presform', `${pfN} حرفاً عربياً بأشكال العرض`, 1, 'hidden-content', { m: `${pfN} محرفاً، منها في ${pfLoc.join('، ')}`, th: 'U+FB50–FDFF أو U+FE70–FEFC', b: 'Unicode §9.2: أشكال العرض للتوافق فقط؛ شائعة في نصوص PDF القديمة، وتعطّل البحث والمطابقة' }));
     checks.push(chk('invisible', 'المحارف غير المرئية ومحارف الاتجاه', inv.bidi.length ? 'fail' : inv.zw.length || inv.marks.length ? 'warn' : 'pass', 'فحص كل نص الوثيقة المستخرج.'));
     checks.push(chk('homoglyph', 'الكلمات المختلطة الأنظمة (حروف متشابهة الشكل)', homo.length ? 'fail' : 'pass', 'لاتيني/سيريلي/يوناني داخل كلمة واحدة.'));
@@ -309,14 +309,14 @@
       checks.push(chk('hidden', 'النص المخفي والأبيض والصغير جداً', van ? 'fail' : white || tiny ? 'warn' : 'pass', 'لون الخلفية الفعلي لا يُفحص.')); }
     if (isP){ const sl = names.filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)); let hidden = 0, cm = 0; for (const n of sl) if (/<p:sld\b[^>]*\bshow="(0|false)"/.test(await rd(n))) hidden++;
       for (const n of names.filter(n => /^ppt\/comments\//.test(n))) cm += ((await rd(n)).match(/<p:cm\b|<p188:cm\b/g) || []).length; Object.assign(meta, { hiddenSlides: hidden, comments: cm });
-      if (hidden) flags.push(mk('hidslide', `${hidden} شريحة مخفية`, 2, 'hidden-content', { m: `${hidden} من ${sl.length}`, th: 'show="0"', b: 'ISO/IEC 29500 (PresentationML)' }));
+      if (hidden) flags.push(mk('hidslide', `${hidden} شريحة مخفية`, 2, 'hidden-content', { m: `${hidden} من ${sl.length}`, th: 'show="0"', b: 'لغة ترميز العروض (ISO/IEC 29500)' }));
       if (cm) flags.push(mk('pcomments', `${cm} تعليق متروك في الشرائح`, 2, 'hidden-content', { m: cm + ' تعليقاً', th: 'أي تعليق', b: 'ISO/IEC 29500' }));
       checks.push(chk('pptx', 'الشرائح المخفية والتعليقات', hidden || cm ? 'warn' : 'pass', sl.length + ' شريحة.')); }
     const core = await rd('docProps/core.xml'), g = k => { const r = core.match(new RegExp('<' + k + '\\b[^>]*>([^<]*)</' + k + '>')); return r ? r[1].trim() : null; };
     const cp = { creator: g('dc:creator'), lastModifiedBy: g('cp:lastModifiedBy'), revision: g('cp:revision'), created: g('dcterms:created'), modified: g('dcterms:modified') };
     const app = await rd('docProps/app.xml'); cp.application = (app.match(/<Application>([^<]*)</) || [])[1] || null; cp.totalTime = (app.match(/<TotalTime>(\d+)</) || [])[1] || null; meta.core = cp;
     const cfl = [], tc = isoDate(cp.created), tm = isoDate(cp.modified);
-    if (cp.creator && cp.lastModifiedBy && cp.creator !== cp.lastModifiedBy) cfl.push(mk('author', 'آخر من عدّل الملف يختلف عن منشئه', 1, 'tampering', { m: `المنشئ «${cp.creator}»، آخر معدِّل «${cp.lastModifiedBy}»`, th: 'اختلاف الاسمين؛ شائع في العمل المشترك', b: 'ISO/IEC 29500-2 (Core Properties)' }));
+    if (cp.creator && cp.lastModifiedBy && cp.creator !== cp.lastModifiedBy) cfl.push(mk('author', 'آخر من عدّل الملف يختلف عن منشئه', 1, 'tampering', { m: `المنشئ «${cp.creator}»، آخر معدِّل «${cp.lastModifiedBy}»`, th: 'اختلاف الاسمين؛ شائع في العمل المشترك', b: 'خصائص الوثيقة الأساسية (ISO/IEC 29500-2)' }));
     if (tc != null && tm != null && tm < tc - 6e4) cfl.push(mk('corder', 'تاريخ التعديل أسبق من تاريخ الإنشاء', 3, 'inconsistency', { m: `${cp.created} / ${cp.modified}`, th: 'modified < created', b: 'ISO/IEC 29500-2' }));
     [['created', tc], ['modified', tm]].forEach(([k, t]) => { if (t != null && t > now + 864e5) cfl.push(mk('cfut-' + k, `تاريخ ${k === 'created' ? 'الإنشاء' : 'التعديل'} في المستقبل`, 2, 'inconsistency', { m: cp[k], th: 'بعد تاريخ الفحص', b: 'ISO/IEC 29500-2' })); });
     flags.push(...cfl); checks.push(chk('core', 'خصائص الوثيقة (المنشئ، المراجعات، التواريخ)', cfl.some(x => x.severity >= 2) ? 'warn' : core ? 'pass' : 'na', core ? `المنشئ «${cp.creator || '—'}»، آخر معدِّل «${cp.lastModifiedBy || '—'}»، المراجعة ${cp.revision || '—'}، الإنشاء ${cp.created || '—'}، التعديل ${cp.modified || '—'}، زمن التحرير ${cp.totalTime || '—'} دقيقة.` : 'لا توجد خصائص أساسية.'));
@@ -326,7 +326,7 @@
     checks.push(chk('extrel', 'العلاقات الخارجية', risky.length ? 'fail' : 'pass', `${ext.length} مرجع خارجي، منها ${ext.length - risky.length} رابط تشعبي.`));
     const emb = names.filter(n => /\/(embeddings|activeX)\//.test(n) && !n.endsWith('/')), vba = names.filter(n => /vbaProject\.bin$/i.test(n));
     if (emb.length) flags.push(mk('embed', `${emb.length} كائن مضمّن`, 2, 'hidden-content', { m: emb.slice(0, 6).join('، '), th: 'أي ملف في embeddings أو activeX', b: 'ISO/IEC 29500 (OLE)؛ قد يحوي محتوى لا يظهر في النص' }));
-    if (vba.length) flags.push(mk('macro', 'الملف يحوي وحدات ماكرو (vbaProject.bin)', 4, 'security', { m: vba.join('، '), th: 'وجود الجزء', b: 'MS-OVBA؛ MITRE ATT&CK T1137' }));
+    if (vba.length) flags.push(mk('macro', 'الملف يحوي وحدات ماكرو (vbaProject.bin)', 4, 'security', { m: vba.join('، '), th: 'وجود الجزء', b: 'بنية مشروع VBA (MS-OVBA)؛ تقنية الاستمرار عبر Office في MITRE ATT&CK T1137' }));
     checks.push(chk('embed', 'الكائنات المضمّنة ووحدات الماكرو', vba.length ? 'fail' : emb.length ? 'warn' : 'pass', ''));
     return { flags, checks, meta };
   }
@@ -355,11 +355,11 @@
     if (sw && EDIT_SW.test(String(sw))) flags.push(mk('imgsw', 'الصورة مرّت ببرنامج تحرير', 2, 'tampering', { m: `EXIF Software = «${String(sw).slice(0, 80)}»`, th: 'اسم برنامج تحرير معروف', b: 'CIPA DC-008 (Exif 2.32)؛ التحرير قد يكون تحسيناً مشروعاً' }));
     checks.push(chk('imgsw', 'برنامج المعالجة في EXIF', sw ? (EDIT_SW.test(String(sw)) ? 'warn' : 'pass') : 'na', sw ? 'Software: ' + String(sw).slice(0, 80) : 'لا يوجد حقل Software.'));
     const o = exifDate(ex.DateTimeOriginal), m = exifDate(ex.DateTime || ex.ModifyDate);
-    if (o != null && m != null && Math.abs(m - o) > 60000) flags.push(mk('imgdate', 'تاريخ التعديل في EXIF يختلف عن تاريخ الالتقاط', 2, 'tampering', { m: `الالتقاط ${ex.DateTimeOriginal}، التعديل ${ex.DateTime || ex.ModifyDate}`, th: 'فرق > دقيقة', b: 'CIPA DC-008 (DateTimeOriginal / DateTime)' }));
+    if (o != null && m != null && Math.abs(m - o) > 60000) flags.push(mk('imgdate', 'تاريخ التعديل في EXIF يختلف عن تاريخ الالتقاط', 2, 'tampering', { m: `الالتقاط ${ex.DateTimeOriginal}، التعديل ${ex.DateTime || ex.ModifyDate}`, th: 'فرق > دقيقة', b: 'تاريخ الالتقاط وتاريخ التعديل في EXIF (CIPA DC-008)' }));
     checks.push(chk('imgdate', 'تاريخ الالتقاط مقابل تاريخ التعديل', o == null || m == null ? 'na' : Math.abs(m - o) > 60000 ? 'warn' : 'pass', ''));
     const jpg = /jpe?g/i.test(info.type || info.name || ''), W = +info.width || 0, H = +info.height || 0, r = W && H ? Math.max(W, H) / Math.min(W, H) : 0, camera = W * H >= 1.9e6 && [4 / 3, 3 / 2, 16 / 9].some(x => Math.abs(r - x) < .015);
     if (jpg && camera && !Object.keys(ex).length) flags.push(mk('imgnoexif', 'صورة بأبعاد كاميرا بلا أي بيانات EXIF', 1, 'tampering', { m: `${W}×${H} بلا EXIF`, th: 'JPEG ≥ 1.9 ميغابكسل بنسبة 4:3 أو 3:2 أو 16:9', b: 'CIPA DC-008؛ تطبيقات المراسلة تحذف EXIF عادة' }));
-    if (info.ela){ if (info.ela.suspicious) flags.push(mk('ela', 'تحليل مستوى الخطأ يُظهر مناطق غير متجانسة', 3, 'tampering', { m: `درجة ELA = ${typeof info.ela.score === 'number' ? info.ela.score.toFixed(2) : '—'}`, th: 'عتبة وحدة الصور', b: 'Krawetz 2007 (Error Level Analysis)؛ يتأثر بإعادة الحفظ والضغط' }));
+    if (info.ela){ if (info.ela.suspicious) flags.push(mk('ela', 'تحليل مستوى الخطأ يُظهر مناطق غير متجانسة', 3, 'tampering', { m: `درجة ELA = ${typeof info.ela.score === 'number' ? info.ela.score.toFixed(2) : '—'}`, th: 'عتبة وحدة الصور', b: 'تحليل مستوى الخطأ (Krawetz 2007)؛ يتأثر بإعادة الحفظ والضغط' }));
       checks.push(chk('ela', 'تحليل مستوى الخطأ (ELA)', info.ela.suspicious ? 'warn' : 'pass', 'من وحدة الصور، دون إعادة حساب.')); }
     else checks.push(chk('ela', 'تحليل مستوى الخطأ (ELA)', 'na', 'غير متاح لهذه الصورة.'));
     return { flags, checks }; }
@@ -376,7 +376,7 @@
     docs.forEach(d => d.sh = shingles(d.words, 5));
     const near = [], K = 128, useMH = docs.length > 80; if (useMH) docs.forEach(d => d.sig = minhash(d.sh, K));
     for (let a = 0; a < docs.length; a++) for (let b = a + 1; b < docs.length; b++){ let j; if (useMH){ let e = 0; for (let k = 0; k < K; k++) if (docs[a].sig[k] === docs[b].sig[k]) e++; if (e / K < .7) continue; } j = jaccard(docs[a].sh, docs[b].sh); if (j >= .8) near.push({ a: label(docs[a].it), b: label(docs[b].it), j }); }
-    if (near.length) flags.push(mk('neardoc', `${near.length} زوج من الوثائق شبه المتطابقة`, 3, 'duplication', { m: near.slice(0, 6).map(p => `${p.a} ↔ ${p.b}: ${p.j.toFixed(2)}`).join('؛ '), th: 'تشابه جاكارد ≥ 0.8 على مقاطع 5 كلمات (بعد التطبيع)', b: 'Broder 1997 (resemblance / MinHash)' }, { pairs: near }));
+    if (near.length) flags.push(mk('neardoc', `${near.length} زوج من الوثائق شبه المتطابقة`, 3, 'duplication', { m: near.slice(0, 6).map(p => `${p.a} ↔ ${p.b}: ${p.j.toFixed(2)}`).join('؛ '), th: 'تشابه جاكارد ≥ 0.8 على مقاطع 5 كلمات (بعد التطبيع)', b: 'مقياس التشابه وتقدير MinHash (برودر 1997)' }, { pairs: near }));
     checks.push(chk('neardoc', 'الوثائق شبه المتطابقة', docs.length < 2 ? 'na' : near.length ? 'warn' : 'pass', `${docs.length} وثيقة نصية${useMH ? '، بتقدير MinHash ثم تحقق دقيق' : ''}.`));
     // copied passages: shared 25-word shingles, merged into runs
     const idx = new Map(); docs.forEach((d, di) => { for (let i = 0; i + 25 <= d.words.length; i++){ const h = h32(d.words.slice(i, i + 25).join(' ')); let e = idx.get(h); if (!e){ e = []; idx.set(h, e); } if (e.length < 20 && !(e.length && e[e.length - 1][0] === di)) e.push([di, i]); } });
@@ -385,11 +385,11 @@
       ps.forEach(([i, j]) => { if (run && i <= run.i1 + 1 && j - i === run.off){ run.i1 = i; } else { run = { i0: i, i1: i, j0: j, off: j - i }; runs.push(run); } });
       runs.forEach(r => passages.push({ a: label(docs[a].it), b: label(docs[b].it), atA: `الكلمة ${r.i0 + 1}`, atB: `الكلمة ${r.j0 + 1}`, words: r.i1 - r.i0 + 25, excerpt: docs[a].words.slice(r.i0, r.i0 + 20).join(' ') })); });
     passages.sort((x, y) => y.words - x.words);
-    if (passages.length) flags.push(mk('copied', `${passages.length} مقطع منسوخ بين ملفات مختلفة`, 2, 'duplication', { m: passages.slice(0, 5).map(p => `${p.a} (${p.atA}) ↔ ${p.b} (${p.atB}): ${p.words} كلمة`).join('؛ '), th: '25 كلمة متتالية مشتركة على الأقل بعد التطبيع', b: 'Broder 1997؛ ممارسات كشف الانتحال (shingling)' }, { passages: passages.slice(0, 100) }));
+    if (passages.length) flags.push(mk('copied', `${passages.length} مقطع منسوخ بين ملفات مختلفة`, 2, 'duplication', { m: passages.slice(0, 5).map(p => `${p.a} (${p.atA}) ↔ ${p.b} (${p.atB}): ${p.words} كلمة`).join('؛ '), th: '25 كلمة متتالية مشتركة على الأقل بعد التطبيع', b: 'ممارسات كشف الانتحال بالمقاطع المتداخلة (برودر 1997)' }, { passages: passages.slice(0, 100) }));
     checks.push(chk('copied', 'المقاطع المنسوخة بين الملفات', docs.length < 2 ? 'na' : passages.length ? 'warn' : 'pass', 'المواضع بترتيب الكلمات بعد التطبيع.'));
     const imgs = items.map(it => ({ it, ph: (it.info || it.image || {}).phash })).filter(x => x.ph && /^[0-9a-f]{16}$/i.test(x.ph)), same = [];
     for (let a = 0; a < imgs.length; a++) for (let b = a + 1; b < imgs.length; b++){ const d = hamHex(imgs[a].ph, imgs[b].ph); if (d <= 4 && (imgs[a].it.name || '') !== (imgs[b].it.name || '')) same.push({ a: label(imgs[a].it), b: label(imgs[b].it), d }); }
-    if (same.length) flags.push(mk('sameimg', `${same.length} زوج من الصور المتطابقة بصرياً بأسماء مختلفة`, 2, 'duplication', { m: same.slice(0, 6).map(p => `${p.a} ↔ ${p.b} (فرق ${p.d} بت)`).join('؛ '), th: 'مسافة هامنغ ≤ 4 من 64 بت في البصمة الإدراكية', b: 'Zauner 2010 (perceptual hashing)' }, { pairs: same }));
+    if (same.length) flags.push(mk('sameimg', `${same.length} زوج من الصور المتطابقة بصرياً بأسماء مختلفة`, 2, 'duplication', { m: same.slice(0, 6).map(p => `${p.a} ↔ ${p.b} (فرق ${p.d} بت)`).join('؛ '), th: 'مسافة هامنغ ≤ 4 من 64 بت في البصمة الإدراكية', b: 'البصمة الإدراكية للصور (Zauner 2010)' }, { pairs: same }));
     checks.push(chk('sameimg', 'الصورة نفسها بأسماء مختلفة', imgs.length < 2 ? 'na' : same.length ? 'warn' : 'pass', `${imgs.length} صورة ذات بصمة.`));
     return { flags, checks }; }
 

@@ -114,6 +114,7 @@
   // Gaussian σ≈2 blur < 60, σ≈1 ≈ 100–250.
   const T = { blur: 60, soft: 150, darkMean: 50, brightMean: 205, clip: .05, noise: 6, noiseHi: 12, screenMP: .3, printPx: 1800 };
   function issuesFor(info, ctx = {}){ const out = [], add = (t, e, severity, id) => out.push({ id, t, e, severity }), m = info.metrics || {};
+    if (info.unreadable || (info.error && !info.metrics)){ add('تعذّرت القراءة', 'لم تُفكّ الصورة فلم تُقَس الجودة؛ لا تُعدّ سليمة. ' + (typeof info.error === 'string' && info.error !== 'read' ? info.error : ''), 5, 'unreadable'); return out; }
     if (info.width && info.height){ const mp = info.width * info.height / 1e6, long = Math.max(info.width, info.height);
       if (mp < T.screenMP) add('دقة منخفضة حتى للشاشة', `${info.width}×${info.height} (${mp.toFixed(2)} ميغابكسل). أقل من 640×480 تقريباً؛ يظهر التحسّن ضعيفاً على الشاشات الحديثة.`, 3, 'lowres-screen');
       else if (long < T.printPx) add('دقة غير كافية للطباعة الجيدة', `الضلع الأطول ${long} بكسل يكفي نحو ${(long / 300 * 2.54).toFixed(1)} سم بكثافة 300 نقطة في البوصة.`, 2, 'lowres-print'); }
@@ -229,11 +230,14 @@
     e.blocks.forEach((v, i) => { const t = Math.min(1, v / mx); id.data[4*i] = 255 * Math.min(1, 2 * t); id.data[4*i+1] = 255 * Math.max(0, 2 * t - 1); id.data[4*i+2] = 255 * (1 - t) * .5; id.data[4*i+3] = 255; }); g.putImageData(id, 0, 0); return c.toDataURL('image/png'); }
 
   async function analyze(file, opts = {}){
-    const name = opts.name || file.name || 'صورة', buf = new Uint8Array(await file.arrayBuffer()), meta = readMeta(buf), type = file.type || MIME[meta.format] || 'unknown';
+    const name = opts.name || (file && file.name) || 'صورة';
+    let raw; try { raw = await file.arrayBuffer(); } catch (e) { return { name, type: (file && file.type) || 'unknown', format: null, bytes: null, width: null, height: null, metrics: null, colors: [], phash: null, ela: null, ocr: null, thumb: null, unreadable: true,
+      error: 'تعذّرت قراءة الملف من الجهاز؛ قد يكون محذوفاً أو محمياً.', issues: issuesFor({ error: 'read', unreadable: true }, opts.ctx) }; }
+    const buf = new Uint8Array(raw), meta = readMeta(buf), type = file.type || MIME[meta.format] || 'unknown';
     const info = { name, type, format: meta.format, bytes: buf.length, width: meta.width || null, height: meta.height || null, exif: meta.exif, gps: meta.gps, text: meta.text, xmp: meta.xmp, notes: meta.notes,
       metrics: null, colors: [], phash: null, ela: null, ocr: null, issues: [], thumb: null, error: null };
     let bmp = null; try { bmp = await decode(new Blob([buf], { type: MIME[meta.format] || type })); } catch (_) {}
-    if (!bmp){ info.error = meta.format === 'heic' ? 'صيغة HEIC لا يفكّها المتصفح؛ قُرئت البيانات الوصفية فقط إن وُجدت.' : meta.format === 'tiff' ? 'المتصفح لا يعرض TIFF؛ قُرئت البيانات الوصفية فقط.' : 'تعذّر فك الصورة؛ قد تكون تالفة أو بصيغة غير مدعومة.'; info.issues = issuesFor(info, opts.ctx); return info; }
+    if (!bmp){ info.unreadable = true; info.error = meta.format === 'heic' ? 'صيغة HEIC لا يفكّها المتصفح؛ قُرئت البيانات الوصفية فقط إن وُجدت.' : meta.format === 'tiff' ? 'المتصفح لا يعرض TIFF؛ قُرئت البيانات الوصفية فقط.' : 'تعذّر فك الصورة؛ قد تكون تالفة أو بصيغة غير مدعومة.'; info.issues = issuesFor(info, opts.ctx); return info; }
     const W = bmp.width, H = bmp.height; info.width = W; info.height = H;
     info.mp = W * H / 1e6; info.bpp = W && H ? buf.length * 8 / (W * H) : null;
     const s = Math.min(1, MAXM / Math.max(W, H)), mc = canvasOf(bmp, Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))), id = imgData(mc);
@@ -314,9 +318,10 @@
     let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
     return { text, raw: r.raw, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text,
       steps: r.steps, psm: r.psm, passes: tries.length, columns: r.lay ? r.lay.columns : null, table: !!(r.lay && r.lay.table), model: o.model || araModel }; }
+  const aiReady = () => { const ai = MB.api && MB.api.ai; if (!ai || typeof ai.rewrite !== 'function') return false; try { return typeof ai.ready !== 'function' || !!ai.ready('llm'); } catch (_) { return false; } };
   // Optional AI post-correction (when the AI layer is present). Keeps the raw text; the result is labelled as AI-corrected.
   async function aiCorrect(text){ const ai = MB.api && MB.api.ai; if (!ai || typeof ai.rewrite !== 'function' || !text) return null;
-    try { const r = await ai.rewrite(text, { task: 'ocr-correct', instruction: 'صحّح أخطاء التعرّف الضوئي الإملائية فقط دون تغيير المعنى أو إضافة كلمات.' }); const t = typeof r === 'string' ? r : r && (r.text || r.output);
+    try { const r = await ai.rewrite(text, 'هذا نص مستخرج بالتعرّف الضوئي. صحّح أخطاء الحروف والكلمات الواضحة فقط، دون تغيير المعنى أو الترتيب أو إضافة كلمات أو حذفها.'); const t = typeof r === 'string' ? r : r && (r.text || r.output);
       return t && typeof t === 'string' && t.trim() ? t.trim() : null; } catch (_) { return null; } }
 
   /* ---------- rendering ---------- */
@@ -351,7 +356,7 @@
         <p class="muted small">يعيد الضغط بجودة 90 ويقارن كل كتلة 16×16 بالوسيط${info.ela.crop ? '، على مقطع مركزي بالدقة الأصلية' : ''}. دليل ضعيف: النصوص والحواف الحادة وإعادة الحفظ ترفع المؤشر، وغيابه لا يثبت أصالة الصورة.</p>` : ''}
       ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}
         ${(info.ocr.steps || []).length ? `<p class="muted small">المعالجة قبل التعرّف: ${esc(info.ocr.steps.join('، '))}${info.ocr.columns > 1 ? ` · ${n(info.ocr.columns, 0)} أعمدة رُتّبت من اليمين` : ''}${info.ocr.table ? ' · جدول قُرئ صفاً صفاً' : ''}.</p>` : ''}
-        ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : MB.api.ai && typeof MB.api.ai.rewrite === 'function' && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
+        ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : aiReady() && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
       <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}`; }
 
   MB.api.image = { analyze, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };

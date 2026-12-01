@@ -588,8 +588,9 @@ const LIB={mammoth:[['vendor/mammoth.browser.min.js','mammoth@1.6.0/mammoth.brow
   pdf:[['vendor/pdf.worker.min.js','pdfjs-dist@3.11.174/build/pdf.worker.min.js'],['vendor/pdf.min.js','pdfjs-dist@3.11.174/build/pdf.min.js']],
   jszip:[['vendor/jszip.min.js','jszip@3.10.1/dist/jszip.min.js']], docx:[['vendor/docx.iife.js','docx@8.5.0/build/index.iife.js']],
   pptx:[['vendor/pptxgen.bundle.js','pptxgenjs@3.12.0/dist/pptxgen.bundle.js']], tesseract:[['vendor/tesseract.min.js','tesseract.js@5.1.1/dist/tesseract.min.js']],
-  xlsx:[['vendor/xlsx.full.min.js','xlsx@0.18.5/dist/xlsx.full.min.js']]};
-const GLOBAL={mammoth:'mammoth',pdf:'pdfjsLib',jszip:'JSZip',docx:'docx',pptx:'PptxGenJS',tesseract:'Tesseract',xlsx:'XLSX'};
+  xlsx:[['vendor/xlsx.full.min.js','xlsx@0.18.5/dist/xlsx.full.min.js']],
+  ai:[['vendor/ai/ort-wasm.js',''],['vendor/ai/transformers.iife.js','']]};
+const GLOBAL={mammoth:'mammoth',pdf:'pdfjsLib',jszip:'JSZip',docx:'docx',pptx:'PptxGenJS',tesseract:'Tesseract',xlsx:'XLSX',ai:'Transformers'};
 const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
 function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }

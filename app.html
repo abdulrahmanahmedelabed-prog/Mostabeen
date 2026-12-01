@@ -589,8 +589,9 @@ const LIB={mammoth:[['vendor/mammoth.browser.min.js','mammoth@1.6.0/mammoth.brow
   pdf:[['vendor/pdf.worker.min.js','pdfjs-dist@3.11.174/build/pdf.worker.min.js'],['vendor/pdf.min.js','pdfjs-dist@3.11.174/build/pdf.min.js']],
   jszip:[['vendor/jszip.min.js','jszip@3.10.1/dist/jszip.min.js']], docx:[['vendor/docx.iife.js','docx@8.5.0/build/index.iife.js']],
   pptx:[['vendor/pptxgen.bundle.js','pptxgenjs@3.12.0/dist/pptxgen.bundle.js']], tesseract:[['vendor/tesseract.min.js','tesseract.js@5.1.1/dist/tesseract.min.js']],
-  xlsx:[['vendor/xlsx.full.min.js','xlsx@0.18.5/dist/xlsx.full.min.js']]};
-const GLOBAL={mammoth:'mammoth',pdf:'pdfjsLib',jszip:'JSZip',docx:'docx',pptx:'PptxGenJS',tesseract:'Tesseract',xlsx:'XLSX'};
+  xlsx:[['vendor/xlsx.full.min.js','xlsx@0.18.5/dist/xlsx.full.min.js']],
+  ai:[['vendor/ai/ort-wasm.js',''],['vendor/ai/transformers.iife.js','']]};
+const GLOBAL={mammoth:'mammoth',pdf:'pdfjsLib',jszip:'JSZip',docx:'docx',pptx:'PptxGenJS',tesseract:'Tesseract',xlsx:'XLSX',ai:'Transformers'};
 const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
 function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
@@ -5998,6 +5999,12 @@ ${body}${appendix}</main></body></html>`;
   /* ================= pure helpers (exported for tests) ================= */
   const LIMIT_FILES = 5000, LIMIT_BYTES = 2 * 1024 ** 3, BIG_ROWS = 50000;
   const SEV = ['', 'طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'], DEG = ['', 'ضعيف جداً', 'ضعيف', 'متوسط', 'قوي', 'قوي جداً'];
+  // Texts from the scoring and integrity modules may carry Latin status words and references; shown Arabic first.
+  const AR_TERMS = [[/:\s*pass\b/g, ': مستوفى'], [/:\s*warn\b/g, ': يحتاج مراجعة'], [/:\s*fail\b/g, ': غير مستوفى'], [/:\s*na\b/g, ': لا ينطبق'],
+    [/Broder 1997 \(resemblance \/ MinHash\)/g, 'برودر 1997 (مقياس التشابه وتقدير MinHash)'], [/Broder 1997/g, 'برودر 1997'], [/ممارسات كشف الانتحال \(shingling\)/g, 'ممارسات كشف الانتحال (التقطيع إلى مقاطع متتالية)'],
+    [/Zauner 2010 \(perceptual hashing\)/g, 'زاونر 2010 (البصمة الإدراكية للصور)'], [/\bshingling\b/g, 'التقطيع إلى مقاطع'], [/\bperceptual hashing\b/g, 'البصمة الإدراكية'], [/\bresemblance\b/g, 'التشابه']];
+  const arText = s => AR_TERMS.reduce((t, [re, to]) => t.replace(re, to), String(s == null ? '' : s));
+  const escA = s => esc(arText(s));
   const STATUS_AR = { ok: 'سليم', error: 'خطأ', empty: 'فارغ' };
   const TYPE_AR = { table: 'جدول', doc: 'مستند', html: 'صفحة ويب', image: 'صورة', skipped: 'متخطّى' };
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -6189,7 +6196,7 @@ ${body}${appendix}</main></body></html>`;
     return [...m.values()].map(s => ({ ...s, rows: [...s.rows.values()].sort((a, b) => b.fail - a.fail || b.warn - a.warn) })).sort((a, b) => b.fail - a.fail);
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { checkLimits, expandZip, gradeOf, textRank, mmr, sha256Hex, groupByHash, shingles, jaccard, similarPairs, longestRun, findDates, docMeta, namedTerms, sectionGaps, aggregate, groupIssues, groupStrengths, groupCompliance, contentTokens, LIMIT_FILES, LIMIT_BYTES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { arText, checkLimits, expandZip, gradeOf, textRank, mmr, sha256Hex, groupByHash, shingles, jaccard, similarPairs, longestRun, findDates, docMeta, namedTerms, sectionGaps, aggregate, groupIssues, groupStrengths, groupCompliance, contentTokens, LIMIT_FILES, LIMIT_BYTES };
   if (typeof MB === 'undefined' || typeof document === 'undefined') return;
 
   /* ================= browser state ================= */
@@ -6508,7 +6515,7 @@ ${body}${appendix}</main></body></html>`;
       ${a.by.image ? `<div class="row"><button type="button" id="corpus-ocr">${C.ocrDone ? 'أعد ' : ''}التعرّف الضوئي على نص كل الصور (${a.by.image})</button><span class="muted small">معطّل افتراضياً لأنه بطيء؛ يعمل محلياً.</span></div>` : ''}</div>
       <div class="grid2"><div class="sheet"><h3>الأقوى</h3>${a.strongest.length ? `<ol class="clean">${a.strongest.map(x => `<li>${pathCell(x.path)} ${gradePill(x.card.grade, x.card.overall)}</li>`).join('')}</ol>` : '<p class="muted">لا ملفات مقيَّمة.</p>'}</div>
       <div class="sheet"><h3>الأضعف</h3>${a.weakest.length ? `<ol class="clean">${a.weakest.map(x => `<li>${pathCell(x.path)} ${gradePill(x.card.grade, x.card.overall)}</li>`).join('')}</ol>` : '<p class="muted">لا ملفات مقيَّمة.</p>'}</div></div>
-      <div class="sheet"><h3>أهم 10 مشكلات حسب الشدة</h3>${iss.length ? `<div class="scroll"><table><thead><tr><th>الشدة</th><th>المشكلة</th><th class="n">الملفات</th></tr></thead><tbody>${iss.map(x => `<tr><td>${sevPill(x.severity)}</td><td><b>${esc(x.t)}</b><br><span class="small muted">${fileList(x.files, 3)}</span></td><td class="n num">${x.files.length}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لم تُرصد مشكلات بالفحوص الآلية.</p>'}</div>
+      <div class="sheet"><h3>أهم 10 مشكلات حسب الشدة</h3>${iss.length ? `<div class="scroll"><table><thead><tr><th>الشدة</th><th>المشكلة</th><th class="n">الملفات</th></tr></thead><tbody>${iss.map(x => `<tr><td>${sevPill(x.severity)}</td><td><b>${escA(x.t)}</b><br><span class="small muted">${fileList(x.files, 3)}</span></td><td class="n num">${x.files.length}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لم تُرصد مشكلات بالفحوص الآلية.</p>'}</div>
       <div class="sheet"><h3>شجرة المجلدات ودرجة كل مجلد</h3><div class="scroll"><table><thead><tr><th>المجلد</th><th class="n">الملفات</th><th>الدرجة</th></tr></thead><tbody>${a.folders.slice(0, 300).map(x => `<tr><td style="padding-inline-start:${10 + 16 * Math.min(x.depth, 8)}px">${x.path ? pathCell(x.path.split('/').pop()) : '<b>الكل</b>'}</td><td class="n num">${x.n}</td><td>${gradePill(x.grade, x.overall)}</td></tr>`).join('')}</tbody></table></div><p class="muted small">درجة المجلد متوسط درجات كل الملفات تحته.</p></div>`;
   }
   const topIssue = x => { const c = x.card || {}, all = [...(c.weaknesses || []), ...(c.gaps || []), ...(x.flags || [])].sort((a, b) => (b.severity || 0) - (a.severity || 0)); return all[0] || null; };
@@ -6536,7 +6543,7 @@ ${body}${appendix}</main></body></html>`;
     return `<div class="sheet"><h2>الملخص الشامل</h2>${s.sentences.length ? `<ol class="clean">${s.sentences.map(x => `<li>${esc(x.text)} <span class="small muted">— ${pathCell(x.path)}</span></li>`).join('')}</ol>` : '<p class="muted">لا نص كافياً في المستندات لاستخلاص ملخص.</p>'}
       <p class="muted small">ملخص استخلاصي: جمل منقولة حرفياً من ${s.docs} مستند، رُتّبت بخوارزمية TextRank على <span class="num">${s.pool}</span> جملة مرشحة ثم نُوّعت بطريقة MMR لتقليل التكرار. لا يُعيد الصياغة ولا يضمن تغطية كل الأفكار.</p></div>
       <div class="grid2"><div class="sheet"><h3>الكلمات المفتاحية للمجموعة</h3>${s.keywords.length ? barList(s.keywords.slice(0, 15).map(k => [k.w, k.n]), s.keywords.reduce((a, k) => a + k.n, 0)) : '<p class="muted">—</p>'}<p class="muted small">مرتبة بالتكرار مضروباً في لوغاريتم عدد المستندات التي وردت فيها.</p></div>
-      <div class="sheet"><h3>المصطلحات والجهات المتكررة</h3>${s.named.length ? `<ul class="clean">${s.named.map(x => `<li>${esc(x.t)} <span class="num">${x.n}</span> <span class="small muted">في ${x.files.length} ملف</span></li>`).join('')}</ul>` : '<p class="muted">لم يتكرر مصطلح مسمّى.</p>'}<p class="muted small">بالأنماط: كلمات لاتينية تبدأ بحرف كبير، وعبارات تبدأ بـ«وزارة، هيئة، شركة، نظام…». لا يرصد أسماء الأشخاص.</p></div></div>
+      <div class="sheet"><h3>المصطلحات والجهات المتكررة</h3>${s.named.length ? `<ul class="clean">${s.named.map(x => `<li>${escA(x.t)} <span class="num">${x.n}</span> <span class="small muted">في ${x.files.length} ملف</span></li>`).join('')}</ul>` : '<p class="muted">لم يتكرر مصطلح مسمّى.</p>'}<p class="muted small">بالأنماط: كلمات لاتينية تبدأ بحرف كبير، وعبارات تبدأ بـ«وزارة، هيئة، شركة، نظام…». لا يرصد أسماء الأشخاص.</p></div></div>
       ${th && th.length ? `<div class="sheet"><h3>المواضيع</h3><ul class="clean">${th.slice(0, 12).map(t => `<li><b>${esc(t.name || t.label || '')}</b> ${esc([].concat(t.keywords || t.kw || []).slice(0, 8).join('، '))}${t.n != null || t.count != null ? ` <span class="num">${num(t.n != null ? t.n : t.count)}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
       <div class="sheet"><h3>الخط الزمني للتواريخ الواردة</h3>${s.timeline.length ? `<div class="scroll"><table><thead><tr><th>التاريخ</th><th>السياق</th><th>الملف</th></tr></thead><tbody>${s.timeline.slice(0, 60).map(d => `<tr><td class="num" style="white-space:nowrap">${esc(d.raw)}</td><td class="small">${esc(d.ctx)}</td><td class="small">${pathCell(d.path)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لم ترد تواريخ بصيغة معروفة.</p>'}<p class="muted small">التواريخ الهجرية تُعرض كما وردت دون تحويل وتأتي في آخر القائمة.</p></div>
       <div class="sheet"><h3>ملخص كل مجلد</h3>${s.folders.length ? s.folders.map(f => `<div><b>${pathCell(f.folder)}</b> <span class="small muted">${f.files} مستند</span><ul class="clean">${f.top.map(x => `<li class="small">${esc(x.text)}</li>`).join('')}</ul></div>`).join('') : '<p class="muted">—</p>'}</div>`;
@@ -6544,7 +6551,7 @@ ${body}${appendix}</main></body></html>`;
   function vFind(){
     if (!C) return empty();
     const st = groupStrengths(C.items), wk = groupIssues(C.items.map(x => ({ ...x, card: { weaknesses: x.card ? x.card.weaknesses : [] }, flags: [] }))), gp = groupIssues(C.items.map(x => ({ ...x, card: { gaps: x.card ? x.card.gaps : [] }, flags: [] })), C.gaps);
-    const tbl = (arr, lab, pillf, key) => arr.length ? `<div class="scroll"><table><thead><tr><th>${lab}</th><th>النتيجة</th><th>الملفات</th></tr></thead><tbody>${arr.slice(0, 80).map(x => `<tr><td>${pillf(x[key])}</td><td><b>${esc(x.t)}</b>${x.e ? `<br><span class="small muted">${esc(x.e)}</span>` : ''}</td><td class="small"><span class="num">${x.files.length}</span>: ${fileList(x.files)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا شيء رُصد.</p>';
+    const tbl = (arr, lab, pillf, key) => arr.length ? `<div class="scroll"><table><thead><tr><th>${lab}</th><th>النتيجة</th><th>الملفات</th></tr></thead><tbody>${arr.slice(0, 80).map(x => `<tr><td>${pillf(x[key])}</td><td><b>${escA(x.t)}</b>${x.e ? `<br><span class="small muted">${escA(x.e)}</span>` : ''}</td><td class="small"><span class="num">${x.files.length}</span>: ${fileList(x.files)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا شيء رُصد.</p>';
     return `<div class="sheet"><h2>نقاط القوة</h2>${tbl(st, 'الدرجة', degPill, 'degree')}<p class="muted small">الدرجة 1–5 (1 ضعيف جداً … 5 قوي جداً) متوسط درجات الملفات التي ظهرت فيها.</p></div>
       <div class="sheet"><h2>نقاط الضعف</h2>${tbl(wk, 'الشدة', sevPill, 'severity')}<p class="muted small">الشدة 1–5 (1 طفيف … 5 حرج) أعلى شدة رُصدت.</p></div>
       <div class="sheet"><h2>الفجوات والنواقص</h2>${tbl(gp, 'الشدة', sevPill, 'severity')}<p class="muted small">تشمل الملفات الفارغة والمصوّرة وغير المقروءة، وغياب التاريخ أو الجهة المالكة أو رقم الإصدار في المستندات الطويلة (150 كلمة فأكثر)، والأقسام الموجودة في 60% فأكثر من المستندات المتشابهة (المجلد والنوع نفسهما، 3 مستندات فأكثر) والناقصة في غيرها. البحث بالأنماط قد يفوته ما كُتب بصيغة غير معتادة.</p></div>`;
@@ -6554,7 +6561,7 @@ ${body}${appendix}</main></body></html>`;
     const st = s => ({ pass: '<span class="pill ok">مستوفى</span>', warn: '<span class="pill warn">يحتاج مراجعة</span>', fail: '<span class="pill bad">غير مستوفى</span>' }[s] || '');
     return `<div class="sheet"><h2>الامتثال عبر كل الملفات</h2>${g.length ? `<div class="scroll"><table><thead><tr><th>المعيار</th><th class="n">مستوفى</th><th class="n">مراجعة</th><th class="n">غير مستوفى</th><th class="n">لا ينطبق</th></tr></thead><tbody>${g.map(s => `<tr><td>${esc(s.standard)}</td><td class="n num">${s.pass}</td><td class="n num">${s.warn}</td><td class="n num">${s.fail}</td><td class="n num">${s.na}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا فحوص امتثال في البطاقات.</p>'}
       <p class="muted small">فحوص آلية مؤشرة فقط، وليست شهادة امتثال ولا رأياً قانونياً.</p></div>
-      ${g.map(s => `<div class="sheet"><h3>${esc(s.standard)}</h3><div class="scroll"><table><thead><tr><th>البند</th><th class="n">✓</th><th class="n">!</th><th class="n">✗</th><th>الملفات غير المستوفية</th></tr></thead><tbody>${s.rows.slice(0, 60).map(r => `<tr><td>${r.clause ? `<span class="small muted">${esc(r.clause)}</span> ` : ''}${esc(r.t)}</td><td class="n num">${r.pass}</td><td class="n num">${r.warn}</td><td class="n num">${r.fail}</td><td class="small">${r.failing.length ? r.failing.slice(0, 5).map(x => st(x.status) + ' ' + pathCell(x.path)).join('<br>') + (r.failing.length > 5 ? `<br><span class="muted">و${r.failing.length - 5} غيرها</span>` : '') : '—'}</td></tr>`).join('')}</tbody></table></div></div>`).join('')}`;
+      ${g.map(s => `<div class="sheet"><h3>${esc(s.standard)}</h3><div class="scroll"><table><thead><tr><th>البند</th><th class="n">✓</th><th class="n">!</th><th class="n">✗</th><th>الملفات غير المستوفية</th></tr></thead><tbody>${s.rows.slice(0, 60).map(r => `<tr><td>${r.clause ? `<span class="small muted">${esc(r.clause)}</span> ` : ''}${escA(r.t)}</td><td class="n num">${r.pass}</td><td class="n num">${r.warn}</td><td class="n num">${r.fail}</td><td class="small">${r.failing.length ? r.failing.slice(0, 5).map(x => st(x.status) + ' ' + pathCell(x.path)).join('<br>') + (r.failing.length > 5 ? `<br><span class="muted">و${r.failing.length - 5} غيرها</span>` : '') : '—'}</td></tr>`).join('')}</tbody></table></div></div>`).join('')}`;
   }
   function vDup(){
     if (!C) return empty(); const d = C.dup, fl = [];
@@ -6562,17 +6569,17 @@ ${body}${appendix}</main></body></html>`;
     fl.sort((a, b) => (b.severity || 0) - (a.severity || 0));
     const catAr = { fabrication: 'اختلاق', tampering: 'عبث', duplication: 'تكرار', 'hidden-content': 'محتوى مخفي', inconsistency: 'تناقض', security: 'أمن' };
     return `<div class="sheet"><h2>التطابق التام (بصمة SHA-256)</h2>${d.exact.length ? `<ul class="clean">${d.exact.map(g => `<li><span class="num">${g.length}</span> نسخ: ${g.map(x => pathCell(x.path)).join(' = ')} <span class="small muted num" dir="ltr">${esc(g[0].hash.slice(0, 12))}…</span></li>`).join('')}</ul>` : '<p class="muted">لا ملفات متطابقة بايتاً ببايت.</p>'}<p class="muted small">حُسبت البصمة لـ<span class="num">${d.hashed}</span> ملف (تُتخطّى الملفات الأكبر من 300 م.ب).</p></div>
-      <div class="sheet"><h2>شبه التطابق</h2>${d.near.length ? `<div class="scroll"><table><thead><tr><th>الملف الأول</th><th>الملف الثاني</th><th class="n">التشابه</th></tr></thead><tbody>${d.near.slice(0, 100).map(p => `<tr><td>${pathCell(p.a)}</td><td>${pathCell(p.b)}${p.note ? `<br><span class="small muted">${esc(p.note)}</span>` : ''}</td><td class="n num">${pc(p.j, 0)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا ملفات شبه متطابقة.</p>'}<p class="muted small">تشابه جاكارد على مقاطع من خمس كلمات متتالية؛ 50% فأكثر يُعد شبه تطابق. لا يكشف إعادة الصياغة ولا الترجمة.</p></div>
+      <div class="sheet"><h2>شبه التطابق</h2>${d.near.length ? `<div class="scroll"><table><thead><tr><th>الملف الأول</th><th>الملف الثاني</th><th class="n">التشابه</th></tr></thead><tbody>${d.near.slice(0, 100).map(p => `<tr><td>${pathCell(p.a)}</td><td>${pathCell(p.b)}${p.note ? `<br><span class="small muted">${escA(p.note)}</span>` : ''}</td><td class="n num">${pc(p.j, 0)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا ملفات شبه متطابقة.</p>'}<p class="muted small">تشابه جاكارد على مقاطع من خمس كلمات متتالية؛ 50% فأكثر يُعد شبه تطابق. لا يكشف إعادة الصياغة ولا الترجمة.</p></div>
       <div class="sheet"><h2>مقاطع منسوخة بين الملفات</h2>${d.passages.length ? `<div class="scroll"><table><thead><tr><th>الملفان</th><th class="n">مقاطع مشتركة</th><th>أطول مقطع مشترك (بعد التطبيع)</th></tr></thead><tbody>${d.passages.map(p => `<tr><td class="small">${pathCell(p.a)}<br>${pathCell(p.b)}</td><td class="n num">${p.shared}</td><td class="small">${esc(p.excerpt)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا مقاطع مشتركة طويلة (8 مقاطع من خمس كلمات فأكثر).</p>'}<p class="muted small">المقاطع الشائعة في أكثر من 50 ملفاً تُعد صيغاً متكررة وتُستبعد. ${d.engine === 'integrity' ? 'أُضيفت مؤشرات وحدة النزاهة على مستوى المجموعة.' : 'وحدة النزاهة على مستوى المجموعة غير متاحة؛ استُخدم الفحص الداخلي.'}</p></div>
-      <div class="sheet"><h2>مؤشرات التلاعب والنزاهة</h2>${fl.length ? `<div class="scroll"><table><thead><tr><th>الشدة</th><th>الفئة</th><th>المؤشر</th><th>الملف</th></tr></thead><tbody>${fl.slice(0, 150).map(x => `<tr><td>${sevPill(clamp(+x.severity || 1, 1, 5))}</td><td class="small">${esc(catAr[x.category] || x.category || '—')}</td><td><b>${esc(x.t)}</b>${x.e ? `<br><span class="small muted">${esc(x.e)}</span>` : ''}</td><td class="small">${pathCell(x.path)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${api('integrity') ? 'لم تُرصد مؤشرات تلاعب.' : 'وحدة فحص النزاهة غير متاحة في هذه النسخة.'}</p>`}<p class="muted small">المؤشرات قرائن تستدعي المراجعة، وليست إثباتاً للتلاعب.</p></div>`;
+      <div class="sheet"><h2>مؤشرات التلاعب والنزاهة</h2>${fl.length ? `<div class="scroll"><table><thead><tr><th>الشدة</th><th>الفئة</th><th>المؤشر</th><th>الملف</th></tr></thead><tbody>${fl.slice(0, 150).map(x => `<tr><td>${sevPill(clamp(+x.severity || 1, 1, 5))}</td><td class="small">${esc(catAr[x.category] || x.category || '—')}</td><td><b>${escA(x.t)}</b>${x.e ? `<br><span class="small muted">${escA(x.e)}</span>` : ''}</td><td class="small">${pathCell(x.path)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${api('integrity') ? 'لم تُرصد مؤشرات تلاعب.' : 'وحدة فحص النزاهة غير متاحة في هذه النسخة.'}</p>`}<p class="muted small">المؤشرات قرائن تستدعي المراجعة، وليست إثباتاً للتلاعب.</p></div>`;
   }
   function reportHTML(){
     const a = C.agg, s = C.summary, iss = groupIssues(C.items, C.gaps).slice(0, 15), st = groupStrengths(C.items).slice(0, 10), cg = groupCompliance(C.items);
     return `<section><p class="muted small">تقرير تحليل مجموعة ملفات · ${esc(C.at)}${C.sample ? ' · ملفات تجريبية' : ''}</p><h1>تقرير المجموعة</h1>
       <p>${a.n} ملف (${a.by.doc + a.by.html} مستند، ${a.by.table} جدول، ${a.by.image} صورة، ${a.by.skipped} متخطّى) · ${a.pages} صفحة · ${a.words} كلمة · ${a.rows} صف. الدرجة الكلية <b>${num(a.overall)}</b> من 100 (${a.grade ? a.grade + ' · ' + GRADE_AR[a.grade] : '—'}).</p>${C.notes.map(n => `<p>${esc(n)}</p>`).join('')}</section>
       <section><h2>الملخص</h2>${s.sentences.length ? `<ol>${s.sentences.map(x => `<li>${esc(x.text)} <span class="small muted">— ${esc(x.path)}</span></li>`).join('')}</ol>` : '<p>لا نص كافٍ.</p>'}</section>
-      <section><h2>نقاط القوة</h2>${st.length ? `<ul>${st.map(x => `<li>${esc(x.t)} — ${DEG[x.degree]} (${x.degree}/5) · ${x.files.length} ملف</li>`).join('')}</ul>` : '<p>—</p>'}</section>
-      <section><h2>المشكلات والفجوات</h2>${iss.length ? `<ul>${iss.map(x => `<li>${esc(x.t)} — ${SEV[x.severity]} (${x.severity}/5) · ${x.files.slice(0, 5).map(esc).join('، ')}${x.files.length > 5 ? ` و${x.files.length - 5} غيرها` : ''}</li>`).join('')}</ul>` : '<p>—</p>'}</section>
+      <section><h2>نقاط القوة</h2>${st.length ? `<ul>${st.map(x => `<li>${escA(x.t)} — ${DEG[x.degree]} (${x.degree}/5) · ${x.files.length} ملف</li>`).join('')}</ul>` : '<p>—</p>'}</section>
+      <section><h2>المشكلات والفجوات</h2>${iss.length ? `<ul>${iss.map(x => `<li>${escA(x.t)} — ${SEV[x.severity]} (${x.severity}/5) · ${x.files.slice(0, 5).map(esc).join('، ')}${x.files.length > 5 ? ` و${x.files.length - 5} غيرها` : ''}</li>`).join('')}</ul>` : '<p>—</p>'}</section>
       <section><h2>الامتثال</h2>${cg.length ? `<table><thead><tr><th>المعيار</th><th>مستوفى</th><th>مراجعة</th><th>غير مستوفى</th></tr></thead><tbody>${cg.map(x => `<tr><td>${esc(x.standard)}</td><td>${x.pass}</td><td>${x.warn}</td><td>${x.fail}</td></tr>`).join('')}</tbody></table>` : '<p>—</p>'}</section>
       <section><h2>التكرار</h2><p>${C.dup.exact.length} مجموعة نسخ متطابقة، ${C.dup.near.length} زوج شبه متطابق، ${C.dup.passages.length} زوج يشترك في مقاطع.</p></section>
       <section><h2>الملفات</h2><table><thead><tr><th>المسار</th><th>النوع</th><th>الدرجة</th></tr></thead><tbody>${C.items.slice(0, 1000).map(x => `<tr><td>${esc(x.path)}</td><td>${TYPE_AR[x.type]}</td><td>${x.card && x.card.grade ? esc(x.card.grade) + ' ' + num(x.card.overall) : esc(x.reason || '—')}</td></tr>`).join('')}</tbody></table>${C.items.length > 1000 ? `<p>يعرض التقرير أول 1000 ملف؛ القائمة الكاملة في ملف CSV.</p>` : ''}</section>
@@ -7223,6 +7230,7 @@ ${body}${appendix}</main></body></html>`;
   // Gaussian σ≈2 blur < 60, σ≈1 ≈ 100–250.
   const T = { blur: 60, soft: 150, darkMean: 50, brightMean: 205, clip: .05, noise: 6, noiseHi: 12, screenMP: .3, printPx: 1800 };
   function issuesFor(info, ctx = {}){ const out = [], add = (t, e, severity, id) => out.push({ id, t, e, severity }), m = info.metrics || {};
+    if (info.unreadable || (info.error && !info.metrics)){ add('تعذّرت القراءة', 'لم تُفكّ الصورة فلم تُقَس الجودة؛ لا تُعدّ سليمة. ' + (typeof info.error === 'string' && info.error !== 'read' ? info.error : ''), 5, 'unreadable'); return out; }
     if (info.width && info.height){ const mp = info.width * info.height / 1e6, long = Math.max(info.width, info.height);
       if (mp < T.screenMP) add('دقة منخفضة حتى للشاشة', `${info.width}×${info.height} (${mp.toFixed(2)} ميغابكسل). أقل من 640×480 تقريباً؛ يظهر التحسّن ضعيفاً على الشاشات الحديثة.`, 3, 'lowres-screen');
       else if (long < T.printPx) add('دقة غير كافية للطباعة الجيدة', `الضلع الأطول ${long} بكسل يكفي نحو ${(long / 300 * 2.54).toFixed(1)} سم بكثافة 300 نقطة في البوصة.`, 2, 'lowres-print'); }
@@ -7272,12 +7280,12 @@ ${body}${appendix}</main></body></html>`;
     return { data: o, width: w, height: h }; }
   // Median height of text lines from the row-ink profile of a binarised image (px); null when no lines are found.
   function lineHeight(g, t){ const w = g.width, h = g.height, d = g.data, rows = new Float64Array(h); t = t == null ? otsu(g) : t;
-    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] < t) c++; rows[y] = c > w * .5 ? 0 : c; }
+    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] <= t) c++; rows[y] = c > w * .5 ? 0 : c; }
     const mx = Math.max(...rows), runs = []; let s = -1; for (let y = 0; y <= h; y++){ const on = y < h && rows[y] > mx * .03; if (on && s < 0) s = y; if (!on && s >= 0){ if (y - s >= 3) runs.push(y - s); s = -1; } }
     if (!runs.length) return null; runs.sort((a, b) => a - b); return runs[runs.length >> 1]; }
   // Skew angle (degrees) maximising the variance of the row-ink projection (Postl 1986), searched in [-max, max].
   function skewAngle(g, max = 6, step = .25){ const w = g.width, h = g.height, d = g.data, t = otsu(g), pts = [];
-    const sub = Math.max(1, Math.round(Math.sqrt(w * h / 3e5))); for (let y = 0; y < h; y += sub) for (let x = 0; x < w; x += sub) if (d[y * w + x] < t) pts.push(x, y);
+    const sub = Math.max(1, Math.round(Math.sqrt(w * h / 3e5))); for (let y = 0; y < h; y += sub) for (let x = 0; x < w; x += sub) if (d[y * w + x] <= t) pts.push(x, y);
     if (pts.length < 40) return 0; const cx = w / 2, cy = h / 2, score = a => { const r = a * Math.PI / 180, s = Math.sin(r), c = Math.cos(r), bins = new Map();
       for (let i = 0; i < pts.length; i += 2){ const b = Math.round(((pts[i + 1] - cy) * c - (pts[i] - cx) * s) / sub); bins.set(b, (bins.get(b) || 0) + 1); } let v = 0; bins.forEach(n => v += n * n); return v; };
     let best = 0, bs = score(0); for (let a = -max; a <= max + 1e-9; a += step){ const v = score(a); if (v > bs * 1.0001){ bs = v; best = a; } }
@@ -7338,11 +7346,14 @@ ${body}${appendix}</main></body></html>`;
     e.blocks.forEach((v, i) => { const t = Math.min(1, v / mx); id.data[4*i] = 255 * Math.min(1, 2 * t); id.data[4*i+1] = 255 * Math.max(0, 2 * t - 1); id.data[4*i+2] = 255 * (1 - t) * .5; id.data[4*i+3] = 255; }); g.putImageData(id, 0, 0); return c.toDataURL('image/png'); }
 
   async function analyze(file, opts = {}){
-    const name = opts.name || file.name || 'صورة', buf = new Uint8Array(await file.arrayBuffer()), meta = readMeta(buf), type = file.type || MIME[meta.format] || 'unknown';
+    const name = opts.name || (file && file.name) || 'صورة';
+    let raw; try { raw = await file.arrayBuffer(); } catch (e) { return { name, type: (file && file.type) || 'unknown', format: null, bytes: null, width: null, height: null, metrics: null, colors: [], phash: null, ela: null, ocr: null, thumb: null, unreadable: true,
+      error: 'تعذّرت قراءة الملف من الجهاز؛ قد يكون محذوفاً أو محمياً.', issues: issuesFor({ error: 'read', unreadable: true }, opts.ctx) }; }
+    const buf = new Uint8Array(raw), meta = readMeta(buf), type = file.type || MIME[meta.format] || 'unknown';
     const info = { name, type, format: meta.format, bytes: buf.length, width: meta.width || null, height: meta.height || null, exif: meta.exif, gps: meta.gps, text: meta.text, xmp: meta.xmp, notes: meta.notes,
       metrics: null, colors: [], phash: null, ela: null, ocr: null, issues: [], thumb: null, error: null };
     let bmp = null; try { bmp = await decode(new Blob([buf], { type: MIME[meta.format] || type })); } catch (_) {}
-    if (!bmp){ info.error = meta.format === 'heic' ? 'صيغة HEIC لا يفكّها المتصفح؛ قُرئت البيانات الوصفية فقط إن وُجدت.' : meta.format === 'tiff' ? 'المتصفح لا يعرض TIFF؛ قُرئت البيانات الوصفية فقط.' : 'تعذّر فك الصورة؛ قد تكون تالفة أو بصيغة غير مدعومة.'; info.issues = issuesFor(info, opts.ctx); return info; }
+    if (!bmp){ info.unreadable = true; info.error = meta.format === 'heic' ? 'صيغة HEIC لا يفكّها المتصفح؛ قُرئت البيانات الوصفية فقط إن وُجدت.' : meta.format === 'tiff' ? 'المتصفح لا يعرض TIFF؛ قُرئت البيانات الوصفية فقط.' : 'تعذّر فك الصورة؛ قد تكون تالفة أو بصيغة غير مدعومة.'; info.issues = issuesFor(info, opts.ctx); return info; }
     const W = bmp.width, H = bmp.height; info.width = W; info.height = H;
     info.mp = W * H / 1e6; info.bpp = W && H ? buf.length * 8 / (W * H) : null;
     const s = Math.min(1, MAXM / Math.max(W, H)), mc = canvasOf(bmp, Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))), id = imgData(mc);
@@ -7423,9 +7434,10 @@ ${body}${appendix}</main></body></html>`;
     let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
     return { text, raw: r.raw, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text,
       steps: r.steps, psm: r.psm, passes: tries.length, columns: r.lay ? r.lay.columns : null, table: !!(r.lay && r.lay.table), model: o.model || araModel }; }
+  const aiReady = () => { const ai = MB.api && MB.api.ai; if (!ai || typeof ai.rewrite !== 'function') return false; try { return typeof ai.ready !== 'function' || !!ai.ready('llm'); } catch (_) { return false; } };
   // Optional AI post-correction (when the AI layer is present). Keeps the raw text; the result is labelled as AI-corrected.
   async function aiCorrect(text){ const ai = MB.api && MB.api.ai; if (!ai || typeof ai.rewrite !== 'function' || !text) return null;
-    try { const r = await ai.rewrite(text, { task: 'ocr-correct', instruction: 'صحّح أخطاء التعرّف الضوئي الإملائية فقط دون تغيير المعنى أو إضافة كلمات.' }); const t = typeof r === 'string' ? r : r && (r.text || r.output);
+    try { const r = await ai.rewrite(text, 'هذا نص مستخرج بالتعرّف الضوئي. صحّح أخطاء الحروف والكلمات الواضحة فقط، دون تغيير المعنى أو الترتيب أو إضافة كلمات أو حذفها.'); const t = typeof r === 'string' ? r : r && (r.text || r.output);
       return t && typeof t === 'string' && t.trim() ? t.trim() : null; } catch (_) { return null; } }
 
   /* ---------- rendering ---------- */
@@ -7460,7 +7472,7 @@ ${body}${appendix}</main></body></html>`;
         <p class="muted small">يعيد الضغط بجودة 90 ويقارن كل كتلة 16×16 بالوسيط${info.ela.crop ? '، على مقطع مركزي بالدقة الأصلية' : ''}. دليل ضعيف: النصوص والحواف الحادة وإعادة الحفظ ترفع المؤشر، وغيابه لا يثبت أصالة الصورة.</p>` : ''}
       ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}
         ${(info.ocr.steps || []).length ? `<p class="muted small">المعالجة قبل التعرّف: ${esc(info.ocr.steps.join('، '))}${info.ocr.columns > 1 ? ` · ${n(info.ocr.columns, 0)} أعمدة رُتّبت من اليمين` : ''}${info.ocr.table ? ' · جدول قُرئ صفاً صفاً' : ''}.</p>` : ''}
-        ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : MB.api.ai && typeof MB.api.ai.rewrite === 'function' && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
+        ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : aiReady() && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
       <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}`; }
 
   MB.api.image = { analyze, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
@@ -7644,9 +7656,9 @@ ${body}${appendix}</main></body></html>`;
       const t1 = cand.map(o => benford1(o.xs)), t2 = cand.map(o => benford2(o.xs)), a1 = holm(t1.map(t => t.p)), a2 = holm(t2.map(t => t.p));
       cand.forEach((o, i) => { const r = t1[i], s = t2[i]; digitRows.push({ col: o.c.name, first: r, second: s, p1: a1[i], p2: a2[i] });
         if (a1[i] < .05 && r.mad > .012) flags.push(mk('benford1-' + i, `توزيع الخانة الأولى في «${o.c.name}» يبتعد عن قانون بنفورد`, r.mad > .015 ? 3 : 2, 'fabrication',
-          { m: `n = ${r.n}، χ² = ${r.chi.toFixed(2)} (د.ح 8)، p بعد تصحيح هولم = ${pS(a1[i])}، MAD = ${r4(r.mad)} (${r.band})`, th: 'p مصحح < 0.05 وMAD > 0.012 (نطاقات نيغريني: 0.006 / 0.012 / 0.015)', b: 'Benford 1938؛ Nigrini 2012 Benford’s Law' }, { col: o.c.name }));
+          { m: `n = ${r.n}، χ² = ${r.chi.toFixed(2)} (د.ح 8)، p بعد تصحيح هولم = ${pS(a1[i])}، MAD = ${r4(r.mad)} (${r.band})`, th: 'p مصحح < 0.05 وMAD > 0.012 (نطاقات نيغريني: 0.006 / 0.012 / 0.015)', b: 'قانون بنفورد (Benford 1938)؛ نطاقات المطابقة لنيغريني (Nigrini 2012)' }, { col: o.c.name }));
         if (s.n >= 100 && a2[i] < .05 && s.mad > .010) flags.push(mk('benford2-' + i, `توزيع الخانة الثانية في «${o.c.name}» يبتعد عن قانون بنفورد`, 2, 'fabrication',
-          { m: `n = ${s.n}، χ² = ${s.chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(a2[i])}، MAD = ${r4(s.mad)} (${s.band})`, th: 'p مصحح < 0.05 وMAD > 0.010 (نطاقات نيغريني للخانة الثانية: 0.008 / 0.010 / 0.012)', b: 'Nigrini 2012' }, { col: o.c.name })); });
+          { m: `n = ${s.n}، χ² = ${s.chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(a2[i])}، MAD = ${r4(s.mad)} (${s.band})`, th: 'p مصحح < 0.05 وMAD > 0.010 (نطاقات نيغريني للخانة الثانية: 0.008 / 0.010 / 0.012)', b: 'نطاقات المطابقة للخانة الثانية (Nigrini 2012)' }, { col: o.c.name })); });
       checks.push(chk('benford', 'اختبار بنفورد للخانة الأولى والثانية', flags.some(x => /^benford/.test(x.id)) ? 'warn' : 'pass', `${cand.length} عمود مؤهل؛ تصحيح هولم عبر الأعمدة.`));
     }
     /* last digit + heaping on integer-valued columns */
@@ -7654,7 +7666,7 @@ ${body}${appendix}</main></body></html>`;
     if (!intCols.length) checks.push(chk('lastdigit', 'تجانس الخانة الأخيرة والتقريب (التكدّس)', 'na', 'لا يوجد عمود رقمي صحيح فيه 100 قيمة ≥ 10 على الأقل.'));
     else {
       const ld = intCols.map(o => lastDigit(o.xs)), ldOk = ld.map(t => t.n >= 100), hp = intCols.map(o => heaping(o.xs)), al = holm(ld.map(t => t.p)), ah = holm(hp.map(t => t.p)); let w = 0;
-      intCols.forEach((o, i) => { if (ldOk[i] && al[i] < .05){ w++; flags.push(mk('lastdigit-' + i, `الخانة الأخيرة في «${o.c.name}» غير متجانسة`, 2, 'fabrication', { m: `n = ${ld[i].n}، χ² = ${ld[i].chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(al[i])}`, th: 'p مصحح بهولم < 0.05 مقابل توزيع منتظم 10% (أعداد صحيحة ≥ 100)', b: 'Nigrini 2012 (last-digits test)؛ Beber & Scacco 2012' }, { col: o.c.name })); }
+      intCols.forEach((o, i) => { if (ldOk[i] && al[i] < .05){ w++; flags.push(mk('lastdigit-' + i, `الخانة الأخيرة في «${o.c.name}» غير متجانسة`, 2, 'fabrication', { m: `n = ${ld[i].n}، χ² = ${ld[i].chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(al[i])}`, th: 'p مصحح بهولم < 0.05 مقابل توزيع منتظم 10% (أعداد صحيحة ≥ 100)', b: 'اختبار الخانة الأخيرة (Nigrini 2012؛ Beber & Scacco 2012)' }, { col: o.c.name })); }
         if (ah[i] < .05 && hp[i].whipple > 125){ w++; flags.push(mk('heap-' + i, `تقريب مفرط إلى 0 أو 5 في «${o.c.name}»`, hp[i].whipple > 175 ? 3 : 2, 'fabrication', { m: `${pct(hp[i].share)} من ${hp[i].n} قيمة تنتهي بـ0 أو 5 (المتوقع 20%)، مؤشر ويبل = ${hp[i].whipple.toFixed(0)}، p مصحح = ${pS(ah[i])}`, th: 'مؤشر ويبل > 125 وp مصحح < 0.05', b: 'مؤشر ويبل (الأمم المتحدة، تقييم جودة بيانات العمر)' }, { col: o.c.name })); } });
       checks.push(chk('lastdigit', 'تجانس الخانة الأخيرة والتقريب (التكدّس)', w ? 'warn' : 'pass', `${intCols.length} عمود صحيح القيم.`));
     }
@@ -7663,20 +7675,20 @@ ${body}${appendix}</main></body></html>`;
     const straight = [], zz = [];
     if (scales.length >= 5){ rowsIdx.forEach(i => { const xs = scales.map(c => c.num[i]).filter(x => x != null); if (xs.length >= 5 && xs.every(x => x === xs[0])) straight.push(i); else if (zigzag(xs)) zz.push(i); });
       const sh = straight.length / n; if (straight.length) flags.push(mk('straight', `إجابات بخط مستقيم (القيمة نفسها لكل البنود) في ${straight.length} استجابة`, sh > .1 ? 3 : sh > .03 ? 2 : 1, 'fabrication',
-        { m: `${straight.length} من ${n} (${pct(sh)}) على ${scales.length} بنداً ترتيبياً`, th: '5 بنود مجابة على الأقل كلها بالقيمة نفسها', b: 'Meade & Craig 2012؛ ISO 20252:2019 (تحقق جودة بيانات المسوح)' }, { rows: straight }));
+        { m: `${straight.length} من ${n} (${pct(sh)}) على ${scales.length} بنداً ترتيبياً`, th: '5 بنود مجابة على الأقل كلها بالقيمة نفسها', b: 'رصد الإجابات غير المكترثة (Meade & Craig 2012)؛ ISO 20252:2019 (تحقق جودة بيانات المسوح)' }, { rows: straight }));
       if (zz.length) flags.push(mk('zigzag', `نمط متعرج أو دوري في ${zz.length} استجابة`, zz.length / n > .03 ? 2 : 1, 'fabrication',
-        { m: `${zz.length} من ${n}`, th: '6 بنود على الأقل بتناوب بفرق ≥ 2 كل خطوة أو تكرار دوري (1،2،3،1،2،3)', b: 'Meade & Craig 2012 (أنماط الإجابة غير المكترثة)' }, { rows: zz }));
+        { m: `${zz.length} من ${n}`, th: '6 بنود على الأقل بتناوب بفرق ≥ 2 كل خطوة أو تكرار دوري (1،2،3،1،2،3)', b: 'أنماط الإجابة غير المكترثة (Meade & Craig 2012)' }, { rows: zz }));
       checks.push(chk('patterns', 'الخط المستقيم والنمط المتعرج', straight.length || zz.length ? 'warn' : 'pass', `${scales.length} بنداً ترتيبياً.`));
     } else checks.push(chk('patterns', 'الخط المستقيم والنمط المتعرج', 'na', 'يلزم 5 بنود ترتيبية على الأقل.'));
     const vecCols = cols.filter(c => !['id', 'pii', 'ignore', 'text'].includes(c.type) && c !== dur);
     if (vecCols.length >= 5){ const V = rowsIdx.map(i => { const v = vecCols.map(c => c.raw[i]); return v.filter(x => x !== '').length >= .8 * v.length ? v : null; });
       const ex = nearDupClusters(V).exact; let exRows = [], seen = new Map(); V.forEach((v, i) => { if (!v) return; const k = v.join('\u0001'); if (seen.has(k)) exRows.push([seen.get(k) + 1, i + 1]); else seen.set(k, i); });
-      if (ex) flags.push(mk('dupexact', `${ex} استجابة مطابقة تماماً لاستجابة أخرى`, ex / n > .02 ? 3 : 2, 'duplication', { m: `${ex} تكرار على ${vecCols.length} عموداً (بلا المعرفات والبيانات الشخصية والمدة)`, th: 'تطابق كل القيم المجابة', b: 'ISO 20252:2019؛ Kuriakose & Robbins 2016' }, { pairs: exRows.slice(0, 50) }));
+      if (ex) flags.push(mk('dupexact', `${ex} استجابة مطابقة تماماً لاستجابة أخرى`, ex / n > .02 ? 3 : 2, 'duplication', { m: `${ex} تكرار على ${vecCols.length} عموداً (بلا المعرفات والبيانات الشخصية والمدة)`, th: 'تطابق كل القيم المجابة', b: 'ISO 20252:2019؛ نسبة التطابق القصوى بين الاستجابات (Kuriakose & Robbins 2016)' }, { pairs: exRows.slice(0, 50) }));
       checks.push(chk('dupexact', 'الاستجابات المكررة تماماً', ex ? 'fail' : 'pass', `${vecCols.length} عموداً.`)); }
     if (items.length >= 10){ const stS = new Set(straight), V = rowsIdx.map(i => { if (stS.has(i)) return null; const v = items.map(c => c.num[i] == null ? '' : String(c.num[i])); return v.filter(x => x !== '').length >= .8 * v.length ? v : null; });
       const r = nearDupClusters(V), inC = r.clusters.reduce((a, c) => a + c.length, 0);
       if (r.clusters.length) flags.push(mk('neardup', `${r.clusters.length} مجموعة من الاستجابات شبه المتطابقة (تختلف في بند واحد على الأكثر)`, inC / n > .05 ? 3 : 2, 'duplication',
-        { m: `${inC} استجابة في ${r.clusters.length} مجموعة، أكبرها ${r.clusters[0].length}، على ${items.length} بنداً (بلا الخط المستقيم)`, th: 'مسافة هامنغ ≤ 1 على 10 بنود على الأقل', b: 'Kuriakose & Robbins 2016 (maximum percent match)' }, { clusters: r.clusters.slice(0, 20).map(c => c.map(i => i + 1)) }));
+        { m: `${inC} استجابة في ${r.clusters.length} مجموعة، أكبرها ${r.clusters[0].length}، على ${items.length} بنداً (بلا الخط المستقيم)`, th: 'مسافة هامنغ ≤ 1 على 10 بنود على الأقل', b: 'نسبة التطابق القصوى بين الاستجابات (Kuriakose & Robbins 2016)' }, { clusters: r.clusters.slice(0, 20).map(c => c.map(i => i + 1)) }));
       checks.push(chk('neardup', 'الاستجابات شبه المتطابقة', r.clusters.length ? 'warn' : 'pass', `${items.length} بنداً. قد تتطابق إجابات صادقة بالصدفة إذا كانت الإجابات متركزة.`));
     } else checks.push(chk('neardup', 'الاستجابات شبه المتطابقة', 'na', `يلزم 10 بنود ترتيبية أو رقمية على الأقل (المتاح ${items.length}).`));
     /* identical open text */
@@ -7697,13 +7709,13 @@ ${body}${appendix}</main></body></html>`;
     let ol = 0;
     num.concat(nps).forEach(c => { const idx = [], xs = []; c.num.forEach((x, i) => { if (x != null){ idx.push(i); xs.push(x); } }); if (xs.length < 20) return; const r = modZ(xs); if (!r.z) return;
       const hit = idx.filter((_, k) => Math.abs(r.z[k]) > 3.5); if (!hit.length) return; ol++;
-      flags.push(mk('outlier-' + ol, `${hit.length} قيمة متطرفة في «${c.name}»`, hit.length / xs.length > .05 ? 2 : 1, 'inconsistency', { m: `${hit.length} من ${xs.length}؛ الوسيط ${+r.med.toFixed(3)}، MAD = ${+r.mad.toFixed(3)}`, th: '|z المعدّل| > 3.5', b: 'Iglewicz & Hoaglin 1993' }, { col: c.name, rows: hit.slice(0, 50).map(i => i + 1) })); });
+      flags.push(mk('outlier-' + ol, `${hit.length} قيمة متطرفة في «${c.name}»`, hit.length / xs.length > .05 ? 2 : 1, 'inconsistency', { m: `${hit.length} من ${xs.length}؛ الوسيط ${+r.med.toFixed(3)}، MAD = ${+r.mad.toFixed(3)}`, th: '|z المعدّل| > 3.5', b: 'الدرجة المعيارية المعدّلة (Iglewicz & Hoaglin 1993)' }, { col: c.name, rows: hit.slice(0, 50).map(i => i + 1) })); });
     checks.push(chk('outliers', 'القيم المتطرفة (z المعدّل)', ol ? 'warn' : 'pass', 'الأعمدة الرقمية وNPS ذات 20 قيمة فأكثر وتشتت غير صفري.'));
     /* duration */
     if (dur){ const xs = dur.num.filter(x => x != null), s = [...xs].sort((a, b) => a - b), med = STX().q(s, .5), fast = [], slow = [];
       dur.num.forEach((x, i) => { if (x == null) return; if (x < med / 3) fast.push(i + 1); else if (x > med * 10) slow.push(i + 1); });
       if (fast.length) flags.push(mk('speed', `${fast.length} استجابة سريعة جداً`, fast.length / xs.length > .05 ? 3 : 2, 'fabrication', { m: `${fast.length} من ${xs.length}؛ وسيط المدة ${f0(med)}`, th: 'أقل من ثلث الوسيط', b: 'المستجيبون المتعجّلون (Greszki, Meyer & Schoen 2015)' }, { rows: fast }));
-      if (slow.length) flags.push(mk('slow', `${slow.length} استجابة طويلة جداً`, 1, 'inconsistency', { m: `${slow.length} من ${xs.length}`, th: 'أكثر من 10 أضعاف الوسيط (انقطاع أو استئناف)', b: 'Leiner 2019 (مؤشرات المدة)' }, { rows: slow }));
+      if (slow.length) flags.push(mk('slow', `${slow.length} استجابة طويلة جداً`, 1, 'inconsistency', { m: `${slow.length} من ${xs.length}`, th: 'أكثر من 10 أضعاف الوسيط (انقطاع أو استئناف)', b: 'مؤشرات مدة الإجابة (Leiner 2019)' }, { rows: slow }));
       checks.push(chk('duration', 'شذوذ مدة الإجابة', fast.length ? 'warn' : 'pass', `عمود «${dur.name}».`)); }
     else checks.push(chk('duration', 'شذوذ مدة الإجابة', 'na', 'لا يوجد عمود مدة إجابة.'));
     /* timestamps */
@@ -7720,7 +7732,7 @@ ${body}${appendix}</main></body></html>`;
     if (scales.length >= 3){ const rows = [], M = []; rowsIdx.forEach(i => { const r = scales.map(c => c.num[i]); if (r.every(x => x != null)){ rows.push(i); M.push(r); } });
       const res = M.length >= Math.max(30, 5 * scales.length) ? mahal(M) : null;
       if (res){ const k = scales.length, hit = []; res.d2.forEach((d, j) => { const lo = STX().gammp(k / 2, d / 2); if (lo < .001 && M[j].every((x, a) => Math.abs(x - res.mu[a]) < res.sd[a])) hit.push(rows[j] + 1); });
-        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'Mahalanobis؛ استجابات قريبة من المتوسط بشكل مريب في كشف البيانات المختلقة (Blasius & Thiessen 2012)' }, { rows: hit }));
+        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'مسافة ماهالانوبيس؛ استجابات قريبة من المتوسط بشكل مريب في كشف البيانات المختلقة (Blasius & Thiessen 2012)' }, { rows: hit }));
         checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب (مسافة ماهالانوبيس الصغيرة)', hit.length ? 'warn' : 'pass', `${M.length} حالة كاملة.`)); }
       else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'حالات كاملة غير كافية أو مصفوفة تغاير منفردة.')); }
     else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'يلزم 3 بنود ترتيبية على الأقل.'));
@@ -7740,10 +7752,10 @@ ${body}${appendix}</main></body></html>`;
       const p = s.match(PF); if (p){ pfN += p.length; if (pfLoc.length < 10) pfLoc.push(where(b)); }
       for (const w of s.match(/[\p{L}\p{M}]{2,}/gu) || []){ const sc = (/\p{Script=Latin}/u.test(w) ? 1 : 0) + (/\p{Script=Cyrillic}/u.test(w) ? 1 : 0) + (/\p{Script=Greek}/u.test(w) ? 1 : 0); if (sc >= 2 && homo.length < 200) homo.push({ w, at: where(b) }); } });
     const lst = a => [...new Set(a.slice(0, 8).map(x => x.cp + ' (' + x.at + ')'))].join('، ');
-    if (inv.bidi.length) flags.push(mk('bidi', `${inv.bidi.length} محرف تحكم بالاتجاه (تجاوز أو عزل)`, 3, 'hidden-content', { m: lst(inv.bidi), th: 'أي محرف من U+202A–202E أو U+2066–2069', b: 'Unicode TR#36؛ CVE-2021-42574 (Trojan Source)' }, { at: inv.bidi.slice(0, 50) }));
+    if (inv.bidi.length) flags.push(mk('bidi', `${inv.bidi.length} محرف تحكم بالاتجاه (تجاوز أو عزل)`, 3, 'hidden-content', { m: lst(inv.bidi), th: 'أي محرف من U+202A–202E أو U+2066–2069', b: 'اعتبارات أمان يونيكود (Unicode TR#36)؛ ثغرة «المصدر الطروادي» CVE-2021-42574' }, { at: inv.bidi.slice(0, 50) }));
     if (inv.zw.length) flags.push(mk('zw', `${inv.zw.length} محرف عرض صفري غير مرئي`, 2, 'hidden-content', { m: lst(inv.zw), th: 'U+200B أو U+FEFF داخل النص', b: 'Unicode TR#36 (مخاطر المحارف غير المرئية)؛ تُستعمل لإفساد البحث أو لتمرير نص منسوخ' }, { at: inv.zw.slice(0, 50) }));
     if (inv.marks.length) flags.push(mk('marks', `${inv.marks.length} علامة اتجاه أو وصل غير مرئية`, 1, 'hidden-content', { m: lst(inv.marks), th: 'U+200C–200F', b: 'Unicode TR#9؛ كثيراً ما تكون مشروعة في النص المختلط العربي واللاتيني' }, { at: inv.marks.slice(0, 50) }));
-    if (homo.length) flags.push(mk('homoglyph', `${homo.length} كلمة تخلط حروفاً لاتينية وسيريلية أو يونانية`, 3, 'tampering', { m: homo.slice(0, 8).map(x => `«${x.w}» (${x.at})`).join('، '), th: 'حرفان من نظامي كتابة مختلفين أو أكثر داخل كلمة واحدة', b: 'Unicode TR#39 (mixed-script confusables)' }, { words: homo.slice(0, 50) }));
+    if (homo.length) flags.push(mk('homoglyph', `${homo.length} كلمة تخلط حروفاً لاتينية وسيريلية أو يونانية`, 3, 'tampering', { m: homo.slice(0, 8).map(x => `«${x.w}» (${x.at})`).join('، '), th: 'حرفان من نظامي كتابة مختلفين أو أكثر داخل كلمة واحدة', b: 'الحروف المتشابهة من أنظمة كتابة مختلطة (Unicode TR#39)' }, { words: homo.slice(0, 50) }));
     if (pfN) flags.push(mk('presform', `${pfN} حرفاً عربياً بأشكال العرض`, 1, 'hidden-content', { m: `${pfN} محرفاً، منها في ${pfLoc.join('، ')}`, th: 'U+FB50–FDFF أو U+FE70–FEFC', b: 'Unicode §9.2: أشكال العرض للتوافق فقط؛ شائعة في نصوص PDF القديمة، وتعطّل البحث والمطابقة' }));
     checks.push(chk('invisible', 'المحارف غير المرئية ومحارف الاتجاه', inv.bidi.length ? 'fail' : inv.zw.length || inv.marks.length ? 'warn' : 'pass', 'فحص كل نص الوثيقة المستخرج.'));
     checks.push(chk('homoglyph', 'الكلمات المختلطة الأنظمة (حروف متشابهة الشكل)', homo.length ? 'fail' : 'pass', 'لاتيني/سيريلي/يوناني داخل كلمة واحدة.'));
@@ -7872,14 +7884,14 @@ ${body}${appendix}</main></body></html>`;
       checks.push(chk('hidden', 'النص المخفي والأبيض والصغير جداً', van ? 'fail' : white || tiny ? 'warn' : 'pass', 'لون الخلفية الفعلي لا يُفحص.')); }
     if (isP){ const sl = names.filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)); let hidden = 0, cm = 0; for (const n of sl) if (/<p:sld\b[^>]*\bshow="(0|false)"/.test(await rd(n))) hidden++;
       for (const n of names.filter(n => /^ppt\/comments\//.test(n))) cm += ((await rd(n)).match(/<p:cm\b|<p188:cm\b/g) || []).length; Object.assign(meta, { hiddenSlides: hidden, comments: cm });
-      if (hidden) flags.push(mk('hidslide', `${hidden} شريحة مخفية`, 2, 'hidden-content', { m: `${hidden} من ${sl.length}`, th: 'show="0"', b: 'ISO/IEC 29500 (PresentationML)' }));
+      if (hidden) flags.push(mk('hidslide', `${hidden} شريحة مخفية`, 2, 'hidden-content', { m: `${hidden} من ${sl.length}`, th: 'show="0"', b: 'لغة ترميز العروض (ISO/IEC 29500)' }));
       if (cm) flags.push(mk('pcomments', `${cm} تعليق متروك في الشرائح`, 2, 'hidden-content', { m: cm + ' تعليقاً', th: 'أي تعليق', b: 'ISO/IEC 29500' }));
       checks.push(chk('pptx', 'الشرائح المخفية والتعليقات', hidden || cm ? 'warn' : 'pass', sl.length + ' شريحة.')); }
     const core = await rd('docProps/core.xml'), g = k => { const r = core.match(new RegExp('<' + k + '\\b[^>]*>([^<]*)</' + k + '>')); return r ? r[1].trim() : null; };
     const cp = { creator: g('dc:creator'), lastModifiedBy: g('cp:lastModifiedBy'), revision: g('cp:revision'), created: g('dcterms:created'), modified: g('dcterms:modified') };
     const app = await rd('docProps/app.xml'); cp.application = (app.match(/<Application>([^<]*)</) || [])[1] || null; cp.totalTime = (app.match(/<TotalTime>(\d+)</) || [])[1] || null; meta.core = cp;
     const cfl = [], tc = isoDate(cp.created), tm = isoDate(cp.modified);
-    if (cp.creator && cp.lastModifiedBy && cp.creator !== cp.lastModifiedBy) cfl.push(mk('author', 'آخر من عدّل الملف يختلف عن منشئه', 1, 'tampering', { m: `المنشئ «${cp.creator}»، آخر معدِّل «${cp.lastModifiedBy}»`, th: 'اختلاف الاسمين؛ شائع في العمل المشترك', b: 'ISO/IEC 29500-2 (Core Properties)' }));
+    if (cp.creator && cp.lastModifiedBy && cp.creator !== cp.lastModifiedBy) cfl.push(mk('author', 'آخر من عدّل الملف يختلف عن منشئه', 1, 'tampering', { m: `المنشئ «${cp.creator}»، آخر معدِّل «${cp.lastModifiedBy}»`, th: 'اختلاف الاسمين؛ شائع في العمل المشترك', b: 'خصائص الوثيقة الأساسية (ISO/IEC 29500-2)' }));
     if (tc != null && tm != null && tm < tc - 6e4) cfl.push(mk('corder', 'تاريخ التعديل أسبق من تاريخ الإنشاء', 3, 'inconsistency', { m: `${cp.created} / ${cp.modified}`, th: 'modified < created', b: 'ISO/IEC 29500-2' }));
     [['created', tc], ['modified', tm]].forEach(([k, t]) => { if (t != null && t > now + 864e5) cfl.push(mk('cfut-' + k, `تاريخ ${k === 'created' ? 'الإنشاء' : 'التعديل'} في المستقبل`, 2, 'inconsistency', { m: cp[k], th: 'بعد تاريخ الفحص', b: 'ISO/IEC 29500-2' })); });
     flags.push(...cfl); checks.push(chk('core', 'خصائص الوثيقة (المنشئ، المراجعات، التواريخ)', cfl.some(x => x.severity >= 2) ? 'warn' : core ? 'pass' : 'na', core ? `المنشئ «${cp.creator || '—'}»، آخر معدِّل «${cp.lastModifiedBy || '—'}»، المراجعة ${cp.revision || '—'}، الإنشاء ${cp.created || '—'}، التعديل ${cp.modified || '—'}، زمن التحرير ${cp.totalTime || '—'} دقيقة.` : 'لا توجد خصائص أساسية.'));
@@ -7889,7 +7901,7 @@ ${body}${appendix}</main></body></html>`;
     checks.push(chk('extrel', 'العلاقات الخارجية', risky.length ? 'fail' : 'pass', `${ext.length} مرجع خارجي، منها ${ext.length - risky.length} رابط تشعبي.`));
     const emb = names.filter(n => /\/(embeddings|activeX)\//.test(n) && !n.endsWith('/')), vba = names.filter(n => /vbaProject\.bin$/i.test(n));
     if (emb.length) flags.push(mk('embed', `${emb.length} كائن مضمّن`, 2, 'hidden-content', { m: emb.slice(0, 6).join('، '), th: 'أي ملف في embeddings أو activeX', b: 'ISO/IEC 29500 (OLE)؛ قد يحوي محتوى لا يظهر في النص' }));
-    if (vba.length) flags.push(mk('macro', 'الملف يحوي وحدات ماكرو (vbaProject.bin)', 4, 'security', { m: vba.join('، '), th: 'وجود الجزء', b: 'MS-OVBA؛ MITRE ATT&CK T1137' }));
+    if (vba.length) flags.push(mk('macro', 'الملف يحوي وحدات ماكرو (vbaProject.bin)', 4, 'security', { m: vba.join('، '), th: 'وجود الجزء', b: 'بنية مشروع VBA (MS-OVBA)؛ تقنية الاستمرار عبر Office في MITRE ATT&CK T1137' }));
     checks.push(chk('embed', 'الكائنات المضمّنة ووحدات الماكرو', vba.length ? 'fail' : emb.length ? 'warn' : 'pass', ''));
     return { flags, checks, meta };
   }
@@ -7918,11 +7930,11 @@ ${body}${appendix}</main></body></html>`;
     if (sw && EDIT_SW.test(String(sw))) flags.push(mk('imgsw', 'الصورة مرّت ببرنامج تحرير', 2, 'tampering', { m: `EXIF Software = «${String(sw).slice(0, 80)}»`, th: 'اسم برنامج تحرير معروف', b: 'CIPA DC-008 (Exif 2.32)؛ التحرير قد يكون تحسيناً مشروعاً' }));
     checks.push(chk('imgsw', 'برنامج المعالجة في EXIF', sw ? (EDIT_SW.test(String(sw)) ? 'warn' : 'pass') : 'na', sw ? 'Software: ' + String(sw).slice(0, 80) : 'لا يوجد حقل Software.'));
     const o = exifDate(ex.DateTimeOriginal), m = exifDate(ex.DateTime || ex.ModifyDate);
-    if (o != null && m != null && Math.abs(m - o) > 60000) flags.push(mk('imgdate', 'تاريخ التعديل في EXIF يختلف عن تاريخ الالتقاط', 2, 'tampering', { m: `الالتقاط ${ex.DateTimeOriginal}، التعديل ${ex.DateTime || ex.ModifyDate}`, th: 'فرق > دقيقة', b: 'CIPA DC-008 (DateTimeOriginal / DateTime)' }));
+    if (o != null && m != null && Math.abs(m - o) > 60000) flags.push(mk('imgdate', 'تاريخ التعديل في EXIF يختلف عن تاريخ الالتقاط', 2, 'tampering', { m: `الالتقاط ${ex.DateTimeOriginal}، التعديل ${ex.DateTime || ex.ModifyDate}`, th: 'فرق > دقيقة', b: 'تاريخ الالتقاط وتاريخ التعديل في EXIF (CIPA DC-008)' }));
     checks.push(chk('imgdate', 'تاريخ الالتقاط مقابل تاريخ التعديل', o == null || m == null ? 'na' : Math.abs(m - o) > 60000 ? 'warn' : 'pass', ''));
     const jpg = /jpe?g/i.test(info.type || info.name || ''), W = +info.width || 0, H = +info.height || 0, r = W && H ? Math.max(W, H) / Math.min(W, H) : 0, camera = W * H >= 1.9e6 && [4 / 3, 3 / 2, 16 / 9].some(x => Math.abs(r - x) < .015);
     if (jpg && camera && !Object.keys(ex).length) flags.push(mk('imgnoexif', 'صورة بأبعاد كاميرا بلا أي بيانات EXIF', 1, 'tampering', { m: `${W}×${H} بلا EXIF`, th: 'JPEG ≥ 1.9 ميغابكسل بنسبة 4:3 أو 3:2 أو 16:9', b: 'CIPA DC-008؛ تطبيقات المراسلة تحذف EXIF عادة' }));
-    if (info.ela){ if (info.ela.suspicious) flags.push(mk('ela', 'تحليل مستوى الخطأ يُظهر مناطق غير متجانسة', 3, 'tampering', { m: `درجة ELA = ${typeof info.ela.score === 'number' ? info.ela.score.toFixed(2) : '—'}`, th: 'عتبة وحدة الصور', b: 'Krawetz 2007 (Error Level Analysis)؛ يتأثر بإعادة الحفظ والضغط' }));
+    if (info.ela){ if (info.ela.suspicious) flags.push(mk('ela', 'تحليل مستوى الخطأ يُظهر مناطق غير متجانسة', 3, 'tampering', { m: `درجة ELA = ${typeof info.ela.score === 'number' ? info.ela.score.toFixed(2) : '—'}`, th: 'عتبة وحدة الصور', b: 'تحليل مستوى الخطأ (Krawetz 2007)؛ يتأثر بإعادة الحفظ والضغط' }));
       checks.push(chk('ela', 'تحليل مستوى الخطأ (ELA)', info.ela.suspicious ? 'warn' : 'pass', 'من وحدة الصور، دون إعادة حساب.')); }
     else checks.push(chk('ela', 'تحليل مستوى الخطأ (ELA)', 'na', 'غير متاح لهذه الصورة.'));
     return { flags, checks }; }
@@ -7939,7 +7951,7 @@ ${body}${appendix}</main></body></html>`;
     docs.forEach(d => d.sh = shingles(d.words, 5));
     const near = [], K = 128, useMH = docs.length > 80; if (useMH) docs.forEach(d => d.sig = minhash(d.sh, K));
     for (let a = 0; a < docs.length; a++) for (let b = a + 1; b < docs.length; b++){ let j; if (useMH){ let e = 0; for (let k = 0; k < K; k++) if (docs[a].sig[k] === docs[b].sig[k]) e++; if (e / K < .7) continue; } j = jaccard(docs[a].sh, docs[b].sh); if (j >= .8) near.push({ a: label(docs[a].it), b: label(docs[b].it), j }); }
-    if (near.length) flags.push(mk('neardoc', `${near.length} زوج من الوثائق شبه المتطابقة`, 3, 'duplication', { m: near.slice(0, 6).map(p => `${p.a} ↔ ${p.b}: ${p.j.toFixed(2)}`).join('؛ '), th: 'تشابه جاكارد ≥ 0.8 على مقاطع 5 كلمات (بعد التطبيع)', b: 'Broder 1997 (resemblance / MinHash)' }, { pairs: near }));
+    if (near.length) flags.push(mk('neardoc', `${near.length} زوج من الوثائق شبه المتطابقة`, 3, 'duplication', { m: near.slice(0, 6).map(p => `${p.a} ↔ ${p.b}: ${p.j.toFixed(2)}`).join('؛ '), th: 'تشابه جاكارد ≥ 0.8 على مقاطع 5 كلمات (بعد التطبيع)', b: 'مقياس التشابه وتقدير MinHash (برودر 1997)' }, { pairs: near }));
     checks.push(chk('neardoc', 'الوثائق شبه المتطابقة', docs.length < 2 ? 'na' : near.length ? 'warn' : 'pass', `${docs.length} وثيقة نصية${useMH ? '، بتقدير MinHash ثم تحقق دقيق' : ''}.`));
     // copied passages: shared 25-word shingles, merged into runs
     const idx = new Map(); docs.forEach((d, di) => { for (let i = 0; i + 25 <= d.words.length; i++){ const h = h32(d.words.slice(i, i + 25).join(' ')); let e = idx.get(h); if (!e){ e = []; idx.set(h, e); } if (e.length < 20 && !(e.length && e[e.length - 1][0] === di)) e.push([di, i]); } });
@@ -7948,11 +7960,11 @@ ${body}${appendix}</main></body></html>`;
       ps.forEach(([i, j]) => { if (run && i <= run.i1 + 1 && j - i === run.off){ run.i1 = i; } else { run = { i0: i, i1: i, j0: j, off: j - i }; runs.push(run); } });
       runs.forEach(r => passages.push({ a: label(docs[a].it), b: label(docs[b].it), atA: `الكلمة ${r.i0 + 1}`, atB: `الكلمة ${r.j0 + 1}`, words: r.i1 - r.i0 + 25, excerpt: docs[a].words.slice(r.i0, r.i0 + 20).join(' ') })); });
     passages.sort((x, y) => y.words - x.words);
-    if (passages.length) flags.push(mk('copied', `${passages.length} مقطع منسوخ بين ملفات مختلفة`, 2, 'duplication', { m: passages.slice(0, 5).map(p => `${p.a} (${p.atA}) ↔ ${p.b} (${p.atB}): ${p.words} كلمة`).join('؛ '), th: '25 كلمة متتالية مشتركة على الأقل بعد التطبيع', b: 'Broder 1997؛ ممارسات كشف الانتحال (shingling)' }, { passages: passages.slice(0, 100) }));
+    if (passages.length) flags.push(mk('copied', `${passages.length} مقطع منسوخ بين ملفات مختلفة`, 2, 'duplication', { m: passages.slice(0, 5).map(p => `${p.a} (${p.atA}) ↔ ${p.b} (${p.atB}): ${p.words} كلمة`).join('؛ '), th: '25 كلمة متتالية مشتركة على الأقل بعد التطبيع', b: 'ممارسات كشف الانتحال بالمقاطع المتداخلة (برودر 1997)' }, { passages: passages.slice(0, 100) }));
     checks.push(chk('copied', 'المقاطع المنسوخة بين الملفات', docs.length < 2 ? 'na' : passages.length ? 'warn' : 'pass', 'المواضع بترتيب الكلمات بعد التطبيع.'));
     const imgs = items.map(it => ({ it, ph: (it.info || it.image || {}).phash })).filter(x => x.ph && /^[0-9a-f]{16}$/i.test(x.ph)), same = [];
     for (let a = 0; a < imgs.length; a++) for (let b = a + 1; b < imgs.length; b++){ const d = hamHex(imgs[a].ph, imgs[b].ph); if (d <= 4 && (imgs[a].it.name || '') !== (imgs[b].it.name || '')) same.push({ a: label(imgs[a].it), b: label(imgs[b].it), d }); }
-    if (same.length) flags.push(mk('sameimg', `${same.length} زوج من الصور المتطابقة بصرياً بأسماء مختلفة`, 2, 'duplication', { m: same.slice(0, 6).map(p => `${p.a} ↔ ${p.b} (فرق ${p.d} بت)`).join('؛ '), th: 'مسافة هامنغ ≤ 4 من 64 بت في البصمة الإدراكية', b: 'Zauner 2010 (perceptual hashing)' }, { pairs: same }));
+    if (same.length) flags.push(mk('sameimg', `${same.length} زوج من الصور المتطابقة بصرياً بأسماء مختلفة`, 2, 'duplication', { m: same.slice(0, 6).map(p => `${p.a} ↔ ${p.b} (فرق ${p.d} بت)`).join('؛ '), th: 'مسافة هامنغ ≤ 4 من 64 بت في البصمة الإدراكية', b: 'البصمة الإدراكية للصور (Zauner 2010)' }, { pairs: same }));
     checks.push(chk('sameimg', 'الصورة نفسها بأسماء مختلفة', imgs.length < 2 ? 'na' : same.length ? 'warn' : 'pass', `${imgs.length} صورة ذات بصمة.`));
     return { flags, checks }; }
 
@@ -8022,6 +8034,7 @@ ${body}${appendix}</main></body></html>`;
     for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]){ const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
     return pts[pts.length - 1][1];
   }
+  const STW = s => ({ pass: 'مستوفى', ok: 'مستوفى', warn: 'يحتاج مراجعة', fail: 'غير مستوفى', na: 'لا ينطبق' }[s] || s);
   const fmtPts = pts => pts.map(p => `${p[0]}→${p[1]}`).join('، ');
 
   const GRADES = [['A', 85, 'ممتاز'], ['B', 70, 'جيد'], ['C', 55, 'مقبول'], ['D', 40, 'ضعيف'], ['E', -Infinity, 'حرج']];
@@ -8245,12 +8258,12 @@ ${body}${appendix}</main></body></html>`;
     const dims = base.dims.filter(d => d.id !== 'access');
     const wa = checksScore(w.a11y), allA = (w.a11y || []).concat(base.acc.filter(c => c.id === 'alt' || c.id === 'lang'));
     dims.push(dim('wcag', 'إتاحة الوصول (الويب)', checksScore(allA), 1.25, 'WCAG 2.2 (فحوص آلية جزئية)', 'الدرجة = 100 × (المستوفى + 0.5×الجزئي) ÷ الفحوص المنطبقة',
-      allA.map(c => `${c.t}: ${c.status}${c.e ? ` (${c.e})` : ''}`).concat(wa == null ? ['لا فحوص إتاحة من وحدة الويب'] : [])));
+      allA.map(c => `${c.t}: ${STW(c.status)}${c.e ? ` (${c.e})` : ''}`).concat(wa == null ? ['لا فحوص إتاحة من وحدة الويب'] : [])));
     dims.push(dim('seo', 'أساسيات محركات البحث', checksScore(w.seo) ?? (w.title || w.description ? 50 * !!w.title + 50 * !!w.description : null), .5, 'إرشادات محركات البحث العامة (ممارسة)',
-      'الدرجة = 100 × (المستوفى + 0.5×الجزئي) ÷ الفحوص المنطبقة', (w.seo || []).map(c => `${c.t}: ${c.status}`).concat([w.title ? `العنوان: ${w.title}` : 'لا عنوان', w.description ? 'يوجد وصف' : 'لا وصف'])));
+      'الدرجة = 100 × (المستوفى + 0.5×الجزئي) ÷ الفحوص المنطبقة', (w.seo || []).map(c => `${c.t}: ${STW(c.status)}`).concat([w.title ? `العنوان: ${w.title}` : 'لا عنوان', w.description ? 'يوجد وصف' : 'لا وصف'])));
     const tr = w.trackers || [], pc = checksScore(w.privacy);
     dims.push(dim('webprivacy', 'خصوصية الزائر', (pc == null ? 100 : pc) - Math.min(40, 10 * tr.length), 1.5, 'ISO/IEC 29100 · مبادئ الموافقة على ملفات التعريف',
-      '(نسبة فحوص الخصوصية المستوفاة × 100، أو 100 بلا فحوص) − min(40، 10×عدد المتتبعات)', [`${tr.length} متتبع${tr.length ? ': ' + tr.join('، ') : ''}`].concat((w.privacy || []).map(c => `${c.t}: ${c.status}`)), 2));
+      '(نسبة فحوص الخصوصية المستوفاة × 100، أو 100 بلا فحوص) − min(40، 10×عدد المتتبعات)', [`${tr.length} متتبع${tr.length ? ': ' + tr.join('، ') : ''}`].concat((w.privacy || []).map(c => `${c.t}: ${STW(c.status)}`)), 2));
     const url = String(w.url || ''), https = /^https:/i.test(url), scripts = w.scripts || [];
     const hosts = new Set(scripts.map(s => { const m = String(s).match(/^(?:https?:)?\/\/([^/]+)/i); return m ? m[1].toLowerCase() : null; }).filter(Boolean));
     let own = ''; try { own = new URL(url).host.toLowerCase(); } catch (e) {} hosts.delete(own);
