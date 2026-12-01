@@ -179,14 +179,27 @@
     status: 'الحالة', s: 'الحالة', e: 'التفصيل', d: 'التفصيل', evidence: 'الدليل', score: 'الدرجة', share: 'الحصة', rel: 'الوزن النسبي', relative: 'الوزن النسبي',
     raw: 'الوزن الخام', importance: 'الأهمية', category: 'الفئة', standard: 'المعيار', clause: 'البند المرجعي', n: 'n', mean: 'المتوسط', p: 'p', r2: 'R²',
     note: 'ملاحظة', level: 'المستوى', method: 'الأسلوب', type: 'النوع', overall: 'الدرجة الكلية', grade: 'التقدير', pass: 'المستوفى', total: 'المجموع',
-    items: 'البنود', rows: 'البنود', checks: 'الفحوص', results: 'النتائج', weights: 'الأوزان', flags: 'المؤشرات', summary: 'الملخص', notes: 'ملاحظات', model: 'النموذج', outcome: 'المتغير التابع', target: 'المتغير التابع' };
+    items: 'البنود', rows: 'البنود', checks: 'الفحوص', results: 'النتائج', weights: 'الأوزان', flags: 'المؤشرات', summary: 'الملخص', notes: 'ملاحظات', model: 'النموذج', outcome: 'المتغير التابع', target: 'المتغير التابع',
+    pool: 'الجمل المرشحة', docs: 'المستندات', doc: 'المستند', sentences: 'الجمل', sentence: 'الجملة', text: 'النص', path: 'المسار', file: 'الملف', files: 'الملفات',
+    keywords: 'الكلمات المفتاحية', keyword: 'الكلمة', themes: 'المواضيع', theme: 'الموضوع', timeline: 'الخط الزمني', dates: 'التواريخ', date: 'التاريخ', terms: 'المصطلحات',
+    term: 'المصطلح', folders: 'المجلدات', folder: 'المجلد', count: 'العدد', freq: 'التكرار', words: 'الكلمات', pages: 'الصفحات', page: 'الصفحة', size: 'الحجم',
+    bytes: 'الحجم بالبايت', kind: 'النوع', value: 'القيمة', values: 'القيم', source: 'المصدر', excerpt: 'المقتطف', id: 'المعرّف', lang: 'اللغة', confidence: 'الثقة',
+    min: 'الأدنى', max: 'الأعلى', sd: 'الانحراف المعياري', median: 'الوسيط', lo: 'الحد الأدنى', hi: 'الحد الأعلى', index: 'المؤشر', band: 'النطاق', rank: 'الترتيب',
+    performance: 'الأداء', quadrant: 'الربع', reason: 'السبب', issue: 'الملاحظة', issues: 'الملاحظات', strengths: 'نقاط القوة', weaknesses: 'نقاط الضعف', gaps: 'الفجوات',
+    action: 'الإجراء', actions: 'الإجراءات', owner: 'المسؤول', due: 'الموعد', finding: 'الملاحظة', findings: 'الملاحظات', rate: 'النسبة', weightedRate: 'النسبة الموزونة',
+    coverage: 'التغطية', domain: 'المجال', requirement: 'المتطلب', reference: 'المرجع', ref: 'المرجع', criterion: 'معيار القبول', critFails: 'معايير غير متحققة',
+    similarity: 'التشابه', jaccard: 'نسبة التشابه', pairs: 'الأزواج', a: 'الأول', b: 'الثاني', hash: 'البصمة', duplicates: 'النسخ المكررة', passages: 'المقاطع',
+    sha256: 'البصمة', width: 'العرض', height: 'الارتفاع', ocr: 'النص الضوئي', exif: 'البيانات الوصفية', gps: 'الموقع', sharpness: 'الحدة', brightness: 'الإضاءة',
+    contrast: 'التباين', noise: 'الضوضاء', alpha: 'ألفا', k: 'عدد البنود', dims: 'الأبعاد', dim: 'البعد', formula: 'الصيغة', caps: 'السقوف', uncapped: 'قبل السقف',
+    url: 'الرابط', links: 'الروابط', images: 'الصور', trackers: 'أدوات التتبع', tables: 'الجداول', rowsCount: 'عدد الصفوف', cols: 'الأعمدة', columns: 'الأعمدة' };
   const KEY_ORDER = ['name', 'item', 't', 'label', 'title', 'status', 's', 'severity', 'degree', 'weight', 'w', 'rel', 'relative', 'raw', 'share', 'score', 'risk', 'importance', 'mean', 'n', 'p', 'category', 'standard', 'clause', 'e', 'd', 'evidence', 'note'];
   const scalar = v => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v));
   const cellish = v => scalar(v) || (Array.isArray(v) && v.length > 0 && v.every(scalar));
   // Other modules may send light formatting markup; only those tags are removed, so text such as "<img …>" from a file name stays visible.
   const unfmt = h => String(h).replace(/<\/?(b|i|u|em|strong|small|span|code|sup|sub|mark|br|a)(\s[^<>]*)?\/?>/gi, '').replace(/&(amp|lt|gt|quot|#39);/g, (_, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[k]));
   const txt = (x, n = 400) => clip(unfmt(Array.isArray(x) ? x.filter(scalar).join('؛ ') : scalar(x) ? String(x) : '').replace(/\s+/g, ' ').trim(), n);
-  const lab = k => LABEL[k] || clip(String(k), 24);
+  // Unknown keys are shown in Arabic when possible: camelCase/snake_case parts are looked up one by one.
+  const lab = k => LABEL[k] || (() => { const parts = String(k).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\s_-]+/).filter(Boolean); const ar = parts.map(x => LABEL[x]); return ar.length && ar.every(Boolean) ? ar.join(' ') : clip(String(k), 24); })();
   function cellOf(k, v){
     if (v == null) return '—';
     if (typeof v === 'boolean') return v ? 'نعم' : 'لا';
