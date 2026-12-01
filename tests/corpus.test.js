@@ -2,7 +2,7 @@
 const { close, ok, done } = require('./helpers');
 const path = require('path');
 const C = require('../src/modules/60-corpus.js');
-const JSZip = require(path.join('/tmp/claude-0/-home-user-mostabeen/01e97071-8f10-5daa-9dd7-83638883bde3/scratchpad/node_modules/jszip'));
+const JSZip = require(path.join(__dirname, '..', 'vendor', 'jszip.min.js'));
 (async () => {
   // limits
   ok('limits ok', C.checkLimits(5000, 2 * 1024 ** 3).ok);
