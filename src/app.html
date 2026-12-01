@@ -636,7 +636,7 @@ function analyzeDoc(){ const where=b=>b.page?'ص '+b.page:'فقرة '+b.i, paras
   const dupP=paras.length-new Set(paras.filter(b=>b.text.length>40).map(b=>AR_NORM(b.text))).size-paras.filter(b=>b.text.length<=40).length;
   const scanned=D.kind==='PDF'&&words<20*(D.pages||1), piiN=Object.values(pii).reduce((a,r)=>a+r.reduce((x,y)=>x+y.n,0),0), author=D.meta&&D.meta.Author;
   const auto=[
-   {t:'نص قابل للقراءة آلياً',s:scanned?'bad':'ok',d:scanned?'المستند يبدو مصوّراً بلا طبقة نصية. مستبين لا يتعرّف على الحروف ضوئياً (OCR)، فالتحليل ناقص.':`${words} كلمة مستخرجة.`},
+   {t:'نص قابل للقراءة آلياً',s:scanned?'bad':'ok',d:scanned?(MB.api.image?'المستند يبدو مصوّراً بلا طبقة نصية. استخرج نصه من تبويب «الصور والنص الضوئي» ثم حلّله.':'المستند يبدو مصوّراً بلا طبقة نصية. مستبين لا يتعرّف على الحروف ضوئياً (OCR)، فالتحليل ناقص.'):`${words} كلمة مستخرجة.`},
    {t:'معرّفات شخصية مباشرة في النص',s:piiN?'bad':'ok',d:piiN?Object.entries(pii).map(([k,r])=>`${k}: ${r.reduce((x,y)=>x+y.n,0)}`).join('، ')+'. اطمسها قبل المشاركة.':'لم يُرصد شيء بالأنماط المعروفة. أسماء الأشخاص لا تُرصد.'},
    {t:'بيانات وصفية تكشف أشخاصاً',s:D.kind!=='PDF'?'na':author?'warn':'ok',d:D.kind!=='PDF'?'لا نقرأ خصائص ملفات Word. افحصها من «فحص المستند» في Word.':author?`حقل المؤلف يحتوي «${author}». احذفه إن لم يكن مقصوداً.`:'حقل المؤلف فارغ.'},
    {t:'عبارات تصنيف أو سرية',s:marks.length?'warn':'ok',d:marks.length?`وردت: ${marks.map(m=>'«'+m.v+'» ('+m.n+')').join('، ')}. تأكد أن مشاركة المستند مصرّح بها.`:'لم ترد عبارة سرية أو استخدام داخلي.'},

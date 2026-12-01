@@ -182,13 +182,18 @@
   let worker = null, workerP = null;
   const FILE_MSG = 'التعرّف الضوئي على الحروف لا يعمل حين يُفتح التطبيق من ملف على الجهاز (file://) لأن المتصفح يمنع تشغيل العاملات وقراءة ملفات اللغة. افتح التطبيق من موقعه أو من نسخته المثبَّتة ثم أعد المحاولة.';
   async function getWorker(){ if (worker) return worker; if (workerP) return workerP;
-    workerP = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
+    workerP = (async () => { if (location.protocol === 'file:' && !(await canWorker())) throw new Error('file');
+      await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
       const mk = T.createWorker(['ara', 'eng'], 1, { workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true, logger: () => {}, errorHandler: () => {} });
       const limit = location.protocol === 'file:' ? 20000 : 120000;
       const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), limit))]);
       worker = w; return w; })().catch(e => { workerP = null; throw new Error(location.protocol === 'file:' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
     return workerP; }
-  async function ocrBlob(blob){ const w = await getWorker(), r = await w.recognize(blob), d = r.data || {}, text = (d.text || '').trim(), words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
+  // Probe: can a worker load a script from the app folder here? (Chromium refuses file:// workers.)
+  function canWorker(){ return new Promise(ok => { let w; try { const u = new URL('vendor/tesseract.worker.min.js', location.href).href;
+      w = new Worker(URL.createObjectURL(new Blob([`try{importScripts(${JSON.stringify(u)});postMessage(1)}catch(e){postMessage(0)}`], { type: 'text/javascript' })));
+      w.onmessage = e => { ok(e.data === 1); w.terminate(); }; w.onerror = e => { e.preventDefault(); ok(false); w.terminate(); }; setTimeout(() => { ok(false); try { w.terminate(); } catch (_) {} }, 5000); } catch (_) { ok(false); } }); }
+  async function ocrBlob(blob){ const w = await getWorker(), r = await w.recognize(blob), d = r.data || {}, text = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
     const ar = (text.match(/[؀-ۿ]/g) || []).length, la = (text.match(/[A-Za-z]/g) || []).length;
     let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
     return { text, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text }; }
@@ -232,7 +237,7 @@
   function listHTML(list, prefix, sel){ if (!list.length) return '';
     return `<div class="scroll"><table><thead><tr><th>الصورة</th><th>الاسم</th><th class="n">الأبعاد</th><th class="n">الحجم</th><th class="n">الحدة</th><th>أشد مشكلة</th><th></th></tr></thead><tbody>${list.map((x, i) => { const top = (x.issues || [])[0];
       return `<tr><td>${x.thumb ? `<img src="${x.thumb}" alt="" style="width:64px;max-height:48px;object-fit:contain">` : ''}</td><td>${esc(x.name)}</td><td class="n">${x.width ? x.width + '×' + x.height : '—'}</td><td class="n">${fmtB(x.bytes)}</td><td class="n">${x.metrics ? f(x.metrics.sharpness, 0) : '—'}</td>
-      <td>${top ? sevPill(top.severity) + ' ' + esc(top.t) : '<span class="pill ok">لا شيء</span>'}</td><td><button class="btn" id="${prefix}-show-${i}" data-image-show="${i}">${sel === i ? 'إخفاء' : 'التفاصيل'}</button></td></tr>`; }).join('')}</tbody></table></div>`; }
+      <td>${top ? sevPill(top.severity) + ' ' + esc(top.t) : '<span class="pill ok">لا شيء</span>'}</td><td><button type="button" id="${prefix}-show-${i}" data-image-show="${i}">${sel === i ? 'إخفاء' : 'التفاصيل'}</button></td></tr>`; }).join('')}</tbody></table></div>`; }
   function sumHTML(list){ if (!list.length) return ''; const all = list.flatMap(x => x.issues || []), c = id => list.filter(x => (x.issues || []).some(i => i.id === id)).length;
     return `<div class="tiles"><div class="tile"><b class="num">${list.length}</b><span>صورة</span></div><div class="tile"><b class="num">${c('gps')}</b><span>بموقع جغرافي</span></div><div class="tile"><b class="num">${c('blur') + c('soft')}</b><span>ضبابية أو منخفضة الحدة</span></div><div class="tile"><b class="num">${c('dup')}</b><span>مكررة</span></div><div class="tile"><b class="num">${all.filter(i => i.severity >= 4).length}</b><span>مشكلة مرتفعة أو حرجة</span></div></div>`; }
   function withDups(list){ const d = duplicates(list); list.forEach((x, i) => { const r = d.get(i); x.issues = (x.issues || []).filter(z => z.id !== 'dup'); if (r) x.issues = issuesFor(x, { ...(x.ctx || {}), dupOf: list[r.of].name, dupDist: r.dist }); }); return list; }
@@ -255,7 +260,7 @@
       if (key !== C.key && !C.running){ C.key = key; C.list = []; C.sel = -1; if (imgs.length) setTimeout(runCorpus, 30); }
       return `<div class="sheet"><h2>صور المجموعة</h2><p class="muted small">يقرأ البيانات الوصفية (EXIF وGPS وXMP ونصوص PNG)، ويقيس الحدة والإضاءة والتباين والضوضاء والألوان، ويحسب بصمة إدراكية لكشف التكرار وتحليل مستوى الخطأ لصور JPEG. لا يحكم على المحتوى ولا يثبت التزوير أو الأصالة. كل شيء على جهازك.</p>
         ${!imgs.length ? '<p class="muted">لا صور في الملفات المحمّلة.</p>' : `<div class="row" style="gap:8px;flex-wrap:wrap"><label class="check"><input type="checkbox" id="image-ocr-toggle" ${C.ocr ? 'checked' : ''}> استخراج النص ضوئياً (أبطأ)</label>
-          <button class="btn" id="image-rerun" ${C.running ? 'disabled' : ''}>أعد التحليل</button>${C.running ? '<button class="btn" id="image-cancel">إيقاف</button>' : ''}${C.list.length && !C.running ? '<button class="btn" id="image-json">تنزيل النتائج JSON</button>' : ''}</div>
+          <button type="button" id="image-rerun" ${C.running ? 'disabled' : ''}>أعد التحليل</button>${C.running ? '<button type="button" id="image-cancel">إيقاف</button>' : ''}${C.list.length && !C.running ? '<button type="button" id="image-json">تنزيل النتائج JSON</button>' : ''}</div>
           <p class="small" id="image-prog" aria-live="polite">${esc(C.running ? C.prog : C.prog)}</p>`}
         ${sumHTML(C.list)}${listHTML(C.list, 'image', C.sel)}</div>${C.sel >= 0 && C.list[C.sel] ? render(C.list[C.sel]) : ''}`; },
     click(t){ if (!t.id || !t.id.startsWith('image')) return false;
@@ -302,14 +307,14 @@
       return `<div class="sheet"><h2>التعرّف الضوئي على الحروف</h2><p class="muted small">يعمل دون إنترنت بمحرك Tesseract ولغتي العربية والإنجليزية. يفترض نصاً مطبوعاً واضحاً؛ لا يقرأ خط اليد جيداً، ويخطئ في الجداول والأعمدة والتشكيل، فراجع النص قبل الاعتماد عليه.</p>
         ${d.kind === 'PDF (نص ضوئي)' ? `<p><span class="pill ok">هذا المستند مستخرج ضوئياً</span> متوسط الثقة ${n(d.ocrConfidence, 0)}%.</p>` : ''}
         ${isPdf ? `${scanned ? '<p><span class="pill warn">المستند يبدو مصوّراً بلا طبقة نصية</span></p>' : ''}
-          <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="imagedoc-ocr" ${Dd.running ? 'disabled' : ''}>تعرّف ضوئي على صفحات PDF (${d.pdf.numPages})</button>${Dd.running ? '<button class="btn" id="imagedoc-cancel">إيقاف</button>' : ''}
-          ${pg.length && !Dd.running && d.kind !== 'PDF (نص ضوئي)' ? '<button class="btn primary" id="imagedoc-load">حلّل النص المستخرج</button>' : ''}${pg.length && !Dd.running ? '<button class="btn" id="imagedoc-txt">تنزيل النص</button>' : ''}</div>` : '<p class="muted">التعرّف الضوئي على الصفحات متاح لملفات PDF. للصور المنفردة استخدم عرض الملفات المتعددة.</p>'}
+          <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" id="imagedoc-ocr" ${Dd.running ? 'disabled' : ''}>تعرّف ضوئي على صفحات PDF (${d.pdf.numPages})</button>${Dd.running ? '<button type="button" id="imagedoc-cancel">إيقاف</button>' : ''}
+          ${pg.length && !Dd.running && d.kind !== 'PDF (نص ضوئي)' ? '<button type="button" class="primary" id="imagedoc-load">حلّل النص المستخرج</button>' : ''}${pg.length && !Dd.running ? '<button type="button" id="imagedoc-txt">تنزيل النص</button>' : ''}</div>` : '<p class="muted">التعرّف الضوئي على الصفحات متاح لملفات PDF. للصور المنفردة استخدم عرض الملفات المتعددة.</p>'}
         <p class="small" id="imagedoc-prog" aria-live="polite">${esc(Dd.prog)}</p>${Dd.err ? `<p class="pill bad" style="white-space:normal">${esc(Dd.err)}</p>` : ''}
         ${pg.length ? `<div class="tiles"><div class="tile"><b class="num">${pg.length}</b><span>صفحة</span></div><div class="tile"><b class="num">${words}</b><span>كلمة</span></div><div class="tile"><b class="num">${conf == null ? '—' : Math.round(conf) + '%'}</b><span>متوسط الثقة</span></div><div class="tile"><b class="num">${piiP.length}</b><span>صفحة فيها بيانات شخصية</span></div></div>
           ${conf != null && conf < 60 ? '<p class="pill warn">الثقة منخفضة: النص المستخرج كثير الأخطاء على الأرجح.</p>' : ''}
           <div class="scroll"><table><thead><tr><th class="n">الصفحة</th><th class="n">الثقة</th><th class="n">الكلمات</th><th>بداية النص (بعد الطمس)</th></tr></thead><tbody>${pg.slice(0, 300).map(p => `<tr><td class="n">${p.page}</td><td class="n">${p.confidence == null ? '—' : Math.round(p.confidence) + '%'}</td><td class="n">${p.words || 0}</td><td dir="auto" class="small">${p.pii ? '<span class="pill bad">بيانات شخصية</span> ' : ''}${esc((p.scrubbed || p.text || '').slice(0, 160)) || '<span class="muted">لا نص</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>
         <div class="sheet"><h2>الصور داخل المستند</h2>${media ? `<p class="muted small">يقرأ الصور المضمّنة في ملف Word أو PowerPoint (مجلد media) ويحللها كما تُحلَّل الملفات. صور EMF/WMF المتجهية لا تُحلَّل، ومطابقة الصورة بنصها البديل تقريبية في PowerPoint.</p>
-          <div class="row" style="gap:8px;flex-wrap:wrap"><label class="check"><input type="checkbox" id="imagedoc-ocr-toggle" ${Dd.ocr ? 'checked' : ''}> استخراج النص من الصور</label><button class="btn" id="imagedoc-scan" ${Dd.running ? 'disabled' : ''}>حلّل صور المستند</button>${Dd.list.length && !Dd.running ? '<button class="btn" id="imagedoc-json">تنزيل النتائج JSON</button>' : ''}</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><label class="check"><input type="checkbox" id="imagedoc-ocr-toggle" ${Dd.ocr ? 'checked' : ''}> استخراج النص من الصور</label><button type="button" id="imagedoc-scan" ${Dd.running ? 'disabled' : ''}>حلّل صور المستند</button>${Dd.list.length && !Dd.running ? '<button type="button" id="imagedoc-json">تنزيل النتائج JSON</button>' : ''}</div>
           ${Dd.list.length || Dd.running ? '' : `<p class="muted">${(d.images || []).length ? `في المستند ${(d.images || []).length} صورة؛ منها ${(d.images || []).filter(i => !i.alt).length} بلا نص بديل.` : 'اضغط الزر لتحليل الصور.'}</p>`}
           ${sumHTML(Dd.list)}${listHTML(Dd.list, 'image', Dd.sel)}` : '<p class="muted">تحليل الصور المضمّنة متاح لملفات Word وPowerPoint.</p>'}</div>
         ${Dd.sel >= 0 && Dd.list[Dd.sel] ? render(Dd.list[Dd.sel]) : ''}`; },
