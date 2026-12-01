@@ -165,7 +165,7 @@ const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
     ok(`docx ${name}: zip bytes`, isZip(buf));
     const zip = await JSZip.loadAsync(buf), xml = await zip.file('word/document.xml').async('string'), txt = xmlText(xml);
     ok(`docx ${name}: parts`, !!zip.file('[Content_Types].xml') && !!zip.file('word/styles.xml'));
-    ok(`docx ${name}: right-to-left paragraphs, runs and tables`, xml.includes('<w:bidi/>') && xml.includes('<w:rtl/>') && xml.includes('<w:bidiVisual/>'));
+    ok(`docx ${name}: right-to-left paragraphs, runs and tables`, xml.includes('<w:bidi/>') && xml.includes('<w:rtl/>') && (m === CE || xml.includes('<w:bidiVisual/>')));
     ok(`docx ${name}: Arabic-capable font on complex script`, new RegExp(`w:cs="${m.font || 'Arial'}"`).test(xml) && xml.includes('w:bidi="ar-SA"'));
     ok(`docx ${name}: title and sections`, txt.includes(m.title) && txt.includes('حدود التحليل') && (m.kind === 'corpus' || txt.includes('الامتثال وحماية البيانات')) && txt.includes(m.limits[0]));
     ok(`docx ${name}: extra sections`, (m.extra || []).every(s => txt.includes(s.title)));

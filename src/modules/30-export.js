@@ -296,7 +296,7 @@
     const list = items.length ? items : cards.map(c => ({ name: c.name, type: c.kind }));
     const ov = c => c && typeof c.overall === 'number' && isFinite(c.overall) ? c.overall : null;
     const rows = list.map((it, i) => { const c = items.length ? cardFor(it, i) : cards[i], w = c && Array.isArray(c.weaknesses) ? c.weaknesses.filter(isObj).sort((a, b) => (+b.severity || 0) - (+a.severity || 0))[0] : null;
-      return [txt(it.name || it.path || it.relPath, 160) || '—', TYPE_AR[it.type] || txt(it.type, 30) || '—', ov(c) == null ? '—' : num(ov(c), 0), c && c.grade ? txt(c.grade, 4) : '—', w ? txt(w.t, 160) : '—']; });
+      const nm = [it.name, it.path, it.relPath].find(x => typeof x === 'string' && x); return [nm ? clip(nm.replace(/\s+/g, ' '), 160) : '—', TYPE_AR[it.type] || txt(it.type, 30) || '—', ov(c) == null ? '—' : num(ov(c), 0), c && c.grade ? txt(c.grade, 4) : '—', w ? txt(w.t, 160) : '—']; });
     const scores = list.map((it, i) => ov(items.length ? cardFor(it, i) : cards[i])).filter(x => x != null);
     const counts = {}; list.forEach(it => { const k = TYPE_AR[it.type] || 'أخرى'; counts[k] = (counts[k] || 0) + 1; });
     const findings = [`حُلّل ${list.length} ملف: ${Object.keys(counts).map(k => `${counts[k]} ${k}`).join('، ') || '—'}.`];
