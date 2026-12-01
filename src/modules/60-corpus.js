@@ -263,6 +263,8 @@
     const sc = api('score'); it.card = fixCard(sc && sc.doc ? safe(() => sc.doc(snap), null) : null, 'doc', it.name) || fallbackCard('doc', it.name, da.ins, da.auto);
     if (dd.web && sc && sc.web){ const w = fixCard(safe(() => sc.web(dd), null), 'web', it.name); if (w) it.card = w; }
     const ig = api('integrity'); const r = ig && ig.doc ? safe(() => ig.doc(snap), null) : null; it.flags = flagsOf(r); it.checks = r && r.checks || [];
+    // File-structure checks (PDF revisions, tracked changes, macros) finish asynchronously; refresh the card when they do.
+    if (r && r.full && typeof r.full.then === 'function') it.pending = r.full.then(f => { if (f){ it.flags = flagsOf(f); it.checks = f.checks || []; const c2 = fixCard(sc && sc.doc ? safe(() => sc.doc(snap), null) : null, 'doc', it.name); if (c2) it.card = c2; } }).catch(() => {});
     const text = dd.blocks.map(b => b.text).join('\n'); it.text = text.slice(0, 300000);
     it.sents = da.sents.map(s => s.text).filter(s => { const n = s.split(/\s+/).length; return n >= 6 && n <= 60; }).slice(0, 600);
     it.keyS = (da.keyS || []).map(s => s.text);
@@ -304,7 +306,7 @@
         for (const sn of sheets){ const si = newItem(path + ' › ' + sn, 0); si.file = file; si.sheet = sn; si.workbook = path; si.folder = it.folder; si.hash = null; si.hashOfFile = it.hash; tableItem(si, typeof tableFrom === 'function' ? tableFrom(r.sheets[sn]) : r.sheets[sn], path + ' · ' + sn); out.push(si); await tick(); }
         out[out.length - sheets.length].size = file.size; return;
       }
-      if (r.type === 'doc'){ docItem(it, r.doc, 'doc'); if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
+      if (r.type === 'doc'){ docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
       if (r.type === 'html'){ docItem(it, htmlToDoc(r.html, path), 'html'); out.push(it); return; }
       if (r.type === 'image'){ await imageItem(it, file, false); out.push(it); return; }
       if (r.type === 'zip'){ it.reason = 'أرشيف داخل أرشيف داخل أرشيف: نفتح مستوى تداخل واحداً فقط'; out.push(it); return; }

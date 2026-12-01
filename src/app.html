@@ -411,7 +411,13 @@ const MB={api:{},quiet:false,
   render:()=>render(),
   goTab(id){ cur=id; if(TABS.some(t=>t[0]===id)) showTab(); else render(); },
   parseFile:f=>parseFile(f), lib:k=>loadLib(k), readFiles:l=>readFiles(l)};
-function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]).slice(); MODS.filter(m=>m.label&&m.render&&(m.mode||'table')===mode).forEach(m=>{ const i=base.findIndex(t=>t[0]===m.after); base.splice(i<0?base.length-1:i+1,0,[m.id,m.label]); }); return base; }
+// Module tabs go after the tab named in `after`; tabs without one (or whose anchor is missing) go last. The corpus view opens on its overview.
+function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]).slice(), mods=MODS.filter(m=>m.label&&m.render&&(m.mode||'table')===mode), tail=[];
+  if(mode==='corpus'){ const ORD=['cover','files','csummary','cfind','ccompliance','cdup','image','audit-c','qgenc','creport','cexport'],r=id=>{ const i=ORD.indexOf(id); return i<0?ORD.length-2.5:i; }; return mods.sort((x,y)=>r(x.id)-r(y.id)).map(m=>[m.id,m.label]); }
+  let left=mods.slice(),moved=true; while(left.length&&moved){ moved=false; left=left.filter(m=>{ const i=m.after?base.findIndex(t=>t[0]===m.after):-2; if(i>=0){ base.splice(i+1,0,[m.id,m.label]); moved=true; return false; } if(i===-2){ tail.push([m.id,m.label]); moved=true; return false; } return true; }); }
+  left.forEach(m=>tail.push([m.id,m.label]));
+  if(mode!=='corpus'){ const last=base.length&&/rep$/.test(base[base.length-1][0])?base.pop():null; return base.concat(tail,last?[last]:[]); }
+  return base.length?base.concat(tail):tail; }
 const modCall=(m,fn,...a)=>{ try{ return m[fn]&&m[fn](...a); }catch(err){ console.error('module '+m.id,err); return fn==='render'||fn==='report'?'<div class="sheet"><p class="muted">تعذّر عرض هذا القسم.</p></div>':undefined; } };
 const TABS_T=[['sum','الملخص'],['ins','التقييم والتوصيات'],['data','البيانات'],['qual','الجودة'],['res','النتائج'],['rel','العلاقات'],['reli','الثبات'],['comp','الامتثال'],['rep','التقرير']];
 let TABS=TABS_T,cur='sum';
@@ -766,6 +772,7 @@ document.addEventListener('click',e=>{ const t=e.target.closest('button,[data-ta
   else if(id==='btnCopy'){ const txt=[...document.querySelectorAll('#exec li')].map(li=>'• '+li.textContent).join('\n'); (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('نُسخ الملخص'),()=>{ const r=document.createRange(); r.selectNodeContents($('#exec')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast('حُدّد النص. انسخه يدوياً'); }); }
   else if(id==='btnPrint') window.print();
 });
+document.addEventListener('input',e=>{ for(const m of MODS) if(modCall(m,'input',e.target,e)===true) return; });
 document.addEventListener('change',e=>{ const t=e.target;
   for(const m of MODS) if(modCall(m,'change',t,e)===true) return;
   if((t.id==='file'||t.id==='folder')&&t.files.length){ const l=[...t.files]; t.value=''; readFiles(l); }
