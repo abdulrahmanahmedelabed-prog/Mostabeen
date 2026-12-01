@@ -15,7 +15,7 @@
     llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', dtype: 'q4', files: [...BASE, 'generation_config.json', 'onnx/model_q4.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (1.5 مليار معامل)' },
   };
   // Measured download sizes in bytes (Hugging Face, 2026-12). Used for the UI before anything is downloaded.
-  const SIZES = { ner: 181599484, embed: 135391643, sentiment: 138878140, llmLight: 519142170, llmFull: 1794608004 };
+  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 138876347, llmLight: 519137612, llmFull: 1794607776 };
   // Packs: GitHub release assets must stay under 2 GB each, so the 1.5B model travels in its own pack.
   const PACKS = { light: ['ner', 'embed', 'sentiment', 'llmLight'], full: ['llmFull'] };
   const PACK_ROOT = 'ai-models';

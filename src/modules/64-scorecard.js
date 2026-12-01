@@ -137,8 +137,8 @@
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: الاتساق والدقة', 'اتساق القيم وعدم تكرارها', { score: Math.min(D_('consistency').score ?? 100, D_('uniqueness').score ?? 100) }),
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: المصداقية', 'مصداقية الاستجابات', D_('credibility')),
       compRow('ISO 20252:2019', 'التحقق من البيانات وتوثيق العينة والترجيح', 'الإفصاح عن العينة والترجيح', D_('disclosure')),
-      compRow('AAPOR Transparency Initiative', 'عناصر الإفصاح المعياري', 'نشر الطريقة وهامش الخطأ', D_('power'), checks.disclose ? '' : 'الإفصاح غير مؤكد.'),
-      compRow('ISO/IEC 20889', 'تقنيات إخفاء الهوية (k-anonymity)', 'خطر إعادة التعرّف', kan ? { score: 100 - Math.min(100, 300 * kR) } : null),
+      compRow('مبادرة الشفافية (AAPOR)', 'عناصر الإفصاح المعياري', 'نشر الطريقة وهامش الخطأ', D_('power'), checks.disclose ? '' : 'الإفصاح غير مؤكد.'),
+      compRow('ISO/IEC 20889', 'تقنيات إخفاء الهوية بمعيار k', 'خطر إعادة التعرّف', kan ? { score: 100 - Math.min(100, 300 * kR) } : null),
       compRow('ISO/IEC 29100', 'مبادئ الخصوصية: تقليل البيانات', 'غياب المعرّفات المباشرة', { score: pii.length ? 0 : tp.length ? 60 : 100 })];
     const fp = hash(cols.map(c => c.name).join('|') + '#' + n + '#' + cols.map(c => (c.raw || [])[0]).join('|'));
     return build('table', S.title || S.name, dims, { caps, gaps, flags: ig ? ig.flags : [], compliance, size: n, fp });
@@ -368,7 +368,7 @@
   /* ================= module registration ================= */
   let openAll = false;
   const curTable = () => table({ S, A }), curDoc = () => doc({ D, DA });
-  function tabHTML(card, p){ return `<div class="sheet noprint"><div class="row"><button id="${p}-open">${openAll ? 'اطوِ كل الأبعاد' : 'افتح كل الأبعاد'}</button><button id="${p}-json">نزّل البطاقة (JSON)</button><button id="${p}-md">نزّل الملخص (Markdown)</button></div>${NOTE}</div>${render(card, { open: openAll })}`; }
+  function tabHTML(card, p){ return `<div class="sheet noprint"><div class="row"><button id="${p}-open">${openAll ? 'اطوِ كل الأبعاد' : 'افتح كل الأبعاد'}</button><button id="${p}-json">نزّل البطاقة (JSON)</button><button id="${p}-md">نزّل الملخص نصاً منسّقاً (Markdown)</button></div>${NOTE}</div>${render(card, { open: openAll })}`; }
   function click(t, p, get){ const id = t.id;
     if (id === p + '-open'){ openAll = !openAll; render_(); return true; }
     if (id === p + '-json'){ saveFile('mostabeen-scorecard.json', JSON.stringify(get(), null, 2), 'application/json'); return true; }

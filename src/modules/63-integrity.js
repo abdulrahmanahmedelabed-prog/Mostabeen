@@ -139,7 +139,7 @@
     /* duration */
     if (dur){ const xs = dur.num.filter(x => x != null), s = [...xs].sort((a, b) => a - b), med = STX().q(s, .5), fast = [], slow = [];
       dur.num.forEach((x, i) => { if (x == null) return; if (x < med / 3) fast.push(i + 1); else if (x > med * 10) slow.push(i + 1); });
-      if (fast.length) flags.push(mk('speed', `${fast.length} استجابة سريعة جداً`, fast.length / xs.length > .05 ? 3 : 2, 'fabrication', { m: `${fast.length} من ${xs.length}؛ وسيط المدة ${f0(med)}`, th: 'أقل من ثلث الوسيط', b: 'Greszki, Meyer & Schoen 2015 (speeders)' }, { rows: fast }));
+      if (fast.length) flags.push(mk('speed', `${fast.length} استجابة سريعة جداً`, fast.length / xs.length > .05 ? 3 : 2, 'fabrication', { m: `${fast.length} من ${xs.length}؛ وسيط المدة ${f0(med)}`, th: 'أقل من ثلث الوسيط', b: 'المستجيبون المتعجّلون (Greszki, Meyer & Schoen 2015)' }, { rows: fast }));
       if (slow.length) flags.push(mk('slow', `${slow.length} استجابة طويلة جداً`, 1, 'inconsistency', { m: `${slow.length} من ${xs.length}`, th: 'أكثر من 10 أضعاف الوسيط (انقطاع أو استئناف)', b: 'Leiner 2019 (مؤشرات المدة)' }, { rows: slow }));
       checks.push(chk('duration', 'شذوذ مدة الإجابة', fast.length ? 'warn' : 'pass', `عمود «${dur.name}».`)); }
     else checks.push(chk('duration', 'شذوذ مدة الإجابة', 'na', 'لا يوجد عمود مدة إجابة.'));
@@ -157,10 +157,10 @@
     if (scales.length >= 3){ const rows = [], M = []; rowsIdx.forEach(i => { const r = scales.map(c => c.num[i]); if (r.every(x => x != null)){ rows.push(i); M.push(r); } });
       const res = M.length >= Math.max(30, 5 * scales.length) ? mahal(M) : null;
       if (res){ const k = scales.length, hit = []; res.d2.forEach((d, j) => { const lo = STX().gammp(k / 2, d / 2); if (lo < .001 && M[j].every((x, a) => Math.abs(x - res.mu[a]) < res.sd[a])) hit.push(rows[j] + 1); });
-        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'Mahalanobis؛ اختبار القيم الداخلية (inliers) في كشف البيانات المختلقة، Blasius & Thiessen 2012' }, { rows: hit }));
-        checks.push(chk('inlier', 'القيم الداخلية (مسافة ماهالانوبيس الصغيرة)', hit.length ? 'warn' : 'pass', `${M.length} حالة كاملة.`)); }
-      else checks.push(chk('inlier', 'القيم الداخلية', 'na', 'حالات كاملة غير كافية أو مصفوفة تغاير منفردة.')); }
-    else checks.push(chk('inlier', 'القيم الداخلية', 'na', 'يلزم 3 بنود ترتيبية على الأقل.'));
+        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'Mahalanobis؛ استجابات قريبة من المتوسط بشكل مريب في كشف البيانات المختلقة (Blasius & Thiessen 2012)' }, { rows: hit }));
+        checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب (مسافة ماهالانوبيس الصغيرة)', hit.length ? 'warn' : 'pass', `${M.length} حالة كاملة.`)); }
+      else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'حالات كاملة غير كافية أو مصفوفة تغاير منفردة.')); }
+    else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'يلزم 3 بنود ترتيبية على الأقل.'));
     return { flags: flags.sort((a, b) => b.severity - a.severity), checks, digits: digitRows };
   }
   const f0 = x => Number.isFinite(x) ? (+x.toFixed(1)).toString() : '—';
@@ -208,7 +208,7 @@
         if (body.length >= 3 && body.filter(isPct).length >= .8 * body.length){ const s = body.map(toN).filter(x => x != null).reduce((a, b) => a + b, 0); if (s >= 50 && s <= 150 && Math.abs(s - 100) > 3) pcts.push({ where: `جدول ${ti + 1}، «${rows[0][j] || ('عمود ' + (j + 1))}»`, sum: +s.toFixed(2), n: body.length }); } } });
     (doc.blocks || []).forEach(b => { const ps = (b.text || '').match(/[\d٠-٩]+(?:[.٫][\d٠-٩]+)?\s*[%٪]/g); if (ps && ps.length >= 3){ const s = ps.map(toN).reduce((a, x) => a + (x || 0), 0); if (s >= 80 && s <= 120 && Math.abs(s - 100) > 3) pcts.push({ where: b.page ? 'ص ' + b.page : 'فقرة ' + (b.i || '?'), sum: +s.toFixed(2), n: ps.length }); } });
     if (totals.length) flags.push(mk('totals', `${totals.length} صف مجموع لا يساوي مجموع عموده`, 3, 'inconsistency', { m: totals.slice(0, 6).map(x => `جدول ${x.table} صف ${x.row} «${x.col}»: المذكور ${x.total} والمحسوب ${x.sum}`).join('؛ '), th: 'فرق أكبر من نصف وحدة التقريب لكل قيمة أو 0.1% (1.5 نقطة للنسب)', b: 'ISO 8000-8 (الاتساق الداخلي)؛ إجراءات التدقيق التحليلي ISA 520' }, { items: totals }));
-    checks.push(chk('totals', 'صفوف المجموع مقابل مجموع الأعمدة', totals.length ? 'fail' : (doc.tables || []).length ? 'pass' : 'na', 'يُعرَف صف المجموع بكلمة المجموع/الإجمالي/Total في أول خليتين.'));
+    checks.push(chk('totals', 'صفوف المجموع مقابل مجموع الأعمدة', totals.length ? 'fail' : (doc.tables || []).length ? 'pass' : 'na', 'يُعرَف صف المجموع بكلمة «المجموع» أو «الإجمالي» (أو مقابلها الإنجليزي) في أول خليتين.'));
     if (pcts.length) flags.push(mk('pctsum', `${pcts.length} مجموعة نسب مئوية لا يقترب مجموعها من 100%`, 2, 'inconsistency', { m: pcts.slice(0, 6).map(x => `${x.where}: ${x.n} نسب مجموعها ${x.sum}%`).join('؛ '), th: 'المجموع بين 50 و150 ويبعد أكثر من 3 نقاط عن 100 (80–120 في الفقرات)', b: 'الاتساق الحسابي؛ قد يكون مشروعاً إذا كانت الفئات غير متنافية' }, { items: pcts }));
     checks.push(chk('pctsum', 'مجاميع النسب المئوية', pcts.length ? 'warn' : 'pass', ''));
     /* same labelled quantity, different values */
