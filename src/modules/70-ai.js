@@ -274,9 +274,10 @@
     const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); WK.calls.forEach(c => c.no(err)); WK.calls.clear();
   }
   async function gpuOK(){ if (R.gpu != null) return R.gpu; try { R.gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { R.gpu = false; } return R.gpu; }
-  async function refreshAvail(){
+  // probe=true only after the user opened an AI tab: a missing ai-models/index.js logs a console error, so never at boot.
+  async function refreshAvail(probe = true){
     try { R.idbKeys = new Set(await IDB.keys()); } catch (e) { R.idbKeys = new Set(); }
-    if (!R.checked) { R.checked = true;
+    if (probe && !R.checked) { R.checked = true;
       // A pack unzipped next to the app announces itself through ai-models/index.js (a script works even from file://).
       try { if (!window.MB_AI_PACK) await addScript(PACK_ROOT + '/index.js'); } catch (e) {}
       R.packIdx = window.MB_AI_PACK || null;
@@ -368,7 +369,7 @@
     const kinds = Object.keys(CATALOG).map(k => ({ kind: k, id: CATALOG[k].id, available: have(k), where: where(k), loaded: !!R.pipes[k], bytes: SIZES[k], speed: R.speed[k] || null }));
     return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!WK.w, models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
   }
-  const ready = kind => have(KIND_OF(kind));
+  const ready = kind => { try { if (!kind) return Object.keys(CATALOG).some(have); const k = KIND_OF(kind); return !!CATALOG[k] && have(k); } catch (e) { return false; } };
   const cancel = () => { R.cancel = true; killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
 
   /* ---- getting models: explicit online download (opt-in) and folder loading ---- */
@@ -617,15 +618,16 @@
     const sp = Object.keys(R.speed).map(k => `${CATALOG[k].ar}: ${speedLine(k).replace(/<[^>]+>/g, '')}`).join('؛ ');
     return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
   }
+  function probeOnce(){ if (!R.checked) refreshAvail(true).then(() => { if (R.packIdx) rerender(); }).catch(() => {}); }
   function onData(){ const k = S.mode + ':' + (S.mode === 'doc' ? (D && D.name) : S.name) + ':' + (S.n || 0); if (k !== ctxKey) { ctxKey = k; const P = PFX[S.mode]; if (P) U[P] = { maxw: U[P].maxw, th: U[P].th }; } }
 
   if (typeof addModule === 'function') {
     const tail = 'يفترض توفّر النماذج على الجهاز؛ لا يتحقق من صحة ما يكتبه النموذج، ويعرض الأدلة لتتحقق منها بنفسك.';
-    addModule({ id: 'ai', label: 'الذكاء الاصطناعي', mode: 'table', render(){ onData(); return tableTab() + `<p class="muted small">${tail}</p>`; }, click, change, input, onAnalyze(){ onData(); }, report: () => report('ai') });
-    addModule({ id: 'aid', label: 'الذكاء الاصطناعي', mode: 'doc', render(){ onData(); return docTab('aid') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, onAnalyzeDoc(){ onData(); }, report: () => report('aid') });
-    addModule({ id: 'aic', label: 'الذكاء الاصطناعي', mode: 'corpus', render(){ onData(); return docTab('aic') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, report: () => report('aic') });
+    addModule({ id: 'ai', label: 'الذكاء الاصطناعي', mode: 'table', render(){ onData(); probeOnce(); return tableTab() + `<p class="muted small">${tail}</p>`; }, click, change, input, onAnalyze(){ onData(); }, report: () => report('ai') });
+    addModule({ id: 'aid', label: 'الذكاء الاصطناعي', mode: 'doc', render(){ onData(); probeOnce(); return docTab('aid') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, onAnalyzeDoc(){ onData(); }, report: () => report('aid') });
+    addModule({ id: 'aic', label: 'الذكاء الاصطناعي', mode: 'corpus', render(){ onData(); probeOnce(); return docTab('aic') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, report: () => report('aic') });
   }
   if (typeof MB !== 'undefined' && MB.api) MB.api.ai = { status, ready, ner, embed, similar, summarize, ask, sentiment, rewrite, cancel, refresh: refreshAvail, useFolder, download, label: LBL };
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail().then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail(false).then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
   if (typeof module !== 'undefined' && module.exports) module.exports = { CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
 })();
