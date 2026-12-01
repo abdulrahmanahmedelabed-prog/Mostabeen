@@ -19,7 +19,7 @@
   const GRADES = [['A', 85, 'ممتاز'], ['B', 70, 'جيد'], ['C', 55, 'مقبول'], ['D', 40, 'ضعيف'], ['E', -Infinity, 'حرج']];
   function grade(s){ for (const [g, min, l] of GRADES) if (s >= min) return { grade: g, gradeLabel: l }; return { grade: 'E', gradeLabel: 'حرج' }; }
   const DEG_L = ['ضعيف جداً', 'ضعيف', 'متوسط', 'قوي', 'قوي جداً'];
-  const SEV_L = ['طفيف', 'محدود', 'متوسط', 'مرتفع', 'حرج'];
+  const SEV_L = ['طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'];   // same 1-5 labels as integrity, weights and audit
   const THR = 70;   // a dimension is a strength at or above this, a weakness below it
   // Strength degree 1-5: how far the score exceeds the threshold, in fifths of the remaining headroom.
   function degree(score, thr = THR){ if (score == null || score < thr) return 0; return Math.max(1, Math.min(5, 1 + Math.floor(5 * (score - thr) / (100 - thr)))); }
@@ -157,7 +157,7 @@
     // plain language
     const SP = [[20, 100], [25, 85], [30, 70], [40, 40], [55, 0]], PP = [[60, 100], [100, 80], [150, 55], [250, 20], [400, 0]];
     const avgS = sents.length ? words / sents.length : null, longR = sents.length ? (DA.long ? DA.long.length : sents.filter(s => s.w.length > 35).length) / sents.length : 0, avgP = paras.length ? words / paras.length : null;
-    const plain = avgS == null ? null : .5 * pw(avgS, SP) + .25 * (100 - Math.min(100, 400 * longR)) + .25 * pw(avgP, PP);
+    const plain = avgS == null ? null : avgP == null ? (.5 * pw(avgS, SP) + .25 * (100 - Math.min(100, 400 * longR))) / .75 : .5 * pw(avgS, SP) + .25 * (100 - Math.min(100, 400 * longR)) + .25 * pw(avgP, PP);
     dims.push(dim('plain', 'اللغة الواضحة', DA.scanned ? null : plain, 1, 'ISO 24495-1:2023 (مبادئ اللغة الواضحة: الجمل والفقرات والبنية)',
       `الدرجة = 0.5×طول الجملة (${fmtPts(SP)}) + 0.25×(100 − 400×نسبة الجمل الأطول من 35 كلمة) + 0.25×طول الفقرة (${fmtPts(PP)})`,
       [avgS == null ? 'لا جمل' : `متوسط الجملة ${fx(avgS)} كلمة`, `${pcs(longR)} من الجمل أطول من 35 كلمة`, avgP == null ? '' : `متوسط الفقرة ${fx(avgP, 0)} كلمة`, 'لا تقيس الآلة الوضوح الدلالي ولا ملاءمة الجمهور']));
@@ -317,7 +317,10 @@
     // the corpus overall is the size-weighted mean (dimension means can mix kinds), then capped
     let ov = mean; card.capsChecked.forEach(c => { ov = Math.min(ov, c.max); }); card.uncapped = Math.round(mean * 10) / 10; card.overall = Math.round(ov * 10) / 10;
     Object.assign(card, grade(card.overall)); card.caps = card.capsChecked.filter(c => mean > c.max);
+    // build() wrote cap lines against the dimension mean; the corpus overall is the size-weighted file mean, so rewrite them
+    card.summary = card.summary.filter(x => !/^سُقّفت الدرجة/.test(x));
     card.summary[0] = `الدرجة الإجمالية ${fx(card.overall, 0)} من 100 (${card.grade} · ${card.gradeLabel})، متوسط مرجّح بالحجم لـ ${cards.length} ملف.`;
+    card.caps.forEach((c, k) => card.summary.splice(1 + k, 0, `سُقّفت الدرجة عند ${c.max} (كانت ${fx(mean, 0)}) لأن: ${c.t}.`));
     card.worst = worst.map(c => ({ name: c.name, kind: c.kind, overall: c.overall, grade: c.grade }));
     card.coverageKinds = kinds; card.duplicates = dupPairs;
     card.summary.push(`الأنواع: ${Object.entries(kinds).map(([k, v]) => `${KN[k] || k} ${v}`).join('، ') || '—'}.`);

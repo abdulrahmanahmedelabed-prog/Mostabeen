@@ -52,4 +52,34 @@ ok('given https url mixed = fail', st(W.fromHTML(EN, 'https://shop.example.com/'
 ok('normURL', W.normURL('example.com/a').href === 'https://example.com/a' && W.normURL('ftp://x') === null && W.normURL('javascript:alert(1)') === null);
 const fl = (n, p) => ({ name: n, relPath: p || n });
 ok('savedPageSet', W.savedPageSet([fl('a.html'), fl('x.js', 'a_files/x.js'), fl('p.png', 'a_files/p.png')]).length === 1 && W.savedPageSet([fl('a.html'), fl('data.xlsx')]) === null && W.savedPageSet([fl('a.csv')]) === null);
+// rev2 regressions: one vendor counted once; inline mentions use the domain boundary rule
+{ const pg = W.fromHTML('<html lang="ar"><head><title>خبر</title><script>!function(){}(window,"https://connect.facebook.net/en_US/fbevents.js");var u="https://notgoogle-analytics.com/x";</script></head><body><p>نص</p></body></html>', '', 'n.html');
+  ok('rev2 meta once', JSON.stringify(pg.web.trackers) === JSON.stringify(['Meta Pixel']));
+  ok('rev2 inline boundary', !pg.web.trackers.includes('Google Analytics')); }
+// rev2: contrast maths (reference values from python, WCAG 2.2 relative luminance formula)
+{ const { close } = require('./helpers');
+  close('rev2 ratio black/white', W.ratio([0, 0, 0], [255, 255, 255]), 21, 1e-9);
+  close('rev2 ratio #777/white', W.ratio([119, 119, 119], [255, 255, 255]), 4.478089453577214, 1e-9);
+  close('rev2 ratio #767676/white', W.ratio([118, 118, 118], [255, 255, 255]), 4.542224959605253, 1e-9);
+  close('rev2 ratio blue/yellow', W.ratio([0, 0, 255], [255, 255, 0]), 8.00163666121113, 1e-9);
+  ok('rev2 parse rgba', JSON.stringify(W.parseColor('rgba(10, 20, 30, 0.5)')) === '[10,20,30,0.5]');
+  ok('rev2 blend half black on white', JSON.stringify(W.blend([0, 0, 0, 0.5], [255, 255, 255, 1])) === '[127.5,127.5,127.5,1]');
+  ok('rev2 large text', W.isLarge(24, 400) && W.isLarge(18.67, 700) && !W.isLarge(18.67, 400) && !W.isLarge(16, 700));
+  ok('rev2 contrast check fail', W.contrastCheck({ checked: 3, unknown: 0, fail: [{ sel: 'p', ratio: 2.1, need: 4.5, text: 'x' }] }).status === 'fail');
+  ok('rev2 contrast check pass', W.contrastCheck({ checked: 3, unknown: 1, fail: [] }).status === 'pass'); }
+// rev2: keyboard and focus (positive and negative fixtures)
+{ const bad = W.fromHTML('<html lang="ar"><head><title>اختبار لوحة المفاتيح</title></head><body>' + '<a href="/x">رابط</a>'.repeat(16) + '<div onclick="go()">افتح</div><button></button><input tabindex="3" aria-label="بحث"><main><p>نص</p></main></body></html>', '', 'k.html');
+  ok('rev2 positive tabindex warn', st(bad, 'a11y', 'tabidx') === 'warn');
+  ok('rev2 unnamed button fail', st(bad, 'a11y', 'iname') === 'fail');
+  ok('rev2 click-only div fail', st(bad, 'a11y', 'kbd') === 'fail');
+  ok('rev2 no skip link on long page warn', st(bad, 'a11y', 'skip') === 'warn');
+  ok('rev2 dom source unknown', bad.web.domSource.kind === 'unknown');
+  const good = W.fromHTML('<!-- saved from url=(0022)https://ex.sa/page -->\n<html lang="ar"><head><title>اختبار جيد للوحة المفاتيح</title></head><body><a href="#main">تخطَّ إلى المحتوى</a>' + '<a href="/x">رابط</a>'.repeat(16) + '<button>إرسال</button><div role="button" tabindex="0" onclick="go()">افتح</div><main id="main"><p>نص</p></main></body></html>', '', 'g.html');
+  ok('rev2 tabindex pass', st(good, 'a11y', 'tabidx') === 'pass');
+  ok('rev2 named controls pass', st(good, 'a11y', 'iname') === 'pass');
+  ok('rev2 kbd pass', st(good, 'a11y', 'kbd') === 'pass');
+  ok('rev2 skip link pass', st(good, 'a11y', 'skip') === 'pass');
+  ok('rev2 dom source rendered', good.web.domSource.kind === 'rendered');
+  ok('rev2 dom source fetched', W.fromHTML('<html><body><p>x</p></body></html>', 'https://ex.sa/', '').web.domSource.kind === 'source');
+  ok('rev2 html not serialised', !('html' in JSON.parse(JSON.stringify(good.web)))); }
 done();

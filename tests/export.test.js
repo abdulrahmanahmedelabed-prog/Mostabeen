@@ -192,5 +192,40 @@ const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
     if (m === M) { const cx = (await Promise.all(ch.map(f => zip.file(f).async('string')))).join('\n');
       ok('pptx survey: chart data and table', cx.includes('<c:v>68.75</c:v>') && cx.includes('<c:v>60.71</c:v>') && cx.includes('<c:v>50</c:v>') && txt.includes('H(1) = 9.10, p = .003, ε² = 0.412') && all.includes('<a:tbl>')); }
   }
+  /* ---------- report branding (cover page, logo, header, confidentiality; saved in the project file) ---------- */
+  {
+    const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAA8CAIAAAAiz+n/AAAAoUlEQVR4nO3QQRHAIADAMEDDhCERqVOx8liioNf57DP43rod8BdGR4yOGB0xOmJ0xOiI0RGjI0ZHjI4YHTE6YnTE6IjREaMjRkeMjhgdMTpidMToiNERoyNGR4yOGB0xOmJ0xOiI0RGjI0ZHjI4YHTE6YnTE6IjREaMjRkeMjhgdMTpidMToiNERoyNGR4yOGB0xOmJ0xOiI0RGjI0ZHjI68Gz4BfAr7fEYAAAAASUVORK5CYII=';
+    const BR = { org: 'جهة <img src=x onerror=alert(1)>', title: 'تقرير «الرضا» السنوي', author: 'فريق التحليل', date: '2026-11-30', conf: 'سري', cover: true, logo: { data: LOGO, w: 120, h: 60 } };
+    const cb = E.cleanBrand(BR);
+    ok('brand: clean keeps valid fields', cb.org === BR.org && cb.conf === 'سري' && cb.date === '2026-11-30' && cb.logo && cb.logo.w === 120);
+    ok('brand: rejects svg, script URLs, bad labels and dates', !E.cleanBrand({ logo: { data: 'data:image/svg+xml;base64,PHN2Zz4=', w: 1, h: 1 } }).logo && !E.cleanBrand({ logo: { data: 'javascript:alert(1)', w: 1, h: 1 } }).logo
+      && !E.cleanBrand({ logo: { data: 'data:image/png;base64,AAAA" onerror="x', w: 1, h: 1 } }).logo && E.cleanBrand({ conf: 'xyz' }).conf === '' && E.cleanBrand({ date: '2026-1-1' }).date === '');
+    const BM = E.applyBrand(JSON.parse(JSON.stringify(M)), BR);
+    ok('brand: title and date applied to the model', BM.title === BR.title && BM.sub.includes('2026-11-30') && BM.brand.org === BR.org);
+    ok('brand: empty branding leaves the model alone', !E.applyBrand(JSON.parse(JSON.stringify(M)), {}).brand);
+    // project file round trip
+    const PP = E.parsePayload(JSON.stringify(E.makePayload({ mode: 'table', S, brand: BR }, '2026-12-01T00:00:00Z')));
+    ok('brand: saved in and restored from the project file', JSON.stringify(PP.brand) === JSON.stringify(cb));
+    ok('brand: hostile brand in a project file is cleaned', !E.parsePayload(JSON.stringify(Object.assign(E.makePayload({ mode: 'table', S }), { brand: { logo: { data: 'data:text/html;base64,PGI+', w: 5, h: 5 }, conf: '<b>' } }))).brand.logo);
+    // Word
+    const dz = await JSZip.loadAsync(await docx.Packer.toBuffer(E.buildDocx(docx, BM))), dfiles = Object.keys(dz.files);
+    const dxml = xmlText(await dz.file('word/document.xml').async('string')), hx = (await Promise.all(dfiles.filter(f => /^word\/header\d+\.xml$/.test(f)).map(f => dz.file(f).async('string')))).join('');
+    ok('brand docx: logo embedded', dfiles.some(f => /^word\/media\/.+\.png$/.test(f)) && dxml.includes('<w:drawing>'));
+    ok('brand docx: cover lines and page break', dxml.includes(BR.org) && dxml.includes('فريق التحليل') && dxml.includes('2026-11-30') && dxml.includes('سري') && dxml.includes('w:pageBreakBefore') && dxml.includes('<w:titlePg/>'));
+    ok('brand docx: header carries organisation and confidentiality', xmlText(hx).includes(BR.org + ' · سري'));
+    // PowerPoint
+    const pz = await JSZip.loadAsync(Buffer.from(await E.buildPptx(Pptx, BM).write({ outputType: 'uint8array' }))), pfiles = Object.keys(pz.files);
+    const s1 = xmlText(await pz.file('ppt/slides/slide1.xml').async('string')), s3 = xmlText(await pz.file('ppt/slides/slide3.xml').async('string'));
+    ok('brand pptx: logo image on the cover', pfiles.some(f => /^ppt\/media\/.+\.png$/.test(f)) && s1.includes('<p:pic>'));
+    ok('brand pptx: cover text and footer on every slide', s1.includes(BR.title) && s1.includes(BR.org) && s1.includes('فريق التحليل') && s3.includes(BR.org + ' · سري'));
+    // HTML
+    const html = E.buildHtml(Object.assign({}, BM, { extra: X }));
+    ok('brand html: logo inline, cover, RTL, no script', html.includes('<img class="logo" src="' + LOGO + '"') && html.includes('dir="rtl"') && html.includes('class="cover"') && !/<script/i.test(html) && html.includes("default-src 'none'"));
+    ok('brand html: file-derived text escaped', !html.includes('<img src=x') && html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    ok('html: same numbers as Word', M.items.table.rows.every(r => r.every(v => html.includes(v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')))) && html.includes(M.sig.table.rows[0][3]));
+    ok('html: no stray tokens', !/undefined|NaN|Infinity|\[object/.test(html.replace(/<[^>]+>/g, ' ')));
+    const hd = E.buildHtml(DM), hc = E.buildHtml(CM);
+    ok('html: document and corpus reports', hd.includes('بطاقة المستند') && hc.includes('الملفات') && !hc.includes('<img src=x'));
+  }
   done();
 })().catch(e => { console.error(e); process.exit(1); });

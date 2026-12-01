@@ -180,19 +180,22 @@
 
   /* ---------- OCR (Tesseract, offline from vendor/) ---------- */
   let worker = null, workerP = null;
-  const FILE_MSG = 'التعرّف الضوئي على الحروف لا يعمل حين يُفتح التطبيق من ملف على الجهاز (file://) لأن المتصفح يمنع تشغيل العاملات وقراءة ملفات اللغة. افتح التطبيق من موقعه أو من نسخته المثبَّتة ثم أعد المحاولة.';
+  const FILE_MSG = 'ملفات التعرّف الضوئي غير موجودة في مجلد التطبيق (vendor/ocr). نزّل الحزمة الكاملة للعمل دون إنترنت وافتح app.html منها.';
+  // Packed OCR files (built by tools/build-ocr-pack.js) are plain scripts, so they load from file:// with no fetch.
+  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('missing ' + src)); document.head.appendChild(s); });
+  async function packed(){ const P = () => window.MB_OCR || {};
+    for (const k of ['worker', 'ara', 'eng']) if (!P()[k]) await addScript(new URL(`vendor/ocr/${k}.js`, location.href).href);
+    const b64 = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    return { workerPath: URL.createObjectURL(new Blob([P().worker], { type: 'text/javascript' })), langs: ['ara', 'eng'].map(code => ({ code, data: b64(P()[code]) })) }; }
   async function getWorker(){ if (worker) return worker; if (workerP) return workerP;
-    workerP = (async () => { if (location.protocol === 'file:' && !(await canWorker())) throw new Error('file');
-      await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
-      const mk = T.createWorker(['ara', 'eng'], 1, { workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true, logger: () => {}, errorHandler: () => {} });
-      const limit = location.protocol === 'file:' ? 20000 : 120000;
-      const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), limit))]);
-      worker = w; return w; })().catch(e => { workerP = null; throw new Error(location.protocol === 'file:' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
+    workerP = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
+      let pk = null; try { pk = await packed(); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
+      const opt = { logger: () => {}, errorHandler: () => {} };
+      const mk = pk ? T.createWorker(pk.langs, 1, { ...opt, workerPath: pk.workerPath, workerBlobURL: false, cacheMethod: 'none' })
+        : T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true });
+      const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 120000))]);
+      worker = w; return w; })().catch(e => { workerP = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
     return workerP; }
-  // Probe: can a worker load a script from the app folder here? (Chromium refuses file:// workers.)
-  function canWorker(){ return new Promise(ok => { let w; try { const u = new URL('vendor/tesseract.worker.min.js', location.href).href;
-      w = new Worker(URL.createObjectURL(new Blob([`try{importScripts(${JSON.stringify(u)});postMessage(1)}catch(e){postMessage(0)}`], { type: 'text/javascript' })));
-      w.onmessage = e => { ok(e.data === 1); w.terminate(); }; w.onerror = e => { e.preventDefault(); ok(false); w.terminate(); }; setTimeout(() => { ok(false); try { w.terminate(); } catch (_) {} }, 5000); } catch (_) { ok(false); } }); }
   async function ocrBlob(blob){ const w = await getWorker(), r = await w.recognize(blob), d = r.data || {}, text = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
     const ar = (text.match(/[؀-ۿ]/g) || []).length, la = (text.match(/[A-Za-z]/g) || []).length;
     let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
@@ -302,7 +305,7 @@
     onAnalyzeDoc(){ const d = docOf(); if (d !== Dd.doc){ Dd = { ...Dd, doc: d, list: [], sel: -1, pages: d && d.kind === 'PDF (نص ضوئي)' ? Dd.pages : null, auto: false, err: '', prog: '', cancel: true, running: false }; } },
     render(){ const d = docOf(); if (!d) return '<div class="sheet"><p class="muted">لا مستند.</p></div>';
       const isPdf = !!d.pdf, scanned = typeof DA !== 'undefined' && DA && DA.scanned, media = d.bytes && /Word|PowerPoint/.test(d.kind);
-      if (isPdf && scanned && !Dd.auto && !Dd.pages && location.protocol !== 'file:'){ Dd.auto = true; setTimeout(runPdfOcr, 50); }
+      if (isPdf && scanned && !Dd.auto && !Dd.pages){ Dd.auto = true; setTimeout(runPdfOcr, 50); }
       const pg = Dd.pages || [], conf = mean(pg.map(p => p.confidence).filter(x => x != null)), words = pg.reduce((a, p) => a + (p.words || 0), 0), piiP = pg.filter(p => p.pii).map(p => p.page);
       return `<div class="sheet"><h2>التعرّف الضوئي على الحروف</h2><p class="muted small">يعمل دون إنترنت بمحرك Tesseract ولغتي العربية والإنجليزية. يفترض نصاً مطبوعاً واضحاً؛ لا يقرأ خط اليد جيداً، ويخطئ في الجداول والأعمدة والتشكيل، فراجع النص قبل الاعتماد عليه.</p>
         ${d.kind === 'PDF (نص ضوئي)' ? `<p><span class="pill ok">هذا المستند مستخرج ضوئياً</span> متوسط الثقة ${n(d.ocrConfidence, 0)}%.</p>` : ''}

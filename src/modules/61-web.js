@@ -104,9 +104,12 @@
     iframes.forEach(f => hit(f.src, 'إطار'));
     images.forEach(i => hit(i.src, 'صورة/بكسل'));
     q('link[href]').forEach(l => hit(attr(l, 'href'), 'رابط مسبق'));
-    inlineScripts.forEach(s => { const t = s.textContent || ''; if (t.length < 400000) for (const [d, n] of TRACKERS) if (!tr.has(n) && t.toLowerCase().includes(d)) tr.set(n, 'سكربت مضمَّن'); });
-    q('noscript').forEach(n => { const t = (n.innerHTML || n.textContent || '').toLowerCase(); for (const [d, nm] of TRACKERS) if (!tr.has(nm) && t.includes(d)) tr.set(nm, 'noscript'); });
-    const trackers = [...tr.keys()];
+    // Domain mentions in text: the same boundary rule as trackerOf (so «notgoogle-analytics.com» is not a hit).
+    const scan = (t, where) => { t = t.toLowerCase(); for (const [d, n] of TRACKERS){ if (tr.has(n)) continue; for (let i = t.indexOf(d); i >= 0; i = t.indexOf(d, i + 1)) if (i === 0 || /[./:\s"'(]/.test(t[i - 1])){ tr.set(n, where); break; } } };
+    inlineScripts.forEach(s => { const t = s.textContent || ''; if (t.length < 400000) scan(t, 'سكربت مضمَّن'); });
+    q('noscript').forEach(n => scan(n.innerHTML || n.textContent || '', 'noscript'));
+    // One vendor is counted once: «Meta» is dropped when «Meta Pixel» was found.
+    const trackers = [...tr.keys()].filter(n => ![...tr.keys()].some(o => o !== n && o.startsWith(n + ' ')));
 
     /* ---- forms ---- */
     const labelFor = new Set(q('label[for]').map(l => attr(l, 'for')));
@@ -174,6 +177,21 @@
     const vp = viewport.toLowerCase().replace(/\s/g, ''), maxS = (vp.match(/maximum-scale=([\d.]+)/) || [])[1], noZoom = /user-scalable=(no|0)/.test(vp) || (maxS != null && +maxS < 2);
     a11y.push(!viewport ? C('zoom', 'a11y', 'وسم viewport غير موجود', 'warn', 'قد تُعرض الصفحة مصغّرة على الجوال.', W + ' 1.4.4 / 1.4.10') : C('zoom', 'a11y', noZoom ? 'الصفحة تمنع التكبير' : 'التكبير مسموح', noZoom ? 'fail' : 'pass', `viewport: ${viewport}`, W + ' 1.4.4'));
 
+    /* ---- keyboard and focus, derivable from markup alone ---- */
+    const posTab = q('[tabindex]').filter(el => +attr(el, 'tabindex') > 0);
+    a11y.push(C('tabidx', 'a11y', posTab.length ? `${posTab.length} عنصراً بقيمة tabindex موجبة` : 'لا قيم tabindex موجبة', posTab.length ? 'warn' : 'pass', posTab.length ? 'القيم الموجبة تفرض ترتيب تنقل مخالفاً لترتيب القراءة. أمثلة: ' + posTab.slice(0, 3).map(el => `<${el.tagName.toLowerCase()} tabindex="${attr(el, 'tabindex')}">`).join('، ') : 'ترتيب التنقل بلوحة المفاتيح يتبع ترتيب الترميز.', W + ' 2.4.3'));
+    const inter = q('button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit i], input[type=button i], input[type=image i], summary');
+    const nameOf = el => clean(attr(el, 'aria-label')) || clean(attr(el, 'aria-labelledby')) || textOf(el) || clean(attr(el, 'value')) || clean(attr(el, 'alt')) || clean(attr(el, 'title')) || [...(el.querySelectorAll ? el.querySelectorAll('img[alt]') : [])].map(i => clean(attr(i, 'alt'))).join('');
+    const noName = inter.filter(el => !nameOf(el));
+    a11y.push(!inter.length ? C('iname', 'a11y', 'أسماء الأزرار والعناصر التفاعلية', 'na', 'لا أزرار أو عناصر بدور تفاعلي.', W + ' 4.1.2') : C('iname', 'a11y', noName.length ? `${noName.length} من ${inter.length} زراً أو عنصراً تفاعلياً بلا اسم` : 'لكل زر وعنصر تفاعلي اسم', noName.length ? 'fail' : 'pass', noName.length ? 'قارئ الشاشة يعلن «زر» فقط. أضف نصاً أو aria-label. أمثلة: ' + noName.slice(0, 3).map(el => '<' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + '>').join('، ') : `${inter.length} عنصراً.`, W + ' 4.1.2'));
+    const NATIVE = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|AREA|OPTION|LABEL|BODY|HTML|IFRAME|VIDEO|AUDIO)$/;
+    const clickOnly = q('[onclick]').filter(el => !NATIVE.test(el.tagName.toUpperCase()) && !el.hasAttribute('tabindex') && !/^(button|link|tab|menuitem|checkbox|radio|switch|option)$/.test(attr(el, 'role')));
+    a11y.push(C('kbd', 'a11y', clickOnly.length ? `${clickOnly.length} عنصراً يستجيب للنقر ولا يصله التنقل بلوحة المفاتيح` : 'لا عناصر نقر غير قابلة للتركيز في الترميز', clickOnly.length ? 'fail' : 'pass', clickOnly.length ? 'عناصر مثل div أو span بسمة onclick دون tabindex أو دور. أمثلة: ' + clickOnly.slice(0, 3).map(el => '<' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' onclick>').join('، ') : 'فحص للسمة onclick فقط؛ المعالجات المضافة بالسكربت لا تظهر في الترميز.', W + ' 2.1.1'));
+    const ids = new Set(q('[id]').map(el => attr(el, 'id'))), early = links.slice(0, 5);
+    const skip = early.find(l => /^#./.test(l.raw) && (ids.has(decodeURIComponent(l.raw.slice(1))) || dom.querySelector('a[name="' + CSS_ESC(l.raw.slice(1)) + '"]')));
+    const longPage = links.length >= 15 || bodyText.length > 3000;
+    a11y.push(skip ? C('skip', 'a11y', 'رابط تخطٍّ إلى المحتوى موجود', 'pass', `«${skip.text || skip.raw}» ← ${skip.raw}`, W + ' 2.4.1') : C('skip', 'a11y', 'لا رابط تخطٍّ إلى المحتوى', longPage ? (dom.querySelector('main, [role=main]') ? 'warn' : 'fail') : 'na', longPage ? 'الصفحة طويلة أو كثيرة الروابط، ولا يوجد بين أول خمسة روابط رابط داخلي (#…) إلى المحتوى.' + (dom.querySelector('main, [role=main]') ? ' يوجد معلم main يساعد قارئات الشاشة، لكن مستخدم لوحة المفاتيح وحدها يحتاج الرابط.' : '') : 'صفحة قصيرة؛ رابط التخطي غير لازم غالباً.', W + ' 2.4.1'));
+
     const tl = title.length, dl = description.length;
     seo.push(!title ? C('stitle', 'seo', 'العنوان مفقود', 'fail', 'محركات البحث تعرض العنوان في النتائج.') : C('stitle', 'seo', `طول العنوان ${tl} حرفاً`, tl >= 10 && tl <= 60 ? 'pass' : 'warn', tl < 10 ? 'قصير جداً (المعتاد 10–60 حرفاً).' : tl > 60 ? 'قد يُقتطع في النتائج (المعتاد حتى 60 حرفاً تقريباً).' : 'ضمن المدى المعتاد 10–60.'));
     seo.push(!description ? C('sdesc', 'seo', 'وصف الصفحة (meta description) مفقود', 'warn', 'سيختار المحرك مقتطفاً بنفسه.') : C('sdesc', 'seo', `طول الوصف ${dl} حرفاً`, dl >= 50 && dl <= 160 ? 'pass' : 'warn', dl < 50 ? 'قصير (المعتاد 50–160).' : dl > 160 ? 'طويل وقد يُقتطع (المعتاد حتى 160).' : 'ضمن المدى المعتاد 50–160.'));
@@ -208,18 +226,81 @@
 
     const extLinks = links.filter(l => !l.internal && /^https?:$/.test(l.scheme));
     const nm = name || title || (pageURL ? pageURL.href : 'صفحة ويب');
+    // Which DOM was analysed: a fetched page is the server's source before scripts; a page saved by the browser as
+    // «complete page» is the DOM as rendered after its scripts ran (Chrome, Edge and Firefox serialise the live DOM).
+    const renderedHints = [savedFrom && 'تعليق «saved from url»', /(?:src|href)=["'][^"']*_files\//i.test(html) && 'موارد في مجلد _files', /<(?:div|iframe)[^>]+id=["']?(?:google_ads|ad[-_]|onetrust|CybotCookiebot)/i.test(html) && 'عناصر تحقنها السكربتات'].filter(Boolean);
+    const domSource = url ? { kind: 'source', t: 'الترميز كما أرسله الخادم، قبل تشغيل أي سكربت', why: 'جُلبت الصفحة مباشرة' }
+      : renderedHints.length ? { kind: 'rendered', t: 'الصفحة كما عرضها المتصفح بعد تشغيل سكربتاتها (حفظ «صفحة كاملة»)', why: renderedHints.join('، ') }
+      : { kind: 'unknown', t: 'ملف HTML لا نعرف أهو المصدر الأصلي أم صفحة محفوظة بعد العرض', why: 'لا علامات حفظ من المتصفح' };
     const web = {
       url: pageURL ? pageURL.href : '', urlSource, title, lang, description, canonical, robots, viewport, og,
       jsonLd: ldTypes, microdata, links: links.map(l => ({ href: l.href, text: l.text, internal: l.internal })),
       images: images.map(i => ({ src: i.src, alt: i.alt })), scripts, inlineScripts: inlineScripts.length, iframes, forms, headings,
       meta: { description, robots, viewport, canonical, og }, trackers, trackerWhere: Object.fromEntries(tr),
       emails: allE.length, phones: allP.length, external: extLinks.length,
-      a11y, seo, privacy, security, bytes: html.length,
+      a11y, seo, privacy, security, bytes: html.length, domSource,
     };
     const metaOut = { 'العنوان': title, 'اللغة': lang, 'الرابط': web.url, 'الوصف': description }; Object.keys(metaOut).forEach(k => { if (!metaOut[k]) delete metaOut[k]; });
+    Object.defineProperty(web, 'html', { value: html, enumerable: false, writable: true });      // kept for the contrast pass, never exported
     return { name: nm, kind: 'صفحة ويب', blocks, tables, images: images.map(i => ({ alt: i.alt == null ? '' : i.alt, src: i.src, page: null })), pages: 0, meta: Object.keys(metaOut).length ? metaOut : null, web };
   }
   const CSS_ESC = s => String(s).replace(/["\\]/g, '\\$&');
+
+  /* ================= colour contrast (WCAG 2.2, 1.4.3) ================= */
+  // "rgb(…)"/"rgba(…)" as returned by getComputedStyle -> [r,g,b,a] or null.
+  function parseColor(s){
+    const m = String(s || '').match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)/i); if (!m) return null;
+    const a = m[4] == null ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]; return [+m[1], +m[2], +m[3], a];
+  }
+  const blend = (top, under) => { const a = top[3]; return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1]; };
+  const relLum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a, b) => { const x = relLum(a), y = relLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // Large text: at least 24px, or at least 18.66px (14pt) and bold.
+  const isLarge = (px, weight) => px >= 24 || (px >= 18.66 && weight >= 700);
+  // The saved page is rendered in a sandboxed iframe: no allow-scripts, and a CSP that refuses every network request
+  // (only inline styles and data: images/fonts load). Returns {checked, fail:[{sel,ratio,need,fg,bg,text}], unknown}.
+  function contrastPass(html){
+    return new Promise(resolve => {
+      const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
+      let src = String(html || '').replace(/<base\b[^>]*>/gi, '').replace(/<meta[^>]+http-equiv=["']?refresh[^>]*>/gi, '');
+      src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + csp) : csp + src;
+      const fr = document.createElement('iframe');
+      fr.setAttribute('sandbox', 'allow-same-origin'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
+      fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:1280px;height:900px;border:0;visibility:hidden';
+      let doneFlag = false; const finish = r => { if (doneFlag) return; doneFlag = true; fr.remove(); resolve(r); };
+      fr.onload = () => { try { finish(measure(fr.contentDocument, fr.contentWindow)); } catch (e) { console.warn(e); finish(null); } };
+      setTimeout(() => finish(null), 15000);
+      fr.srcdoc = src; document.body.appendChild(fr);
+    });
+  }
+  function selectorOf(el){
+    const parts = []; for (let e = el, k = 0; e && e.nodeType === 1 && k < 4; e = e.parentElement, k++){ let s = e.tagName.toLowerCase(); if (e.id){ parts.unshift(s + '#' + e.id); break; } const c = [...e.classList].slice(0, 2); if (c.length) s += '.' + c.join('.'); parts.unshift(s); }
+    return parts.join(' > ');
+  }
+  function measure(doc, win){
+    const out = { checked: 0, fail: [], unknown: 0 }, WHITE = [255, 255, 255, 1], seen = new Set();
+    const bgOf = el => { const layers = []; for (let e = el; e && e.nodeType === 1; e = e.parentElement){ const cs = win.getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; const c = parseColor(cs.backgroundColor); if (c && c[3] > 0){ layers.push(c); if (c[3] >= 1) break; } } let bg = WHITE; for (let i = layers.length - 1; i >= 0; i--) bg = blend(layers[i], bg); return bg; };
+    const walker = doc.createTreeWalker(doc.body || doc.documentElement, 4);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()){
+      if (!n.nodeValue.trim()) continue; const el = n.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
+      if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION)$/.test(el.tagName)) continue;
+      const cs = win.getComputedStyle(el); if (cs.visibility !== 'visible' || cs.display === 'none' || +cs.opacity === 0) continue;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      const fg0 = parseColor(cs.color); const bg = bgOf(el); if (!fg0 || !bg || (cs.textShadow && cs.textShadow !== 'none')){ out.unknown++; continue; }
+      const fg = fg0[3] < 1 ? blend(fg0, bg) : fg0, px = parseFloat(cs.fontSize) || 16, wt = parseInt(cs.fontWeight, 10) || 400, need = isLarge(px, wt) ? 3 : 4.5, rt = ratio(fg, bg);
+      out.checked++;
+      if (rt + 1e-9 < need && out.fail.length < 200) out.fail.push({ sel: selectorOf(el), ratio: Math.round(rt * 100) / 100, need, large: need === 3, fg: cs.color, bg: 'rgb(' + bg.slice(0, 3).map(Math.round).join(', ') + ')', text: n.nodeValue.trim().slice(0, 60) });
+    }
+    return out;
+  }
+  function contrastCheck(res){
+    if (!res) return C('contrast', 'a11y', 'تباين الألوان', 'na', 'تعذّر عرض الصفحة في الإطار المعزول.', W2 + ' 1.4.3');
+    if (!res.checked) return C('contrast', 'a11y', 'تباين الألوان', 'na', `لا نصوص ظاهرة يمكن قياسها${res.unknown ? ` (${res.unknown} على خلفية صورة أو بظل نص لم تُقَس)` : ''}.`, W2 + ' 1.4.3');
+    const f = res.fail;
+    return C('contrast', 'a11y', f.length ? `${f.length} عنصراً نصياً تباينه أقل من الحد` : 'تباين النصوص المقيسة كافٍ', f.length ? 'fail' : 'pass',
+      `قيس ${res.checked} عنصراً نصياً (الحد 4.5:1 للنص العادي و3:1 للكبير)${res.unknown ? `، ولم يُقس ${res.unknown} لأن خلفيتها صورة أو تدرج أو لنصها ظل` : ''}. ` + (f.length ? 'أمثلة: ' + f.slice(0, 5).map(x => `${x.sel} «${x.text.slice(0, 25)}» ${x.ratio}:1 (المطلوب ${x.need}:1)`).join('؛ ') + '. ' : '') + 'القياس على الأنماط المضمَّنة فقط: ملفات CSS الخارجية والخطوط لا تُحمَّل، فقد يختلف عن الصفحة الحية.', W2 + ' 1.4.3');
+  }
+  const W2 = 'WCAG 2.2';
 
   /* ================= network (only on explicit request) ================= */
   function normURL(s){
@@ -331,19 +412,20 @@
   }
 
   /* ================= tab ================= */
-  const GROUPS = [['a11y', 'إتاحة', 'مستمدة من WCAG 2.2 على الترميز فقط؛ لا نفحص التباين أو لوحة المفاتيح أو المحتوى الديناميكي.'], ['seo', 'محركات البحث', 'إشارات تقنية في الترميز، لا ترتيب فعلي في النتائج.'], ['privacy', 'خصوصية', 'ما يظهر في الترميز فقط؛ لا نرى ما تحمّله السكربتات لاحقاً ولا نحكم بالامتثال لأي نظام.'], ['security', 'أمان', 'أمان الترميز فقط؛ لا نفحص الخادم أو ترويسات HTTP أو الشهادة.']];
+  const GROUPS = [['a11y', 'إتاحة', 'مستمدة من WCAG 2.2. التباين يُقاس بعرض الصفحة في إطار معزول بلا سكربتات ولا اتصال؛ ولوحة المفاتيح تُفحص من الترميز فقط (لا نضغط المفاتيح فعلاً).'], ['seo', 'محركات البحث', 'إشارات تقنية في الترميز، لا ترتيب فعلي في النتائج.'], ['privacy', 'خصوصية', 'ما يظهر في الترميز فقط؛ لا نرى ما تحمّله السكربتات لاحقاً ولا نحكم بالامتثال لأي نظام.'], ['security', 'أمان', 'أمان الترميز فقط؛ لا نفحص الخادم أو ترويسات HTTP أو الشهادة.']];
   const ST_ = { pass: 'ok', warn: 'warn', fail: 'bad', na: '' };
   const checkHTML = c => `<div class="check">${pill(ST_[c.status])}<span>${esc(c.t)}${c.standard ? ` <span class="muted small">(${esc(c.standard)})</span>` : ''}</span><small>${esc(c.e)}</small></div>`;
   let linkFilter = 'all';
   function view(){
     if (typeof D === 'undefined' || !D || !D.web) return `<div class="sheet"><h2>تحليل موقع</h2><p>لتحليل صفحة ويب: اضغط «حلّل رابطاً» واكتب الرابط (يحتاج إنترنت ويرسل طلباً إلى الموقع)، أو احفظ الصفحة من المتصفح (Ctrl+S) وحمّل ملف HTML أو مجلدها عبر «حمّل ملفات» أو «حمّل مجلداً»، وهذا يعمل دون إنترنت.</p><p class="muted small">المستند الحالي ليس صفحة ويب.</p></div>`;
-    const w = D.web, all = [...w.a11y, ...w.seo, ...w.privacy, ...w.security], cnt = s => all.filter(c => c.status === s).length;
+    const w = D.web; scheduleContrast(w);
+    const all = [...w.a11y, ...w.seo, ...w.privacy, ...w.security], cnt = s => all.filter(c => c.status === s).length;
     const int = w.links.filter(l => l.internal).length, ext = w.links.length - int;
     const tiles = [['اجتاز', cnt('pass')], ['يحتاج مراجعة', cnt('warn')], ['لم يجتز', cnt('fail')], ['أدوات تتبع', w.trackers.length], ['روابط', w.links.length], ['صور', w.images.length]];
     const shown = w.links.filter(l => linkFilter === 'all' || (linkFilter === 'int' ? l.internal : !l.internal)).slice(0, 300);
     return `<div class="sheet"><h2>الموقع</h2>
       <p class="muted small">فحص آلي لترميز الصفحة كما وصلنا، دون تشغيل سكربتاتها أو تحميل مواردها. ليس شهادة مطابقة لأي معيار ولا يغني عن مراجعة يدوية.</p>
-      <table><tbody><tr><th>العنوان</th><td>${esc(w.title || '—')}</td></tr><tr><th>الرابط</th><td dir="ltr" style="word-break:break-all">${esc(w.url || 'غير معروف (صفحة محفوظة)')}${w.urlSource === 'saved' ? ' <span class="muted small" dir="rtl">مستنتج من تعليق الحفظ</span>' : ''}</td></tr><tr><th>اللغة</th><td>${esc(w.lang || '—')}</td></tr><tr><th>الوصف</th><td>${esc(w.description || '—')}</td></tr></tbody></table>
+      <table><tbody><tr><th>العنوان</th><td>${esc(w.title || '—')}</td></tr><tr><th>الرابط</th><td dir="ltr" style="word-break:break-all">${esc(w.url || 'غير معروف (صفحة محفوظة)')}${w.urlSource === 'saved' ? ' <span class="muted small" dir="rtl">مستنتج من تعليق الحفظ</span>' : ''}</td></tr><tr><th>ما حُلِّل</th><td>${esc(w.domSource ? w.domSource.t : '—')}${w.domSource ? ` <span class="muted small">(${esc(w.domSource.why)})</span>` : ''}</td></tr><tr><th>اللغة</th><td>${esc(w.lang || '—')}</td></tr><tr><th>الوصف</th><td>${esc(w.description || '—')}</td></tr></tbody></table>
       <div class="tiles">${tiles.map(([k, v]) => `<div class="tile"><span class="k">${k}</span><span class="v num">${v}</span></div>`).join('')}</div></div>
       ${GROUPS.map(([g, lab, note]) => `<div class="sheet"><h3>${lab}</h3><p class="muted small">${note}</p>${(w[g] || []).map(checkHTML).join('')}</div>`).join('')}
       <div class="sheet"><h3>أدوات التتبع والتحليلات والإعلانات</h3><p class="muted small">مطابقة مع قائمة مضمَّنة من ${TRACKERS.length} نطاقاً معروفاً؛ قد يفوتها غيرها.</p>${w.trackers.length ? `<ul>${w.trackers.map(t => `<li>${esc(t)} <span class="muted small">(${esc((w.trackerWhere || {})[t] || '')})</span></li>`).join('')}</ul>` : '<p>لم تُكتشف أدوات معروفة.</p>'}
@@ -352,6 +434,13 @@
       ${shown.length ? `<div class="scroll"><table><thead><tr><th>النص</th><th>الرابط</th><th>النوع</th></tr></thead><tbody>${shown.map(l => `<tr><td>${esc(l.text || '(فارغ)')}</td><td dir="ltr" style="word-break:break-all">${esc(l.href)}</td><td>${l.internal ? 'داخلي' : 'خارجي'}</td></tr>`).join('')}</tbody></table></div>${w.links.length > 300 ? '<p class="muted small">يُعرض أول 300 رابط.</p>' : ''}` : '<p class="muted">لا روابط.</p>'}</div>
       <div class="sheet"><h3>الصور</h3>${w.images.length ? `<div class="scroll"><table><thead><tr><th>الملف</th><th>النص البديل</th></tr></thead><tbody>${w.images.slice(0, 300).map(i => `<tr><td dir="ltr" style="word-break:break-all">${esc(String(i.src || '').slice(0, 120))}</td><td>${i.alt == null ? '<span class="pill bad">مفقود</span>' : i.alt.trim() ? esc(i.alt) : '<span class="muted">زخرفية (فارغ)</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا صور.</p>'}
       <div class="row"><button type="button" id="web-json">نزّل نتائج الفحص (JSON)</button></div></div>`;
+  }
+  // Contrast needs layout, so it runs once per page in the browser, after the tab first renders.
+  const pending = new WeakSet();
+  function scheduleContrast(w){
+    if (!w.html || w.a11y.some(c => c.id === 'contrast') || pending.has(w) || typeof document === 'undefined') return;
+    pending.add(w);
+    setTimeout(async () => { let r = null; try { r = await contrastPass(w.html); } catch (e) { console.warn(e); } w.contrast = r; w.a11y.push(contrastCheck(r)); if (D && D.web === w) render(); }, 0);
   }
   function reportHTML(){
     if (typeof D === 'undefined' || !D || !D.web) return '';
@@ -377,6 +466,6 @@
       }
     },
   });
-  if (typeof MB !== 'undefined') MB.api.web = { prompt, fromHTML, crawl, trackerOf, TRACKERS };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { fromHTML, trackerOf, TRACKERS, normURL, savedPageSet, crawl };
+  if (typeof MB !== 'undefined') MB.api.web = { prompt, fromHTML, crawl, trackerOf, TRACKERS, contrastPass };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { fromHTML, trackerOf, TRACKERS, normURL, savedPageSet, crawl, parseColor, blend, relLum, ratio, isLarge, contrastCheck };
 })();

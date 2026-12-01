@@ -73,7 +73,8 @@
     digits(s, ctx){
       const to = ctx && ctx.digitTarget; if (!to) return [s, 0];
       if (to === 'west') return edit(s, [[/[٠-٩۰-۹]+/g, m => toWestern(m)]]);
-      return edit(s, [[/(?<![A-Za-z\d])\d+(?![A-Za-z\d])/g, m => m.replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d])]]);
+      // A whole numeric token is converted or left alone; IP addresses, version strings (two dots or more) and tokens touching Latin letters stay.
+      return edit(s, [[/(?<![A-Za-z\d.])\d+(?:[.,:\/-]\d+)*(?![A-Za-z\d]|\.\d)/g, m => ((m.match(/\./g) || []).length >= 2 ? m : m.replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]))]]);
     },
   };
   // Majority digit script of the document, or null when there is nothing to unify.

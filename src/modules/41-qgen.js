@@ -75,15 +75,23 @@
       }
       np = shortNP(np); if (words(np) < 2) continue;
       if (!AR) np = np.replace(/^(?:to\s+)/i, '');
-      return { kind: r.kind, np, subj: trimEnd(subj), lang: AR ? 'ar' : 'en', text: t };
+      const out = { kind: r.kind, np, subj: trimEnd(subj), lang: AR ? 'ar' : 'en', text: t };
+      if (AR && r.kind === 'right') out.raw = shortNP(m[0].trim());
+      return out;
     }
     return null;
   }
   const SERVICE_AR = new RegExp('(' + alt(['خدمة', 'خدمات', 'منصة', 'بوابة', 'تطبيق', 'الخدمة', 'المنصة', 'البوابة', 'التطبيق']) + ')\\s+((?:[^\\s،.؛:]+\\s*){1,3})');
   const SERVICE_EN = /\b((?:[A-Za-z-]+\s+){0,2}(?:service|portal|app|platform|helpdesk|hotline|system))\b/i;
+  const SVC_CUT = /^(?:و|او|عبر|في|من|الي|على|علي|عن|مع|لدي|خلال|ضمن|بواسطه|حيث|التي|الذي)$/;
   function services(text){
     const out = [], t = String(text), AR = isArabic(t);
-    if (AR) { const rx = new RegExp(SERVICE_AR.source, 'g'); let m; while ((m = rx.exec(t))) { const name = trimEnd(m[1] + ' ' + m[2].split(/\s+/).filter(w => !isStop(w) || /^ال/.test(w)).slice(0, 3).join(' ')); if (words(name) >= 2) out.push(name); } }
+    if (AR) { const rx = new RegExp(SERVICE_AR.source, 'g'); let m; while ((m = rx.exec(t))) {
+      // Stop at a preposition or a word joined by «و»; skip «خدمة متميزة» (head noun + indefinite feminine adjective), which names no service.
+      const ws = []; for (const w of m[2].split(/\s+/).filter(Boolean)) { if (SVC_CUT.test(NORM(w)) || (ws.length && /^و/.test(w) && !/^و[اي]/.test(NORM(w).slice(0, 2)) && w.length > 3)) break; if (!isStop(w) || /^ال/.test(w)) ws.push(w); if (ws.length === 3) break; }
+      const name = trimEnd(m[1] + ' ' + ws.join(' '));
+      rx.lastIndex = m.index + m[0].indexOf(m[1]) + m[1].length;      // a later service named inside the consumed words is still found
+      if (words(name) >= 2 && !(ws.length && !/^ال/.test(ws[0]) && /[ةه]$/.test(NORM(ws[0])) && !/^ال/.test(m[1]))) out.push(name); } }
     else { const rx = new RegExp(SERVICE_EN.source, 'gi'); let m; while ((m = rx.exec(t))) { const name = m[1].replace(/^(?:the|a|an|our|this|of|to|and)\s+/i, '').trim(); if (words(name) >= 2) out.push(name); } }
     return out;
   }
@@ -136,12 +144,13 @@
   }
 
   const AUD = {
-    emp: { ar: 'الموظفون', en: 'Employees' },
-    exp: { ar: 'المختصون والمراجعون', en: 'Specialists and reviewers' },
-    cus: { ar: 'العملاء والمستفيدون', en: 'Customers and beneficiaries' }
+    emp: { ar: 'الموظفون', gen: 'الموظفين', en: 'Employees' },
+    exp: { ar: 'المختصون والمراجعون', gen: 'المختصين والمراجعين', en: 'Specialists and reviewers' },
+    cus: { ar: 'العملاء والمستفيدون', gen: 'العملاء والمستفيدين', en: 'Customers and beneficiaries' }
   };
   const bJoin = np => /^(?:أن|ان|ألا|الا)\s/.test(np) ? 'ب' + np : 'ب' + np;            // "ألتزم ب" + "استخدام…" / "بأن…"
-  const fem = w => /^(?:ت|هذه|السياسة|اللائحة|الخطة|الإدارة|الاستراتيجية|الجهة|الشركة|الوزارة|الهيئة)/.test(NORM(w));
+  // Feminine subject: هذه…, or a head noun ending in taa marbuta (NORM folds ة to ه): السياسة، الإدارة، الجهة …
+  const fem = w => { const h = NORM(w).split(' ')[0] || ''; return /^(?:ت|هذه)/.test(h) || /^(?:ال)?\S{2,}ه$/.test(h); };
 
   // Construct + audience -> {text, family} or null when the construct does not fit that audience.
   function phrase(c, aud){
@@ -160,7 +169,7 @@
       }
       return null;
     }
-    const ns = NORM(c.subj || ''), empSubj = !ns || SUBJ_EMP.test(ns), cusSubj = !!ns && SUBJ_CUS.test(ns);
+    const ns = NORM(c.subj || '').replace(/^لل/, 'ال').replace(/^ل(?=[^ل])/, ''), empSubj = !ns || SUBJ_EMP.test(ns), cusSubj = !!ns && SUBJ_CUS.test(ns);
     switch (c.kind) {
       case 'oblige': {
         if (aud === 'cus') return cusSubj ? { text: 'أعرف ما عليّ ' + bJoin(np).replace(/^ب/, 'من ') + '.', family: 'agree' } : null;
@@ -173,6 +182,8 @@
         return aud === 'emp' ? { text: 'أتجنّب ' + firstPerson(np) + '.', family: 'freq' } : { text: 'يُتجنَّب في الإدارة ' + np + '.', family: 'freq' };
       case 'right':
         if (aud === 'cus') return cusSubj ? { text: 'تمكّنت من ' + np + '.', family: 'agree' } : null;
+        // A right of someone other than the employee (صاحب البيانات، المستفيد) is not rephrased in the first person.
+        if (!empSubj && c.raw) return aud === 'emp' ? { text: 'أعرف أنه ' + c.raw + '.', family: 'agree' } : { text: 'يُراعى في الإدارة أنه ' + c.raw + '.', family: 'agree' };
         return aud === 'emp' ? { text: 'أتمكّن من ' + firstPerson(np) + '.', family: 'agree' } : { text: 'يُمكَّن العاملون في الإدارة من ' + np + '.', family: 'agree' };
       case 'goal': { const s = c.subj || 'هذه الوثيقة'; return { text: (fem(s) ? 'تسهم ' : 'يسهم ') + s + ' في ' + np + '.', family: 'agree' }; }
       case 'resp': return aud === 'cus' ? null : { text: 'المسؤولية عن ' + np + ' محددة بوضوح.', family: 'agree' };
@@ -261,7 +272,7 @@
     else qs.push({ id: id(), type: 'likert', family: 'satisfy', text: AR ? 'رضاي العام عن تطبيق ما ورد في ' + (exs.length > 1 ? 'هذه المستندات' : 'المستند') : 'My overall satisfaction with how the document is applied', required: true, section: genSec });
     qs.push({ id: id(), type: 'long', text: AR ? 'ما أبرز نقاط القوة في تطبيق ما ورد في المستند؟' : 'What are the main strengths in how this is applied?', required: false, section: genSec });
     qs.push({ id: id(), type: 'long', text: AR ? 'ما مقترحاتك للتحسين؟' : 'What would you suggest improving?', required: false, section: genSec });
-    const audL = AUD[aud][AR ? 'ar' : 'en'];
+    const audL = AUD[aud][AR ? 'gen' : 'en'];      // Arabic: genitive after «استبانة»
     const def = { title: opts.title || (AR ? 'استبانة ' + audL + ' حول ' + docT : audL + ' questionnaire: ' + docT),
       intro: AR ? 'تهدف هذه الاستبانة إلى معرفة آرائكم في تطبيق ما ورد في «' + docT + '». تستغرق نحو ' + Math.max(3, Math.round(chosen.length / 3)) + ' دقائق، والإجابات تُحلَّل مجمّعة.'
         : 'This questionnaire asks about how "' + docT + '" is applied. It takes about ' + Math.max(3, Math.round(chosen.length / 3)) + ' minutes; answers are analysed in aggregate.', questions: qs };

@@ -17,7 +17,7 @@
     if (/^[بلك]/.test(t) && t.length >= 4) add(t.slice(1));
     return out;
   }
-  const AR_SUF = /(ها|هم|هن|كم|نا|ات|ين|ون|ان|وا|يه|ه|ي|ا|ك|ت)$/, EN_SUF = ['s', 'es', 'd', 'ed', 'ly', 'ing'];
+  const AR_SUF = ['ها', 'هم', 'هن', 'كم', 'نا', 'ات', 'ين', 'ون', 'ان', 'وا', 'يه', 'ه', 'ي', 'ا', 'ك', 'ت'], EN_SUF = ['s', 'es', 'd', 'ed', 'ly', 'ing'];
 
   /* ---------- theme codebook ---------- */
   // Keywords are stems: a token matches when it equals the keyword or starts with it and adds at most four letters
@@ -122,7 +122,8 @@
       return 0; }
     const cs = cands(t);
     for (const c of cs) if (LEX.has(c)) return LEX.get(c);
-    for (const c of cs) { const s = c.replace(AR_SUF, ''); if (s !== c && s.length >= 3 && LEX.has(s)) return LEX.get(s); }
+    // Every suffix that fits is tried, not only the first alternative: «غاليه» must reach «غالي» through «ه», not stop at «يه».
+    for (const c of cs) for (const x of AR_SUF) { if (!c.endsWith(x)) continue; const s = c.slice(0, -x.length); if (s.length >= 3 && LEX.has(s)) return LEX.get(s); }
     return 0;
   }
   const bare = t => (isAr(t) && /^[وف]/.test(t) && t.length >= 3 ? t.slice(1) : t);
@@ -194,7 +195,9 @@
 
   // Share of exact label matches on the held-out half of the labelled set in tests/text.test.js (40 Arabic + 20 English
   // sentences written for the test, never used to adjust the lexicons). The test fails if this drifts from the measurement.
-  const EVAL = { n: 60, acc: 49 / 60, devN: 60, devAcc: 53 / 60, dialN: 60, dialAcc: 49 / 60 };
+  const EVAL = { n: 60, acc: 49 / 60, devN: 60, devAcc: 53 / 60, dialN: 60, dialAcc: 50 / 60, revN: 100, revAcc: 70 / 100, revThemeRecall: 83 / 91 };
+  // rev*: a third set of 100 realistic Arabic feedback sentences (MSA and Gulf, Levantine, Egyptian, Maghrebi) written by an independent
+  // reviewer in tests/text-review.tsv. Blind score before any change: 68/100; 70/100 after one generic suffix-stripping fix it exposed.
 
   /* ---------- UI ---------- */
   let cb = cloneCb(DEFAULT_CODEBOOK), cbVer = 0, cache = {};
@@ -221,7 +224,7 @@
     `<div class="seg ${SEG[c][1]}" style="flex:${d[c]} 1 0;background:${SEG[c][0]}" data-tip="${LABELS[c]}: ${d[c]} (${pc(d[c] / n)})">${d[c] / n >= .09 ? pc(d[c] / n, 0) : ''}</div>`).join('')}</div>`;
   const legend = (d, n) => `<div class="legend">${CLASSES.map(c => `<span><i style="background:${SEG[c][0]}"></i>${LABELS[c]} <span class="num">${d[c]} (${pc(d[c] / n)})</span></span>`).join('')}</div>`;
   const hitsStr = h => h.length ? h.map(x => `${x.w} ${x.v > 0 ? '+' : '−'}${f(Math.abs(x.v), 1)}`).join(' · ') : '—';
-  const accNote = () => `<p class="muted small">النبرة تقدير تقريبي بقاموس كلمات وقواعد نفي بسيطة: لا تفهم السخرية ولا السياق، وتفوتها صيغ كثيرة من اللهجات، وتعدّ الطلب المهذّب محايداً. على مجموعة اختبار مستقلة من <span class="num">${EVAL.n}</span> جملة عربية وإنجليزية كتبناها نحن طابق التصنيف الآلي التصنيف البشري في <span class="num">${pc(EVAL.acc, 0)}</span> منها، وعلى <span class="num">${EVAL.dialN}</span> جملة خليجية وشامية ومصرية كُتبت بعد آخر تعديل للقاموس في <span class="num">${pc(EVAL.dialAcc, 0)}</span>، والدقة على بياناتك قد تكون أقل. راجع عيّنة بنفسك قبل الاعتماد على الأرقام.</p>`;
+  const accNote = () => `<p class="muted small">النبرة تقدير تقريبي بقاموس كلمات وقواعد نفي بسيطة: لا تفهم السخرية ولا السياق، وتفوتها صيغ كثيرة من اللهجات، وتعدّ الطلب المهذّب محايداً. على مجموعة اختبار مستقلة من <span class="num">${EVAL.n}</span> جملة عربية وإنجليزية كتبناها نحن طابق التصنيف الآلي التصنيف البشري في <span class="num">${pc(EVAL.acc, 0)}</span> منها، وعلى <span class="num">${EVAL.dialN}</span> جملة خليجية وشامية ومصرية كُتبت بعد آخر تعديل للقاموس في <span class="num">${pc(EVAL.dialAcc, 0)}</span>، وعلى <span class="num">${EVAL.revN}</span> ملاحظة عربية واقعية كتبها مراجع مستقل في <span class="num">${pc(EVAL.revAcc, 0)}</span> فقط (والمواضيع: التُقط الموضوع الصحيح في <span class="num">${pc(EVAL.revThemeRecall, 0)}</span>)، والدقة على بياناتك قد تكون أقل. راجع عيّنة بنفسك قبل الاعتماد على الأرقام.</p>`;
 
   function themeSheet(id, r, src){
     const order = cb.map((t, i) => [t.name, r.count[i], i]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);

@@ -252,7 +252,7 @@
     const rx = /<<((?:(?!stream)[\s\S]){0,600}?\/Type\s*\/ObjStm[\s\S]{0,600}?)>>\s*stream\r?\n/g; let m, extra = 0;
     while ((m = rx.exec(s0)) && extra < 3e7){ if (!/FlateDecode/.test(m[1])) continue; const L = (m[1].match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/) || [])[1]; const st = m.index + m[0].length; const end = L ? st + +L : s0.indexOf('endstream', st);
       const o = await inflate(u8.subarray(st, end)); if (o){ s += '\n' + latin1(o); extra += o.length; } }
-    const lin = /\/Linearized/.test(s0.slice(0, 2048)), eof = (s0.match(/%%EOF/g) || []).length, prev = (s0.match(/\/Prev\s+\d+/g) || []).length, upd = Math.max(prev, eof - 1 - (lin ? 1 : 0), 0);
+    const lin = /\/Linearized/.test(s0.slice(0, 2048)), eof = (s0.match(/%%EOF/g) || []).length, prev = (s0.match(/\/Prev\s+\d+/g) || []).length, upd = Math.max(prev - (lin ? 1 : 0), eof - 1 - (lin ? 1 : 0), 0);   // a linearized file's first-page trailer carries one /Prev of its own
     const meta = { eof, prev, updates: upd, linearized: lin };
     if (upd) flags.push(mk('pdfupd', `الملف حُفظ بتحديثات تزايدية (${upd})`, upd >= 3 ? 3 : 2, 'tampering', { m: `${eof} علامة %%EOF و${prev} مرجع /Prev${lin ? ' (ملف خطي)' : ''}`, th: 'أكثر من مقطع xref واحد بعد استبعاد التخطيط الخطي', b: 'ISO 32000-1 §7.5.6 (التحديث التزايدي)؛ قد يكون توقيعاً أو تعبئة نموذج مشروعة' }));
     checks.push(chk('pdfupd', 'التحديثات التزايدية', upd ? 'warn' : 'pass', meta.eof + ' علامة %%EOF.'));
@@ -393,7 +393,11 @@
     checks.push(chk('sameimg', 'الصورة نفسها بأسماء مختلفة', imgs.length < 2 ? 'na' : same.length ? 'warn' : 'pass', `${imgs.length} صورة ذات بصمة.`));
     return { flags, checks }; }
 
-  function table(snap){ const s = snap && snap.S ? snap.S : (typeof S !== 'undefined' ? S : { cols: [], n: 0 }); return tableScan(s.cols || [], s.n || 0); }
+  // Cached per analysis (same S.cols array, n and A object): the scorecard calls this on every render, and a full scan of 100,000 rows takes seconds.
+  let tCache = null;
+  function table(snap){ const s = snap && snap.S ? snap.S : (typeof S !== 'undefined' ? S : { cols: [], n: 0 }), a = snap && 'A' in snap ? snap.A : (typeof A !== 'undefined' ? A : null);
+    if (tCache && tCache.cols === s.cols && tCache.n === s.n && tCache.a === a && a) return tCache.res;
+    const res = tableScan(s.cols || [], s.n || 0); tCache = { cols: s.cols, n: s.n, a, res }; return res; }
 
   /* ================= UI ================= */
   const H = s => (typeof esc === 'function' ? esc(s) : String(s));
@@ -413,14 +417,14 @@
       ${dr.map(d => `<h3>${H(d.col)}</h3><p class="small">الخانة الأولى: n = <span class="stat">${d.first.n}</span>، χ² = <span class="stat">${d.first.chi.toFixed(2)}</span>، p (هولم) = <span class="stat">${pS(d.p1)}</span>، MAD = <span class="stat">${r4(d.first.mad)}</span> — ${d.first.band}. الخانة الثانية: MAD = <span class="stat">${r4(d.second.mad)}</span> — ${d.second.band}، p (هولم) = <span class="stat">${pS(d.p2)}</span>.</p>
       <div class="scroll"><table><thead><tr><th>الخانة</th>${d.first.obs.map((_, i) => `<th class="n">${i + 1}</th>`).join('')}</tr></thead><tbody><tr><td>المرصود</td>${d.first.obs.map(o => `<td class="n">${pct(o)}</td>`).join('')}</tr><tr><td>بنفورد</td>${B1.map(o => `<td class="n">${pct(o)}</td>`).join('')}</tr></tbody></table></div>`).join('')}</div>`; }
   let tBusy = false, tRes = null, tKey = null, dRes = null, dFor = null, dErr = null;
-  function tableResult(){ const key = (typeof A !== 'undefined' ? A : null); if (tRes && tKey === key) return tRes; tKey = key; tRes = tableScan(S.cols, S.n); return tRes; }
+  function tableResult(){ const key = (typeof A !== 'undefined' ? A : null); if (tRes && tKey === key) return tRes; tKey = key; tRes = table({ S, A }); return tRes; }
   function startDoc(){ const d = D; dFor = d; dRes = null; dErr = null; if (!d) return; docAsync({ D: d }).then(r => { if (dFor !== d) return; dRes = r; if (!MB.quiet && S.mode === 'doc' && (cur === 'dintegrity' || cur === 'drep')) render(); }).catch(e => { console.error(e); dErr = 'تعذّر فحص بنية الملف'; if (dFor === d) { dRes = docSync({ D: d }); if (!MB.quiet && cur === 'dintegrity') render(); } }); }
   const saveJSON = (name, r) => saveFile(name, JSON.stringify(r, null, 2), 'application/json');
   function repSection(r){ if (!r) return ''; return `<h2>النزاهة وكشف التلاعب</h2><p class="muted small">${NOTE}</p>${r.flags.length ? `<ul>${r.flags.slice(0, 30).map(x => `<li>[${SEV[x.severity]}] ${H(x.t)} — <span class="small">${H(x.e)}</span></li>`).join('')}</ul>` : '<p>لم يُرصد أي مؤشر في الفحوص المنفذة.</p>'}`; }
 
   if (typeof addModule === 'function'){
     addModule({ id: 'integrity', label: 'النزاهة وكشف التلاعب', mode: 'table', after: 'qual',
-      onAnalyze(){ tRes = null; },
+      onAnalyze(){ tRes = null; tCache = null; },
       render(){ if (!(tRes && tKey === A) && S.n > 20000){ if (!tBusy){ tBusy = true; busy('جارٍ فحص النزاهة على ' + S.n + ' صف…'); setTimeout(() => { try { tableResult(); } catch (e) { console.error(e); } tBusy = false; const bn = document.getElementById('banner'); if (bn) bn.hidden = true; if (cur === 'integrity') render(); }, 30); }
           return '<div class="sheet"><p id="integrity-wait">جارٍ إجراء فحوص النزاهة على جدول كبير…</p></div>'; }
         let r; try { r = tableResult(); } catch (e) { console.error(e); return '<div class="sheet"><p>تعذّر إجراء الفحوص.</p></div>'; }

@@ -29,6 +29,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run tests
         run: for f in tests/*.test.js; do node "$f" || exit 1; done
+      - name: Build the offline AI runtime (generated, not stored in git)
+        run: node tools/build-ai-runtime.js "$RUNNER_TEMP/ai-runtime"
       - name: Build pages
         run: |
           node build.js

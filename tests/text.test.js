@@ -132,4 +132,16 @@ const dial = score(DIAL);
 console.log(`dialect set (written after the lexicon change): ${pct(dial)}`);
 if (process.argv.includes('--misses')) console.log(['dialect misses:'].concat(dial.miss).join('\n  '));
 ok('UI dialect figure equals measured', T.EVAL.dialN === dial.n && Math.abs(T.EVAL.dialAcc - dial.acc) < 1e-9);
+/* ---------- independent reviewer set (tests/text-review.tsv): 100 Arabic sentences, label<TAB>theme<TAB>text ---------- */
+{
+  const REV = require('fs').readFileSync(require('path').join(__dirname, 'text-review.tsv'), 'utf8').trim().split('\n').map(l => l.split('\t'));
+  ok('review set size', REV.length === 100);
+  const comp = T.compile(T.DEFAULT_CODEBOOK); let hit = 0, tn = 0, th = 0;
+  for (const [lab, theme, s] of REV) { if (T.sentiment(s).label === lab) hit++;
+    if (theme !== '-') { tn++; if (T.codeText(s, comp).some(x => T.DEFAULT_CODEBOOK[x.theme].name === theme)) th++; } }
+  console.log(`independent review set: sentiment ${hit}/100, theme recall ${th}/${tn}`);
+  ok('UI review figure equals measured', T.EVAL.revN === 100 && Math.abs(T.EVAL.revAcc - hit / 100) < 1e-9 && Math.abs(T.EVAL.revThemeRecall - th / tn) < 1e-9);
+  // Regression: every fitting suffix is tried (feminine «غالية» reaches «غالي»).
+  ok('suffix: غالية is negative', T.lexVal(T.norm('غالية')) < 0);
+}
 done();

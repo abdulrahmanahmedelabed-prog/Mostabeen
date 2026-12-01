@@ -171,7 +171,7 @@
     ok.forEach(x => { const parts = folderOf(x.path).split('/').filter(Boolean); for (let i = 0; i <= parts.length; i++){ const k = parts.slice(0, i).join('/'); if (!fm.has(k)) fm.set(k, { path: k, depth: i, n: 0, s: 0, g: 0 }); const e = fm.get(k); e.n++; if (x.card && x.card.overall != null && isFinite(x.card.overall)){ e.s += x.card.overall; e.g++; } } });
     const folders = [...fm.values()].map(e => ({ path: e.path, depth: e.depth, n: e.n, overall: e.g ? e.s / e.g : null, grade: gradeOf(e.g ? e.s / e.g : null) })).sort((a, b) => a.path.localeCompare(b.path));
     return { n: items.length, analysed: ok.length, by, pages: sum('pages'), words: sum('words'), rows: sum('rows'), images: sum('images') + by.image, bytes: items.reduce((a, x) => a + (x.size || 0), 0),
-      overall, grade: gradeOf(overall), strongest: graded.slice(0, 5), weakest: graded.slice(-5).reverse(), folders };
+      overall, grade: gradeOf(overall), strongest: graded.slice(0, Math.min(5, Math.ceil(graded.length / 2))), weakest: graded.slice(Math.max(Math.ceil(graded.length / 2), graded.length - 5)).reverse(), folders };      // the two lists never share a file
   }
   // Group issues (weaknesses, gaps, flags) of all items by text; ranked by severity then by number of files.
   function groupIssues(items, extra = []){

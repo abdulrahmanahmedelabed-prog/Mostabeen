@@ -116,4 +116,14 @@ ok('suggested headings', rl.doc.blocks.some(b => b.t === 'h' && b.text.endsWith(
 ok('summary added', rl.doc.blocks.some(b => b.text === M.SUMMARY_HEAD));
 ok('meta placeholders', rl.doc.blocks.some(b => b.text === '[يُستكمل: تاريخ المراجعة]'));
 ok('generated flagged', rl.doc.blocks.filter(b => b.gen).every(b => b.gen === true));
+// rev2 regression: the digit rule never splits or half-converts dotted tokens
+eq('rev2 IP kept', t('digits', 'IP 192.168.1.1 هنا', { digitTarget: 'ar' })[0], 'IP 192.168.1.1 هنا');
+eq('rev2 version kept', t('digits', 'الإصدار 2.0.1', { digitTarget: 'ar' })[0], 'الإصدار 2.0.1');
+eq('rev2 v1..2 kept', t('digits', 'v1..2', { digitTarget: 'ar' })[0], 'v1..2');
+eq('rev2 decimal whole', t('digits', 'رقم 3.14', { digitTarget: 'ar' })[0], 'رقم ٣.١٤');
+eq('rev2 date whole', t('digits', 'في 2024-01-05', { digitTarget: 'ar' })[0], 'في ٢٠٢٤-٠١-٠٥');
+{ const q = 'قال تعالى: ﴿وَمَا تَوْفِيقِى إِلَّا بِٱللَّهِ ۚ عَلَيْهِ تَوَكَّلْتُ﴾ بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+  ok('rev2 quranic untouched by all text rules', M.RULES.filter(r => r.text).every(r => r.text(q, { digitTarget: 'ar' })[0] === q)); }
+{ const u = 'زر https://example.gov.sa/a,b?x=1;y=2 وراسل info@moe.gov.sa';
+  ok('rev2 url/email untouched', M.RULES.filter(r => r.text).every(r => { const o = r.text(u, { digitTarget: 'ar' })[0]; return o.includes('https://example.gov.sa/a,b?x=1;y=2') && o.includes('info@moe.gov.sa'); })); }
 done();

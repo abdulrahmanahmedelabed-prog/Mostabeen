@@ -63,4 +63,13 @@ const gd = Q.generate([ar, en], { audiences: ['emp'], split: 'doc' }); ok('per d
 const gsec = Q.generate([ar], { audiences: ['emp'], split: 'section' }); ok('per section cluster', gsec.length >= 1);
 ok('no dup items', (() => { const it = gs[0].def.questions.filter(q => q.type === 'likert'); return it.every((a, i) => it.slice(0, i).every(b => Q.jaccard(a.text, b.text) < 0.6)); })());
 ok('html escapes', !/<img/.test(Q.printHTML({ title: '<img src=x>', intro: '', questions: [] })));
+// rev2 regressions: Arabic grammar of templates
+{ const d = { name: 'سياسة', blocks: [{ t: 'h', level: 1, text: 'الحقوق' }, { t: 'p', text: 'يحق لصاحب البيانات الاطلاع على بياناته وطلب تصحيحها.' }, { t: 'p', text: 'تسعى الإدارة إلى تقديم خدمة متميزة للمراجعين في جميع القنوات.' }, { t: 'p', text: 'تتاح خدمة الحجز الإلكتروني عبر بوابة الخدمات الموحدة وتطبيق الجوال.' }] };
+  const g = Q.generate([d], { audiences: ['emp'] })[0], tx = g.def.questions.map(q => q.text);
+  ok('rev2 genitive title', /^استبانة الموظفين /.test(g.def.title));
+  ok('rev2 third-party right not first person', tx.includes('أعرف أنه يحق لصاحب البيانات الاطلاع على بياناته وطلب تصحيحها.'));
+  ok('rev2 feminine goal subject', tx.includes('تسهم الإدارة في تقديم خدمة متميزة للمراجعين في جميع القنوات.'));
+  ok('rev2 no adjective as service', !tx.some(t => /تيسّر خدمة متميزة/.test(t)));
+  ok('rev2 service cut at preposition/conjunction', tx.includes('تيسّر خدمة الحجز الإلكتروني أداء عملي.') && tx.includes('تيسّر بوابة الخدمات الموحدة أداء عملي.')); }
+ok('rev2 services overlap', JSON.stringify(Q.services('استخدم منصة أبشر و خدمة الدفع السريع')) === JSON.stringify(['منصة أبشر', 'خدمة الدفع السريع']));
 done();
