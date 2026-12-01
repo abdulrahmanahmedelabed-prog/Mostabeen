@@ -1,4 +1,5 @@
-# Mostabeen local server (Windows PowerShell 5.1+ or PowerShell 7). Listens on 127.0.0.1 only; serves files below -Root.
+﻿# Mostabeen local server (Windows PowerShell 5.1+ or PowerShell 7). Listens on 127.0.0.1 only; serves files below -Root.
+# Saved as UTF-8 with BOM so Windows PowerShell 5.1 shows the Arabic messages correctly.
 param([string]$Root = (Split-Path -Parent $PSScriptRoot), [int]$Port = 8765, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 $Root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
@@ -21,9 +22,11 @@ for ($p = $Port; $p -lt $Port + 20; $p++) {
   $l = New-Object System.Net.HttpListener; $l.Prefixes.Add("http://127.0.0.1:$p/")
   try { $l.Start(); $listener = $l; $Port = $p; break } catch { $l.Close() }
 }
-if (-not $listener) { Write-Host 'No free port found.'; exit 1 }
+if (-not $listener) { Write-Host 'لم يُعثر على منفذ متاح بين 8765 و8784.'; exit 1 }
 $url = "http://127.0.0.1:$Port/app.html"
-Write-Host "Mostabeen is running at $url  (close this window to stop)"
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+Write-Host "مُستبين يعمل على $url"
+Write-Host "أغلق هذه النافذة لإيقافه."
 if (-not $NoBrowser) { Start-Process $url }
 while ($listener.IsListening) {
   $ctx = $listener.GetContext(); $res = $ctx.Response

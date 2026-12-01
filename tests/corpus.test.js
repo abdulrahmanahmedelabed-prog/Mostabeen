@@ -49,5 +49,13 @@ const JSZip = require(path.join(__dirname, '..', 'vendor', 'jszip.min.js'));
   ok('dates', C.findDates('صدر في 2026-03-15 ثم 5/4/2025 و12 مارس 2024').length === 3);
   const sg = C.sectionGaps([{ id: 1, group: 'g', headings: ['الغرض', 'النطاق'] }, { id: 2, group: 'g', headings: ['الغرض', 'النطاق'] }, { id: 3, group: 'g', headings: ['الغرض'] }]);
   ok('section gaps', sg.length === 1 && sg[0].missing[0] === 3);
-  done();
+  // rev2 regressions
+{ const M = require('../src/modules/60-corpus.js');
+  ok('rev2 arText status', M.arText('لغة الصفحة محددة: pass (lang) · عنوان: fail') === 'لغة الصفحة محددة: مستوفى (lang) · عنوان: غير مستوفى');
+  ok('rev2 arText refs', !/Broder|resemblance/.test(M.arText('الأساس: Broder 1997 (resemblance / MinHash)')));
+  const it = (p, o) => ({ path: p, type: 'doc', card: { overall: o } });
+  const ag = M.aggregate([it('a', 90), it('b', 80), it('c', 70)]);
+  ok('rev2 strongest/weakest disjoint', !ag.strongest.some(x => ag.weakest.includes(x)));
+  close('rev2 aggregate mean', ag.overall, 80, 1e-12); }
+done();
 })();
