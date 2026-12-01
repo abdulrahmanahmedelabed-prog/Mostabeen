@@ -239,8 +239,10 @@
   addModule({
     id: 'ingest', label: 'تهيئة الملف', mode: 'table', after: 'data',
     preprocess(rows, name){
-      raw = rows; rawName = name;
       const r = auto ? clean(rows) : { rows, log: { before: { rows: rows.length, cols: widthOf(rows) }, after: { rows: rows.length, cols: widthOf(rows) }, steps: [] } };
+      // an isolated analysis (corpus, comparisons) must not replace the log of the table on screen
+      if (typeof MB !== 'undefined' && MB.quiet) return r.rows;
+      raw = rows; rawName = name;
       last = r.log; last.name = name || '';
       if (last.steps.length && typeof toast === 'function') setTimeout(() => toast('هُيّئ الملف: ' + summary(last) + '. التفاصيل في تبويب «تهيئة الملف»'), 50);
       return r.rows;
@@ -254,7 +256,8 @@
     },
     report(){
       if (!last || !last.steps.length) return '';
-      return `<section><h3>تهيئة الملف</h3><p>${esc(summary(last))}. <span class="stat">الأعمدة ${last.before.cols} ← ${last.after.cols}</span></p></section>`;
+      if (typeof S !== 'undefined' && S.name !== last.name) return '';
+      return `<section><h2>تهيئة الملف</h2><p>${esc(summary(last))} قبل التحليل. <span class="stat">الأعمدة ${last.before.cols} ← ${last.after.cols}، الصفوف مع العناوين ${last.before.rows} ← ${last.after.rows}</span></p>${last.steps.map(stepHTML).join('')}</section>`;
     },
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = { fixQualtrics, fixTwoRow, fixSplit, detectMulti, expandMulti, clean, splitHead };

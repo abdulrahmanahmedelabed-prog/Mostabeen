@@ -3,10 +3,10 @@
 // Pure parts (payload, report model, docx/pptx builders) are exported for tests/export.test.js.
 (function(){
   const VERSION = 1, DB = 'mostabeen-export', MAX_SIG = 15, MAX_SLIDE_ROWS = 8;
-  const LIBS = {
-    docx: ['https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.iife.js', 'docx'],
-    pptx: ['https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js', 'PptxGenJS'],
-  };
+  // Libraries come only from vendor/ through MB.lib (offline); these are the globals they define.
+  const LIBS = { docx: 'docx', pptx: 'PptxGenJS' };
+  // Fonts installed with Windows and macOS that carry Arabic glyphs.
+  const FONTS = ['Arial', 'Tahoma'];
   const TYPE_IDS = ['scale', 'numeric', 'nps', 'categorical', 'text', 'pii', 'id', 'ignore'];
   const STATUS = { ok: 'مستوفى', warn: 'يحتاج مراجعة', bad: 'غير مستوفى', na: 'لا ينطبق' };
 
@@ -167,11 +167,173 @@
   const compTable = c => ({ head: ['الحالة', 'البند', 'التفصيل أو المرجع'], ltr: [], w: [16, 38, 46], rows: c.auto.concat(c.manual) });
   const NOTE = 'أُنشئ هذا الملف آلياً بأداة مستبين من الأرقام المحسوبة. قائمة الامتثال استرشادية وليست شهادة امتثال أو رأياً قانونياً.';
 
+  /* ---------- sections supplied by other modules (scorecard, integrity, weights, audit, relative weights) ---------- */
+  // Every input here comes from a module written separately, so each value is checked and turned into plain text;
+  // anything unexpected is dropped, never printed as "undefined" or "[object Object]".
+  const SEV = ['', 'طفيف', 'بسيط', 'متوسط', 'كبير', 'حرج'], DEG = ['', 'ضعيف جداً', 'ضعيف', 'متوسط', 'قوي', 'قوي جداً'];
+  const ST2 = Object.assign({ pass: 'مستوفى', fail: 'غير مستوفى' }, STATUS);
+  const CAT = { fabrication: 'اختلاق', tampering: 'تلاعب', duplication: 'تكرار', 'hidden-content': 'محتوى مخفي', inconsistency: 'عدم اتساق', security: 'أمن' };
+  const LABEL = { name: 'البند', item: 'البند', t: 'البند', title: 'العنوان', label: 'البند', weight: 'الوزن', w: 'الوزن', risk: 'الخطر', severity: 'الشدة', degree: 'الدرجة',
+    status: 'الحالة', s: 'الحالة', e: 'التفصيل', d: 'التفصيل', evidence: 'الدليل', score: 'الدرجة', share: 'الحصة', rel: 'الوزن النسبي', relative: 'الوزن النسبي',
+    raw: 'الوزن الخام', importance: 'الأهمية', category: 'الفئة', standard: 'المعيار', clause: 'البند المرجعي', n: 'n', mean: 'المتوسط', p: 'p', r2: 'R²',
+    note: 'ملاحظة', level: 'المستوى', method: 'الأسلوب', type: 'النوع', overall: 'الدرجة الكلية', grade: 'التقدير', pass: 'المستوفى', total: 'المجموع',
+    items: 'البنود', rows: 'البنود', checks: 'الفحوص', results: 'النتائج', weights: 'الأوزان', flags: 'المؤشرات', summary: 'الملخص', notes: 'ملاحظات', model: 'النموذج', outcome: 'المتغير التابع', target: 'المتغير التابع' };
+  const KEY_ORDER = ['name', 'item', 't', 'label', 'title', 'status', 's', 'severity', 'degree', 'weight', 'w', 'rel', 'relative', 'raw', 'share', 'score', 'risk', 'importance', 'mean', 'n', 'p', 'category', 'standard', 'clause', 'e', 'd', 'evidence', 'note'];
+  const scalar = v => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v));
+  const cellish = v => scalar(v) || (Array.isArray(v) && v.length > 0 && v.every(scalar));
+  const txt = (x, n = 400) => clip(plain(Array.isArray(x) ? x.filter(scalar).join('؛ ') : scalar(x) ? String(x) : '').replace(/\s+/g, ' ').trim(), n);
+  const lab = k => LABEL[k] || clip(String(k), 24);
+  function cellOf(k, v){
+    if (v == null) return '—';
+    if (typeof v === 'boolean') return v ? 'نعم' : 'لا';
+    if (typeof v === 'number') {
+      if (!isFinite(v)) return '—';
+      if (k === 'severity' && v >= 1 && v <= 5) return SEV[Math.round(v)];
+      if (k === 'degree' && v >= 1 && v <= 5) return DEG[Math.round(v)];
+      return Number.isInteger(v) ? (v < 0 ? num(v, 0) : String(v)) : num(v, Math.abs(v) < 1 ? 3 : 2);
+    }
+    if ((k === 'status' || k === 's') && ST2[v]) return ST2[v];
+    if (k === 'category' && CAT[v]) return CAT[v];
+    return txt(v, 300) || '—';
+  }
+  // An array of objects -> a table of at most 6 columns of plain values.
+  function objTable(arr, max = 200){
+    const objs = (Array.isArray(arr) ? arr : []).filter(isObj).slice(0, max);
+    if (!objs.length) return null;
+    let keys = [];
+    for (const o of objs.slice(0, 30)) for (const k of Object.keys(o)) if (!keys.includes(k) && k !== 'id' && k !== '__proto__' && cellish(o[k])) keys.push(k);
+    if (!keys.length) return null;
+    keys.sort((a, b) => (KEY_ORDER.indexOf(a) + 1 || 99) - (KEY_ORDER.indexOf(b) + 1 || 99));
+    keys = keys.slice(0, 6);
+    const numeric = keys.map(k => objs.every(o => o[k] == null || typeof o[k] === 'number') && !['severity', 'degree'].includes(k));
+    const wt = numeric.map(x => x ? 1 : 3), sum = wt.reduce((a, b) => a + b, 0);
+    return { head: keys.map(lab), ltr: numeric.map((x, j) => x ? j : -1).filter(j => j >= 0), w: wt.map(x => Math.round(100 * x / sum)), rows: objs.map(o => keys.map(k => cellOf(k, o[k]))) };
+  }
+  const hasBody = s => s && (s.pairs.length || s.tables.length || s.bullets.length);
+  const section = (title, intro) => ({ title, intro: intro || '', pairs: [], tables: [], bullets: [] });
+  // Any value of unknown shape -> one section of pairs, tables and bullet lines.
+  function genericSection(title, data, intro){
+    if (data == null) return null;
+    const s = section(title, intro);
+    if (Array.isArray(data)) {
+      if (data.every(scalar)) s.bullets = data.map(x => txt(x)).filter(Boolean).slice(0, 30);
+      else { const t = objTable(data); if (t) s.tables.push({ caption: '', table: t }); }
+    } else if (isObj(data)) {
+      for (const k of Object.keys(data)) {
+        const v = data[k];
+        if (k === '__proto__' || k === 'id' || k === 'version' || typeof v === 'function') continue;
+        if (Array.isArray(v)) {
+          if (!v.length) continue;
+          if (v.every(scalar)) { if (s.bullets.length < 30) s.bullets.push(...v.map(x => txt(x)).filter(Boolean).slice(0, 30 - s.bullets.length)); }
+          else { const t = objTable(v); if (t && s.tables.length < 4) s.tables.push({ caption: lab(k), table: t }); }
+        } else if (isObj(v)) {
+          const ents = Object.entries(v).filter(([a, x]) => a !== '__proto__' && scalar(x));
+          if (ents.length && ents.length === Object.keys(v).length && s.tables.length < 4)
+            s.tables.push({ caption: lab(k), table: { head: ['البند', 'القيمة'], ltr: [1], w: [70, 30], rows: ents.slice(0, 200).map(([a, x]) => [txt(a, 200) || '—', cellOf(k, x)]) } });
+        } else if (scalar(v) && s.pairs.length < 12) {
+          const c = cellOf(k, v); if (c !== '—' && c !== '') s.pairs.push([lab(k), c]);
+        }
+      }
+    } else if (scalar(data)) s.bullets.push(txt(data));
+    return hasBody(s) ? s : null;
+  }
+  // A scorecard that follows the shared Card contract -> up to three sections.
+  function cardSections(card, label){
+    if (!isObj(card)) return [];
+    const head = section(label || 'بطاقة التقييم', 'درجات تُحسب بقواعد ثابتة من مؤشرات قابلة للقياس، وليست حكماً من مختص.');
+    if (typeof card.overall === 'number' && isFinite(card.overall)) head.pairs.push(['الدرجة الكلية', `${num(card.overall, 0)} من 100`]);
+    if (card.grade) head.pairs.push(['التقدير', txt(card.grade, 4) + (card.gradeLabel ? ' · ' + txt(card.gradeLabel, 60) : '')]);
+    const dims = (Array.isArray(card.dims) ? card.dims : []).filter(isObj);
+    if (dims.length) head.tables.push({ caption: 'الأبعاد', table: { head: ['البعد', 'الدرجة', 'الوزن', 'المعيار المرجعي', 'الدليل'], ltr: [1, 2], w: [22, 10, 10, 22, 36],
+      rows: dims.map(d => [txt(d.name, 120) || '—', typeof d.score === 'number' && isFinite(d.score) ? num(d.score, 0) : 'غير مقيس', cellOf('w', d.weight), txt(d.standard, 120) || '—', txt(d.evidence, 300) || '—']) } });
+    if (Array.isArray(card.summary)) head.bullets = card.summary.map(x => txt(x)).filter(Boolean).slice(0, 12);
+    const out = [];
+    if (hasBody(head)) out.push(head);
+    const fx = section((label || 'بطاقة التقييم') + ': القوة والضعف والفجوات');
+    const rowsFx = [];
+    const add = (arr, kind, k) => (Array.isArray(arr) ? arr : []).filter(isObj).forEach(x => rowsFx.push([kind, txt(x.t, 200) || '—', cellOf(k, x[k]), txt(x.e, 300) || '—']));
+    add(card.strengths, 'قوة', 'degree'); add(card.weaknesses, 'ضعف', 'severity'); add(card.gaps, 'فجوة', 'severity'); add(card.manipulation, 'مؤشر تلاعب', 'severity');
+    if (rowsFx.length) { fx.tables.push({ caption: '', table: { head: ['النوع', 'البند', 'الدرجة أو الشدة', 'الدليل'], ltr: [], w: [13, 33, 14, 40], rows: rowsFx } }); out.push(fx); }
+    const comp = (Array.isArray(card.compliance) ? card.compliance : []).filter(isObj);
+    if (comp.length) { const cs = section((label || 'بطاقة التقييم') + ': مطابقة المعايير', 'مقارنة استرشادية بمتطلبات منشورة، وليست شهادة مطابقة أو رأياً قانونياً.');
+      cs.tables.push({ caption: '', table: { head: ['الحالة', 'المعيار', 'البند المرجعي', 'المتطلب', 'الدليل'], ltr: [], w: [12, 16, 14, 26, 32],
+        rows: comp.map(c => [cellOf('status', c.status), txt(c.standard, 80) || '—', txt(c.clause, 60) || '—', txt(c.t, 200) || '—', txt(c.e, 300) || '—']) } });
+      out.push(cs); }
+    return out;
+  }
+  function integritySection(r){
+    if (!isObj(r)) return null;
+    const s = section('مؤشرات السلامة والتلاعب', 'مؤشرات تستدعي التحقق وليست إثباتاً لتلاعب أو اختلاق.');
+    const flags = (Array.isArray(r.flags) ? r.flags : []).filter(isObj).sort((a, b) => (+b.severity || 0) - (+a.severity || 0));
+    const checks = (Array.isArray(r.checks) ? r.checks : []).filter(isObj);
+    if (flags.length) s.tables.push({ caption: 'المؤشرات المرصودة', table: { head: ['الشدة', 'الفئة', 'المؤشر', 'الدليل', 'المرجع'], ltr: [], w: [10, 13, 27, 36, 14],
+      rows: flags.map(x => [cellOf('severity', x.severity), cellOf('category', x.category), txt(x.t, 200) || '—', txt(x.e, 300) || '—', txt(x.standard, 80) || '—']) } });
+    else if (checks.length) s.bullets.push('لم يُرصد أي مؤشر في الفحوص المنفّذة.');
+    if (checks.length) s.tables.push({ caption: 'الفحوص المنفّذة', table: { head: ['الحالة', 'الفحص', 'التفصيل'], ltr: [], w: [16, 34, 50], rows: checks.map(c => [cellOf('status', c.status), txt(c.t, 200) || '—', txt(c.e, 300) || '—']) } });
+    return hasBody(s) ? s : null;
+  }
+  // raw: { card, integrity, weights, audit, models, failed: [names] } as returned by the other modules.
+  function extrasModel(raw){
+    raw = isObj(raw) ? raw : {};
+    const out = [];
+    out.push(...cardSections(raw.card));
+    const ig = integritySection(raw.integrity); if (ig) out.push(ig);
+    const w = genericSection('أوزان البنود ودرجة الخطر', raw.weights, 'أوزان مُدخلة أو مشتقة في تبويب الأوزان، كما ضُبطت عند التصدير.'); if (w) out.push(w);
+    const au = genericSection('نتائج قائمة التدقيق', raw.audit, 'ما أُكّد أو رُصد في قائمة التدقيق. قائمة استرشادية وليست شهادة.'); if (au) out.push(au);
+    const mo = genericSection('الأوزان النسبية للمتغيرات', raw.models, 'حصة كل متغير مستقل من التباين المفسَّر في النموذج، كما حُسبت في تبويب النماذج.'); if (mo) out.push(mo);
+    const failed = (Array.isArray(raw.failed) ? raw.failed : []).filter(x => typeof x === 'string');
+    if (failed.length) { const f = section('أقسام لم تُضمَّن'); f.bullets.push(`تعذّر قراءة: ${failed.join('، ')}. لم تُضمَّن في هذا الملف.`); out.push(f); }
+    return out;
+  }
+
+  /* ---------- multi-file (corpus) report ---------- */
+  const TYPE_AR = { table: 'جدول', doc: 'مستند', image: 'صورة', web: 'صفحة ويب', html: 'صفحة ويب', zip: 'أرشيف', other: 'غير مدعوم' };
+  // ctx: { data: {items, cards, summary} from MB.api.corpus.current(), integrity, date }
+  function corpusModel(ctx){
+    const d = isObj(ctx.data) ? ctx.data : {}, items = (Array.isArray(d.items) ? d.items : []).filter(isObj), cards = (Array.isArray(d.cards) ? d.cards : []).filter(isObj);
+    const byName = new Map(cards.filter(c => typeof c.name === 'string').map(c => [c.name, c]));
+    const cardFor = (it, i) => byName.get(it.name) || (cards.length === items.length && !cards[i].name ? cards[i] : null);
+    const list = items.length ? items : cards.map(c => ({ name: c.name, type: c.kind }));
+    const ov = c => c && typeof c.overall === 'number' && isFinite(c.overall) ? c.overall : null;
+    const rows = list.map((it, i) => { const c = items.length ? cardFor(it, i) : cards[i], w = c && Array.isArray(c.weaknesses) ? c.weaknesses.filter(isObj).sort((a, b) => (+b.severity || 0) - (+a.severity || 0))[0] : null;
+      return [txt(it.name || it.path || it.relPath, 160) || '—', TYPE_AR[it.type] || txt(it.type, 30) || '—', ov(c) == null ? '—' : num(ov(c), 0), c && c.grade ? txt(c.grade, 4) : '—', w ? txt(w.t, 160) : '—']; });
+    const scores = list.map((it, i) => ov(items.length ? cardFor(it, i) : cards[i])).filter(x => x != null);
+    const counts = {}; list.forEach(it => { const k = TYPE_AR[it.type] || 'أخرى'; counts[k] = (counts[k] || 0) + 1; });
+    const findings = [`حُلّل ${list.length} ملف: ${Object.keys(counts).map(k => `${counts[k]} ${k}`).join('، ') || '—'}.`];
+    if (scores.length) findings.push(`متوسط الدرجة الكلية للملفات المقيّمة (${scores.length}): ${num(mean(scores), 0)} من 100، وأدناها ${num(Math.min(...scores), 0)} وأعلاها ${num(Math.max(...scores), 0)}.`);
+    const extra = [];
+    const sm = d.summary;
+    if (isObj(sm) && ('overall' in sm || 'dims' in sm)) extra.push(...cardSections(sm, 'البطاقة الإجمالية'));
+    else { const g = genericSection('ملخص الملفات', sm); if (g) extra.push(g); }
+    const ig = integritySection(ctx.integrity); if (ig) extra.push(ig);
+    const failed = (Array.isArray(ctx.failed) ? ctx.failed : []).filter(x => typeof x === 'string');
+    if (failed.length) { const f = section('أقسام لم تُضمَّن'); f.bullets.push(`تعذّر قراءة: ${failed.join('، ')}.`); extra.push(f); }
+    return { kind: 'corpus', title: txt(ctx.title, 120) || 'تقرير الملفات المتعددة', sub: `تقرير تحليل ملفات متعددة · ${ctx.date}${d.sample ? ' · ملفات تجريبية' : ''}`,
+      findings, ins: insOf(null), dfTitle: '', comp: null, extra,
+      files: { head: ['الملف', 'النوع', 'الدرجة', 'التقدير', 'أشد نقطة ضعف'], ltr: [2], w: [30, 11, 9, 9, 41], rows },
+      limits: ['كل ملف يُحلَّل منفرداً بالقواعد نفسها، والمقارنة بين أنواع مختلفة من الملفات تقريبية.', 'الدرجات تُشتق بقواعد ثابتة من مؤشرات قابلة للعدّ، ولا تحكم على صحة المحتوى.', 'مؤشرات السلامة تستدعي التحقق ولا تثبت تلاعباً.', 'هذا التقرير يعرض أسماء الملفات ودرجاتها دون محتواها الخام.'] };
+  }
+  // A JSON copy of the multi-file report: results only, never the raw rows, document text, image bytes or file handles.
+  const DROP = new Set(['file', 'rows', 'doc', 'bytes', 'pdf', 'blob', 'raw', 'blocks', 'tables', 'src', 'html', 'text', 'data']);
+  function cleanJSON(x, depth = 0){
+    if (depth > 8) return null;
+    if (scalar(x) || x === null) return typeof x === 'number' && !isFinite(x) ? null : x;
+    if (Array.isArray(x)) return x.slice(0, 5000).map(v => cleanJSON(v, depth + 1));
+    if (!isObj(x) || (Object.getPrototypeOf(x) !== Object.prototype && Object.getPrototypeOf(x) !== null)) return null;
+    const o = {}; for (const k of Object.keys(x)) if (k !== '__proto__' && !DROP.has(k) && typeof x[k] !== 'function') { const v = cleanJSON(x[k], depth + 1); if (v !== undefined) o[k] = v; }
+    return o;
+  }
+  function corpusPayload(data, integrity, now){
+    const d = isObj(data) ? data : {};
+    return { app: 'mostabeen', kind: 'corpus-report', version: VERSION, savedAt: now || new Date().toISOString(),
+      items: cleanJSON(Array.isArray(d.items) ? d.items : []), cards: cleanJSON(Array.isArray(d.cards) ? d.cards : []), summary: cleanJSON(d.summary === undefined ? null : d.summary), integrity: cleanJSON(integrity || null) };
+  }
+
   /* ---------- Word ---------- */
   // X is the `docx` library object. Returns a docx.Document; the caller packs it (Packer.toBlob / toBuffer).
   function buildDocx(X, m){
-    const FONT = { ascii: 'Arial', hAnsi: 'Arial', cs: 'Arial', eastAsia: 'Arial' };
-    const run = (text, o = {}) => new X.TextRun({ text: String(text), rightToLeft: !o.ltr, font: FONT, size: o.size || 22, sizeComplexScript: o.size || 22, bold: !!o.bold, boldComplexScript: !!o.bold, color: o.color });
+    const fn = FONTS.includes(m.font) ? m.font : 'Arial', FONT = { ascii: fn, hAnsi: fn, cs: fn, eastAsia: fn };
+    const run = (text, o = {}) => new X.TextRun({ text: String(text), rightToLeft: !o.ltr, font: FONT, language: { value: o.ltr ? 'en-US' : 'ar-SA', bidirectional: 'ar-SA' }, size: o.size || 22, sizeComplexScript: o.size || 22, bold: !!o.bold, boldComplexScript: !!o.bold, color: o.color });
     const para = (kids, o = {}) => new X.Paragraph(Object.assign({ bidirectional: true, spacing: { before: 0, after: 120, line: 320 }, children: [].concat(kids) }, o));
     const H = { 1: X.HeadingLevel.HEADING_1, 2: X.HeadingLevel.HEADING_2 };
     const head = (t, lv = 2) => para(run(t, { bold: true, size: lv === 1 ? 40 : 28, color: '1F3A5F' }), { heading: H[lv], keepNext: true, spacing: { before: lv === 1 ? 0 : 320, after: 140 } });
@@ -188,8 +350,19 @@
     const gap = () => para([], { spacing: { before: 0, after: 80 } });
     const out = [para(run(m.sub, { size: 19, color: '5B6770' })), head(m.title, 1)];
     const list = (title, arr, numbered) => { if (arr.length) { out.push(head(title)); arr.forEach((x, i) => out.push(...item(x, numbered ? (i + 1) + '.' : '•'))); } };
+    const extra = s => {
+      out.push(head(s.title));
+      if (s.intro) out.push(para(run(s.intro, { size: 19, color: '5B6770' })));
+      if (s.pairs.length) out.push(pairs(s.pairs), gap());
+      s.tables.forEach(t => { if (t.caption) out.push(para(run(t.caption, { bold: true }), { keepNext: true })); out.push(table(t.table), gap()); });
+      s.bullets.forEach(t => out.push(bullet(run(t))));
+    };
     if (m.kind === 'doc') out.push(head('بطاقة المستند'), pairs(m.card), gap());
     if (m.findings.length) { out.push(head('الملخص التنفيذي')); m.findings.forEach(t => out.push(bullet(run(t)))); }
+    if (m.kind === 'corpus') {
+      out.push(head('الملفات'));
+      if (m.files.rows.length) out.push(table(m.files), gap()); else out.push(para(run('لا توجد ملفات محلّلة.')));
+    }
     list('الاستنتاجات', m.ins.cn); list('نقاط القوة', m.ins.st); list('نقاط الضعف', m.ins.wk); list(m.dfTitle, m.ins.df); list('التطوير المطلوب، مرتباً بالأولوية', m.ins.ac, true);
     if (m.kind === 'table') {
       out.push(head('المنهجية والإفصاح'), pairs(m.method), gap());
@@ -199,12 +372,13 @@
       out.push(head('الفروق الدالة'));
       if (m.sig.count) { out.push(para(run(`بقيت ${m.sig.count} من ${m.sig.total} مقارنة دالة بعد تصحيح المقارنات المتعددة${m.sig.count > m.sig.table.rows.length ? `، ويعرض الجدول أقوى ${m.sig.table.rows.length}` : ''}.`)), table(m.sig.table), gap()); }
       else out.push(para(run(`لم تبقَ أي مقارنة دالة بعد التصحيح (${m.sig.total} مقارنة).`)));
-    } else {
+    } else if (m.kind === 'doc') {
       if (m.keyS.length) { out.push(head('جمل مفتاحية')); m.keyS.forEach(t => out.push(bullet(run(t)))); }
       out.push(head('الأرقام والتواريخ المستخرجة'));
       if (m.facts.table.rows.length) out.push(table(m.facts.table), gap()); else out.push(para(run('لم يُرصد شيء.')));
     }
-    out.push(head('الامتثال وحماية البيانات'), para(run(`الجاهزية ${m.comp.pass} من ${m.comp.total}`, { bold: true })), table(compTable(m.comp)), gap());
+    (m.extra || []).forEach(extra);
+    if (m.comp) out.push(head('الامتثال وحماية البيانات'), para(run(`الجاهزية ${m.comp.pass} من ${m.comp.total}`, { bold: true })), table(compTable(m.comp)), gap());
     out.push(head('حدود التحليل')); m.limits.forEach(t => out.push(bullet(run(t))));
     out.push(para(run(NOTE, { size: 18, color: '5B6770' }), { spacing: { before: 360, after: 0 } }));
     return new X.Document({ creator: 'مستبين', title: m.title, description: m.sub,
@@ -217,7 +391,7 @@
   function buildPptx(Pptx, m){
     const pres = new Pptx(); pres.layout = 'LAYOUT_WIDE'; pres.rtlMode = true; pres.title = m.title; pres.author = 'مستبين';
     const W = 13.33, X0 = .6, CW = W - 2 * X0, INK = '1B2733', SOFT = '5B6770', ACC = '1F5FA8';
-    const T = { fontFace: 'Arial', rtlMode: true, align: 'right', lang: 'ar-SA', color: INK };
+    const FF = FONTS.includes(m.font) ? m.font : 'Arial', T = { fontFace: FF, rtlMode: true, align: 'right', lang: 'ar-SA', color: INK };
     let count = 0;
     const slide = title => { const s = pres.addSlide(); count++; s.background = { color: 'FFFFFF' };
       s.addShape(pres.ShapeType.rect, { x: W - .18, y: 0, w: .18, h: 7.5, fill: { color: ACC }, line: { color: ACC } });
@@ -231,7 +405,7 @@
     const bullets = (s, arr, o) => box(s, arr.map(t => ({ text: clip(t, 230), options: Object.assign({}, T, { fontSize: o.fontSize || 16, bullet: { code: '25A0' }, breakLine: true, paraSpaceBefore: 8 }) })), o);
     // PowerPoint tables have no right-to-left flag in this library, so columns are laid out reversed by hand.
     const table = (s, t, o) => { const cw = t.w.map(p => p / 100 * (o.w || CW)).reverse();
-      const row = (r, head) => r.map((v, j) => ({ text: clip(v, o.clip || 60), options: { fontFace: 'Arial', fontSize: o.fontSize || 11, bold: head, color: INK, valign: 'middle', align: t.ltr.includes(j) && !head ? 'left' : 'right', rtlMode: !(t.ltr.includes(j) && !head), fill: { color: head ? 'E8EEF4' : 'FFFFFF' } } })).reverse();
+      const row = (r, head) => r.map((v, j) => ({ text: clip(v, o.clip || 60), options: { fontFace: FF, fontSize: o.fontSize || 11, bold: head, color: INK, valign: 'middle', align: t.ltr.includes(j) && !head ? 'left' : 'right', rtlMode: !(t.ltr.includes(j) && !head), fill: { color: head ? 'E8EEF4' : 'FFFFFF' } } })).reverse();
       s.addTable([row(t.head, true)].concat(t.rows.map(r => row(r, false))), Object.assign({ x: X0, y: 1.4, w: CW, colW: cw, border: { type: 'solid', pt: .5, color: 'C5CCD3' }, margin: [3, 6, 3, 6], autoPage: false }, o.pos)); };
 
     const s0 = pres.addSlide(); count++; s0.background = { color: '14304F' };
@@ -242,7 +416,25 @@
     if (m.kind === 'doc') {
       const s = slide('بطاقة المستند'), half = m.kw ? CW * .46 : CW;
       table(s, { head: ['الخاصية', 'القيمة'], ltr: [], w: [30, 70], rows: m.card }, { w: half, clip: 110, fontSize: 12, pos: { x: X0 + CW - half, w: half } });
-      if (m.kw) s.addChart(pres.ChartType.bar, [{ name: 'التكرار', labels: m.kw.labels, values: m.kw.values }], { x: X0, y: 1.3, w: CW * .5, h: 5.4, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [ACC], showLegend: false, showValue: true, showTitle: true, title: m.kw.title, titleFontFace: 'Arial', titleFontSize: 13, catAxisLabelFontFace: 'Arial', catAxisLabelFontSize: 11, valAxisLabelFontSize: 10, valAxisMinVal: 0, dataLabelFontSize: 10 });
+      if (m.kw) s.addChart(pres.ChartType.bar, [{ name: 'التكرار', labels: m.kw.labels, values: m.kw.values }], { x: X0, y: 1.3, w: CW * .5, h: 5.4, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [ACC], showLegend: false, showValue: true, showTitle: true, title: m.kw.title, titleFontFace: FF, titleFontSize: 13, catAxisLabelFontFace: FF, catAxisLabelFontSize: 11, valAxisLabelFontSize: 10, valAxisMinVal: 0, dataLabelFontSize: 10 });
+    }
+    const extraSlide = sec => { const s = slide(sec.title); let y = 1.3;
+      if (sec.pairs.length) { none(s, sec.pairs.slice(0, 6).map(([k, v]) => k + ': ' + v).join(' · '), { x: X0, y, w: CW, h: .5, fontSize: 14, color: INK }); y += .6; }
+      const t = sec.tables[0];
+      if (t) { const rows = t.table.rows.slice(0, MAX_SLIDE_ROWS); table(s, Object.assign({}, t.table, { rows }), { clip: 70, fontSize: 10.5, pos: { y } });
+        const more = t.table.rows.length > rows.length ? `يعرض الجدول ${rows.length} من ${t.table.rows.length} صفاً؛ التفاصيل كاملة في تقرير Word.` : sec.intro;
+        if (more) none(s, more, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 11 }); }
+      else if (sec.bullets.length) bullets(s, sec.bullets.slice(0, 7), { x: X0, y, w: CW, h: 6.6 - y, fontSize: 15 });
+      else if (sec.intro) none(s, sec.intro, { x: X0, y, w: CW, h: .5 }); };
+    if (m.kind === 'corpus') {
+      const k = slide('أبرز النتائج'); bullets(k, m.findings.slice(0, 6), { x: X0, y: 1.35, w: CW, h: 5.4, fontSize: 16 });
+      const f = slide('الملفات'), rows = m.files.rows.slice(0, MAX_SLIDE_ROWS);
+      if (rows.length) { table(f, Object.assign({}, m.files, { rows }), { clip: 60, fontSize: 11 });
+        if (m.files.rows.length > rows.length) none(f, `يعرض الجدول ${rows.length} من ${m.files.rows.length} ملفاً؛ القائمة كاملة في تقرير Word.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
+      else none(f, 'لا توجد ملفات محلّلة.', { x: X0, y: 1.4, w: CW, h: .6 });
+      (m.extra || []).forEach(extraSlide);
+      bullets(slide('حدود التحليل'), m.limits.slice(0, 8), { x: X0, y: 1.35, w: CW, h: 5.2, fontSize: 15 });
+      return pres;
     }
     const key = slide(m.kind === 'doc' ? 'الاستنتاجات' : 'أبرز النتائج');
     if (m.kind === 'table' && m.findings.length) bullets(key, m.findings.slice(0, 6), { x: X0, y: 1.35, w: CW, h: 5.4, fontSize: 16 });
@@ -259,9 +451,9 @@
 
     if (m.kind === 'table') {
       if (m.items) { const c = m.items.chart, s = slide(c.title + (c.partial ? ' · أعلى ستة وأدنى ستة' : ''));
-        s.addChart(pres.ChartType.bar, [{ name: 'المتوسط', labels: c.labels, values: c.values }], { x: X0, y: 1.3, w: CW, h: 5.5, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [ACC], showLegend: false, showValue: true, dataLabelFormatCode: '0.00', dataLabelFontSize: 10, catAxisLabelFontFace: 'Arial', catAxisLabelFontSize: 11, valAxisLabelFontSize: 10, valAxisMinVal: 0, valAxisMaxVal: c.max }); }
+        s.addChart(pres.ChartType.bar, [{ name: 'المتوسط', labels: c.labels, values: c.values }], { x: X0, y: 1.3, w: CW, h: 5.5, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [ACC], showLegend: false, showValue: true, dataLabelFormatCode: '0.00', dataLabelFontSize: 10, catAxisLabelFontFace: FF, catAxisLabelFontSize: 11, valAxisLabelFontSize: 10, valAxisMinVal: 0, valAxisMaxVal: c.max }); }
       if (m.nps) { const n = m.nps, s = slide('صافي نقاط الترويج');
-        s.addChart(pres.ChartType.doughnut, [{ name: 'NPS', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: 'Arial', legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
+        s.addChart(pres.ChartType.doughnut, [{ name: 'NPS', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: FF, legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
         s.addText(num(n.score, 0), Object.assign({}, T, { x: X0 + CW * .58, y: 2.2, w: CW * .42, h: 1.3, fontSize: 66, bold: true, color: ACC, align: 'center', rtlMode: false }));
         s.addText(`فترة الثقة 95%: من ${num(n.lo, 0)} إلى ${num(n.hi, 0)} · n = ${n.n}`, Object.assign({}, T, { x: X0 + CW * .58, y: 3.6, w: CW * .42, h: .5, fontSize: 14, color: SOFT, align: 'center' }));
         s.addText(clip(n.name, 120), Object.assign({}, T, { x: X0 + CW * .58, y: 4.2, w: CW * .42, h: 1, fontSize: 13, color: SOFT, align: 'center', valign: 'top' })); }
@@ -270,6 +462,7 @@
         none(sg, `${m.sig.count} من ${m.sig.total} مقارنة دالة عند 5% بعد تصحيح بنجاميني–هوكبرغ${m.sig.count > rows.length ? `، والجدول يعرض أقوى ${rows.length}` : ''}.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
       else none(sg, `لم تبقَ أي مقارنة دالة بعد التصحيح (${m.sig.total} مقارنة).`, { x: X0, y: 1.4, w: CW, h: .6 });
     }
+    (m.extra || []).forEach(extraSlide);
     const cp = slide(`الامتثال وحماية البيانات · الجاهزية ${m.comp.pass} من ${m.comp.total}`), done = m.comp.manual.filter(r => r[0] === 'مؤكَّد').length;
     table(cp, { head: ['الحالة', 'الفحص الآلي', 'التفصيل'], ltr: [], w: [14, 30, 56], rows: m.comp.auto.slice(0, 9) }, { clip: 105, fontSize: 10.5 });
     none(cp, `البنود اليدوية المؤكَّدة: ${done} من ${m.comp.manual.length}. قائمة استرشادية وليست شهادة امتثال أو رأياً قانونياً.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 });

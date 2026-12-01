@@ -178,4 +178,34 @@ const run4 = (() => { const js = C.standaloneHTML(pageDef).match(/<script>([\s\S
   vm.runInNewContext(js, { document: { getElementById: el }, localStorage: { getItem(){ throw new Error('denied'); }, setItem(){ throw new Error('denied'); } }, Date, JSON, Math, setTimeout }); return els; })();
 ok('standalone survives blocked storage and says so', run4['collect-store'].className === 'collect-err' && run4['collect-store'].textContent.includes('تعذّر الحفظ الدائم'));
 
+/* ---- importance / severity weights ---- */
+eq('weightTag both', C.weightTag({ importance: 4, severity: 5 }), ' [أهمية 4|خطورة 5]');
+eq('weightTag one', [C.weightTag({ importance: 2 }), C.weightTag({ severity: 1 }), C.weightTag({})], [' [أهمية 2]', ' [خطورة 1]', '']);
+eq('parseHeader both', C.parseHeader('السرعة [أهمية 4|خطورة 5]'), { name: 'السرعة', w: { importance: 4, severity: 5 } });
+eq('parseHeader severity only', C.parseHeader('س [خطورة 3]'), { name: 'س', w: { severity: 3 } });
+eq('parseHeader none', C.parseHeader('س [ملاحظة]'), { name: 'س [ملاحظة]', w: null });
+eq('parseHeader out of range', C.parseHeader('س [أهمية 7]').w, null);
+const wdef = { title: 'و', intro: '', mode: 'step', questions: [C.makeQ('likert', 'أ', { importance: 4, severity: 5 }), C.makeQ('short', 'ب', { importance: 9, severity: '2' })] };
+eq('makeQ keeps only 1-5', [wdef.questions[0].importance, wdef.questions[1].importance, wdef.questions[1].severity], [4, undefined, 2]);
+const wt = C.tableRows(wdef, [{ t: 't', d: 1, a: ['موافق', 'x'] }]);
+eq('headers carry weights', wt[0].slice(2), ['أ [أهمية 4|خطورة 5]', 'ب [خطورة 2]']);
+eq('stripHeaders', C.stripHeaders(wt[0]), { names: ['وقت الإرسال', 'مدة الإجابة (ثانية)', 'أ', 'ب'], weights: { 'أ': { importance: 4, severity: 5 }, 'ب': { severity: 2 } } });
+eq('header round trip through CSV', C.stripHeaders(parseCSV(C.toCSV(wt))[0]).weights, { 'أ': { importance: 4, severity: 5 }, 'ب': { severity: 2 } });
+const wex = C.exportDef(wdef);
+eq('JSON keeps weights', [wex.questions[0].importance, wex.questions[0].severity, wex.questions[1].severity], [4, 5, 2]);
+eq('JSON weights round trip', C.exportDef(C.normalizeDef(JSON.parse(JSON.stringify(wex)))), wex);
+ok('standalone page writes weighted headers', C.standaloneHTML(wdef).includes('function weightTag'));
+
+/* ---- SurveyDef contract ---- */
+const sv = C.toSurvey(def);
+eq('survey family names', sv.questions.filter(q => q.type === 'likert').map(q => q.family), ['satisfy', 'agree']);
+ok('survey has ids and no mode', sv.questions.every(q => typeof q.id === 'string') && !('mode' in sv));
+const gen = { title: 'مولدة', intro: 'ت', questions: [{ id: 'g1', type: 'likert', family: 'freq', text: 'س', required: true, section: 'أ', importance: 3, severity: 4, source: { file: 'f.docx', excerpt: 'مقتطف' } }] };
+const nd = C.normalizeDef(gen);
+eq('family name accepted', nd.questions[0].family, 2);
+eq('section/source/weights kept', [nd.questions[0].section, nd.questions[0].source, nd.questions[0].importance, nd.questions[0].severity], ['أ', { file: 'f.docx', excerpt: 'مقتطف' }, 3, 4]);
+const sv2 = C.toSurvey(nd); delete sv2.questions[0].id; const g2 = JSON.parse(JSON.stringify(gen)); delete g2.questions[0].id;
+const srt = o => JSON.parse(JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v));
+eq('SurveyDef round trip', srt(sv2), srt(g2));
+
 done();

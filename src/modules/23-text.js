@@ -3,8 +3,8 @@
 // The pure part (normalisation, matching, scoring, tabulation) is exported for tests/text.test.js.
 (function(){
   /* ---------- normalisation and tokens ---------- */
-  // Same idea as the core AR_NORM: no diacritics or tatweel, one alef, ى→ي, ة→ه, lower case.
-  const norm = s => String(s == null ? '' : s).replace(/[ً-ْٰـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
+  // Same idea as the core AR_NORM: no diacritics or tatweel, one alef, ى→ي, ة→ه, lower case; a letter stretched three or more times counts once.
+  const norm = s => String(s == null ? '' : s).replace(/[ً-ْٰـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase().replace(/([\p{L}])\1{2,}/gu, '$1');   // «حلوووو» → «حلو», «soooo» → «so»
   const tokens = s => norm(s).replace(/n['’]t\b/g, ' not').match(/[\p{L}\p{M}]+/gu) || [];
   const isAr = t => /[؀-ۿ]/.test(t);
   const AR_ART = /^(وال|فال|بال|كال|لل|ال)(?=.{2,})/;
@@ -23,18 +23,18 @@
   // Keywords are stems: a token matches when it equals the keyword or starts with it and adds at most four letters
   // (راتب ← راتبي، train ← training). "=word" forces a whole-word match; several words form a phrase.
   const DEFAULT_CODEBOOK = [
-    { name: 'الرواتب والمزايا', kw: 'راتب، رواتب، أجر، أجور، مكافأة، مكافآت، حوافز، حافز، بدل، بدلات، علاوة، تعويض، مزايا، تأمين، معاش، salary, salaries, =pay, paid, payment, wage, wages, bonus, compensation, benefits, allowance, pension, insurance' },
-    { name: 'القيادة والإدارة', kw: 'مدير، مدراء، إدارة، قيادة، قائد، رئيس، مشرف، إشراف، قرار، قرارات، أولويات، manager, management, leadership, leader, boss, supervisor, director, executive, decision, priorities' },
-    { name: 'التواصل', kw: 'تواصل، تغذية راجعة، إبلاغ، شفافية، وضوح، توضيح، اجتماع، اجتماعات، استماع، communication, communicate, feedback, transparency, meeting, inform, listen, update' },
-    { name: 'ضغط العمل', kw: 'ضغط، عبء، أعباء، إرهاق، إجهاد، ساعات العمل، دوام، عمل إضافي، توازن، إجازة، إجازات، workload, overtime, overworked, burnout, stress, pressure, deadline, working hours, balance, vacation' },
-    { name: 'التدريب والتطوير', kw: 'تدريب، دورة، دورات، تطوير، تطور، تعلم، تأهيل، ترقية، ترقيات، مسار، مهارات، training, course, courses, development, career, promotion, learning, skills, mentoring, growth' },
-    { name: 'بيئة العمل', kw: 'بيئة، زملاء، زميل، فريق، تعاون، متعاون، ثقافة، مكتب، مكاتب، مرافق، =جو، أجواء، مرونة، عن بعد، environment, culture, colleague, coworker, team, office, workplace, atmosphere, remote, hybrid' },
-    { name: 'الأدوات والتقنية', kw: 'أدوات، أداة، تقنية، نظام، أنظمة، برنامج، برامج، تطبيق، موقع، حاسوب، كمبيوتر، جهاز، أجهزة، شبكة، إنترنت، تحديث، tool, software, system, =app, apps, application, website, computer, laptop, equipment, network, internet, technology, =tech, =bug, bugs, crash' },
-    { name: 'خدمة العملاء', kw: 'خدمة، عملاء، عميل، زبون، زبائن، دعم، استقبال، استجابة، شكوى، شكاوى، مساعدة، تعامل، service, support, customer, agent, staff, representative, helpdesk, response, complaint' },
-    { name: 'السعر', kw: 'سعر، أسعار، تكلفة، تكاليف، رسوم، غالي، رخيص، قيمة، خصم، عروض، فاتورة، فواتير، price, pricing, cost, =fee, fees, expensive, cheap, affordable, discount, value, billing, invoice' },
-    { name: 'الجودة', kw: 'جودة، نوعية، إتقان، دقة، أخطاء، خطأ، عيب، عيوب، معيار، معايير، quality, accurate, accuracy, defect, reliable, reliability, standard, durable' },
-    { name: 'السرعة', kw: 'سرعة، سريع، بطيء، بطئ، تأخير، تأخر، متأخر، انتظار، موعد، مواعيد، توصيل، speed, fast, slow, quick, delay, =late, wait, waiting, delivery' },
-    { name: 'سهولة الاستخدام', kw: 'سهولة، سهل، صعب، صعوبة، معقد، تعقيد، بسيط، واجهة، استخدام، تصميم، خطوات، easy, ease, simple, intuitive, usability, interface, navigation, confusing, complicated, design, usable' }
+    { name: 'الرواتب والمزايا', kw: 'راتب، رواتب، أجر، أجور، مكافأة، مكافآت، حوافز، حافز، بدل، بدلات، علاوة، تعويض، مزايا، تأمين، معاش، فلوس، مرتب، مرتبات، قبض، مستحقات، تأمين طبي، زيادة سنوية، salary, salaries, =pay, paid, payment, wage, wages, bonus, compensation, benefits, allowance, pension, insurance' },
+    { name: 'القيادة والإدارة', kw: 'مدير، مدراء، إدارة، قيادة، قائد، رئيس، مشرف، إشراف، قرار، قرارات، مسؤول، مسئول، مسؤولين، المسؤولين، الإدارة العليا، أولويات، manager, management, leadership, leader, boss, supervisor, director, executive, decision, priorities' },
+    { name: 'التواصل', kw: 'تواصل، تغذية راجعة، إبلاغ، شفافية، وضوح، توضيح، اجتماع، اجتماعات، استماع، تعميم، تعاميم، إيميل، بريد، رسائل، ردود، مكالمة، تجاهل، communication, communicate, feedback, transparency, meeting, inform, listen, update' },
+    { name: 'ضغط العمل', kw: 'ضغط، عبء، أعباء، إرهاق، إجهاد، ساعات العمل، دوام، عمل إضافي، توازن، إجازة، إجازات، مناوبة، مناوبات، شفت، ضغط شغل، شغل كثير، شغل كتير، workload, overtime, overworked, burnout, stress, pressure, deadline, working hours, balance, vacation' },
+    { name: 'التدريب والتطوير', kw: 'تدريب، دورة، دورات، تطوير، تطور، تعلم، تأهيل، ترقية، ترقيات، مسار، مهارات، كورس، كورسات، ورشة، ورش، تعليم، خبرة، training, course, courses, development, career, promotion, learning, skills, mentoring, growth' },
+    { name: 'بيئة العمل', kw: 'بيئة، زملاء، زميل، فريق، تعاون، متعاون، ثقافة، مكتب، مكاتب، مرافق، =جو، أجواء، مرونة، عن بعد، شلة، تكييف، مكيف، مواقف، كافتيريا، استراحة، environment, culture, colleague, coworker, team, office, workplace, atmosphere, remote, hybrid' },
+    { name: 'الأدوات والتقنية', kw: 'أدوات، أداة، تقنية، نظام، أنظمة، برنامج، برامج، تطبيق، موقع، حاسوب، كمبيوتر، جهاز، أجهزة، شبكة، إنترنت، تحديث، سيستم، أبلكيشن، ابليكيشن، لابتوب، لاب توب، يهنج، يعلق، =نت، واي فاي، tool, software, system, =app, apps, application, website, computer, laptop, equipment, network, internet, technology, =tech, =bug, bugs, crash' },
+    { name: 'خدمة العملاء', kw: 'خدمة، عملاء، عميل، زبون، زبائن، دعم، استقبال، استجابة، شكوى، شكاوى، مساعدة، تعامل، كول سنتر، مركز الاتصال، الكاشير، ممثل، service, support, customer, agent, staff, representative, helpdesk, response, complaint' },
+    { name: 'السعر', kw: 'سعر، أسعار، تكلفة، تكاليف، رسوم، غالي، رخيص، قيمة، خصم، عروض، فاتورة، فواتير، غلاء، غلا، مكلف، ببلاش، price, pricing, cost, =fee, fees, expensive, cheap, affordable, discount, value, billing, invoice' },
+    { name: 'الجودة', kw: 'جودة، نوعية، إتقان، دقة، أخطاء، خطأ، عيب، عيوب، معيار، معايير، مضروب، مغشوش، تقليد، أصلي، خربان، تالف، quality, accurate, accuracy, defect, reliable, reliability, standard, durable' },
+    { name: 'السرعة', kw: 'سرعة، سريع، بطيء، بطئ، تأخير، تأخر، متأخر، انتظار، موعد، مواعيد، توصيل، طابور، يطول، طولوا، استنيت، speed, fast, slow, quick, delay, =late, wait, waiting, delivery' },
+    { name: 'سهولة الاستخدام', kw: 'سهولة، سهل، صعب، صعوبة، معقد، تعقيد، بسيط، واجهة، استخدام، تصميم، خطوات، ملخبط، لخبطة، مفهوم، واضحة، easy, ease, simple, intuitive, usability, interface, navigation, confusing, complicated, design, usable' }
   ].map(t => ({ name: t.name, kw: t.kw.split(/[،,]/).map(s => s.trim()).filter(Boolean) }));
   const cloneCb = cb => cb.map(t => ({ name: t.name, kw: t.kw.slice() }));
   const splitKw = s => [...new Set(String(s).split(/[،,\n]/).map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 300);
@@ -89,11 +89,11 @@
   // Weights: strong ±2, plain ±1, soft ±0.5 (quality nouns such as "وضوح" that are praise only when nothing contradicts them).
   // A text is "mixed" when both sides weigh at least 1 and the weaker side is at least half the stronger.
   const AR_LEX = {
-    2: 'ممتاز رائع مذهل خرافي أروع أفضل أحسن أجمل أحلى مبهر متميز مميز استثنائي عظيم يجنن بيجنن تحفة فخم أسطوري روعة إبداع مبدع احترافي هايل مثالي',
-    1: 'جيد جميل حلو زين كويس منيح مليح طيب تمام مناسب سريع سهل مريح نظيف مفيد واضح مرن متعاون محترم لطيف ودود مهذب راضي راض رضا سعيد سعادة مبسوط مرتاح شكرا أشكر نشكر شكر مشكور عافية أحب نحب حبيت عجبني أعجبني يعجبني إعجاب أنصح ننصح أوصي موثوق أمان دقيق منظم ناجح أقدر نقدر داعم متطور حديث سلس سلاسة بسيط مبسط عادل منصف كريم سخي إيجابي فعال كفء مهتم ملتزم أمين صادق شفاف مبتكر محفز مشجع ممتع متعة لذيذ طازج رخيص معقول يستاهل يستحق متوفر متاح إنجاز موفق فخور فخر استفدت نافع قيم ثري تواكب متجاوب مرحب بشوش خلوق ذوق راقي أنيق هادئ ممتن امتنان محظوظ كفو تسلم يسلمو جامد عسل أحدث أسرع أسهل ارتحت استمتعت متفهم صبور',
-    0.5: 'وضوح مرونة تعاون احترام تقدير دعم اهتمام تنظيم ثقة نجاح شفافية تحفيز تشجيع تجاوب دقة كفاءة التزام تحسن تحسين سهولة راحة نظافة مصداقية ابتكار إنصاف ترحيب',
-    '-2': 'سيئ سيء سئ أسوأ أسوء فظيع كارثة كارثي مزري زفت فاشل فشل مقرف مقزز بشع رديء ردئ رديئ ردي مهين إهانة ظلم ظالم احتيال نصب نصاب سرقة حرامي غش كذب كذاب مرعب مخيف خطير قذر وسخ أكره كرهت ندمت ندم زبالة خايس عنصري تحرش فساد فاسد كابوس وحش تعيس',
-    '-1': 'ضعيف ضعف بطيء بطئ بطي بطيئ تأخير تأخر متأخر مشكلة مشاكل مشكل خلل عطل عطلان معطل خطأ أخطاء صعب صعوبة معقد تعقيد مزعج إزعاج ضغط مرهق إرهاق متعب تعب ممل ملل غالي غلاء قليل قلة نقص ناقص ينقص سوء إهمال مهمل تجاهل يتجاهل تقصير مقصر فوضى عشوائي ازدحام زحمة مزدحم انتظار طابور شكوى شكاوى أشتكي أشكو محبط إحباط خيبة مخيب مستاء استياء غاضب غضب زعلان منزعج قلق توتر متوتر حزين مؤسف أسف وقح وقاحة فظ عدواني متعجرف متكبر قديم متهالك مكسور تالف ضيق ضجيج ضوضاء محسوبية واسطة تمييز تفرقة مرفوض رفض يرفض خسارة خسرت ضياع مضيعة تهديد مبالغ مكلف غلط سلبي محدود متدني تدني كئيب خانق بيروقراطية روتين خربان خراب بايظ ماصخ سخيف تافه عيب عيوب قصور مصدوم صراخ متسلط تعسف تعسفي إجهاد استغلال تهميش إجحاف مجحف مماطلة يماطل تسويف خداع مضلل تضليل يعلق يهنج معاناة أعاني نعاني مستحيل للأسف'
+    2: 'ممتاز رائع مذهل خرافي أروع أفضل أحسن أجمل أحلى مبهر متميز مميز استثنائي عظيم يجنن بيجنن تحفة فخم أسطوري روعة إبداع مبدع احترافي هايل مثالي رهيب جبار يهبل بيهبل يخبل خيالي قمه جنان عظمه باهر مدهش ساحر فاخر مبدعين اسطوره فنان',
+    1: 'جيد جميل حلو زين كويس منيح مليح طيب تمام مناسب سريع سهل مريح نظيف مفيد واضح مرن متعاون محترم لطيف ودود مهذب راضي راض رضا سعيد سعادة مبسوط مرتاح شكرا أشكر نشكر شكر مشكور عافية أحب نحب حبيت عجبني أعجبني يعجبني إعجاب أنصح ننصح أوصي موثوق أمان دقيق منظم ناجح أقدر نقدر داعم متطور حديث سلس سلاسة بسيط مبسط عادل منصف كريم سخي إيجابي فعال كفء مهتم ملتزم أمين صادق شفاف مبتكر محفز مشجع ممتع متعة لذيذ طازج رخيص معقول يستاهل يستحق متوفر متاح إنجاز موفق فخور فخر استفدت نافع قيم ثري تواكب متجاوب مرحب بشوش خلوق ذوق راقي أنيق هادئ ممتن امتنان محظوظ كفو تسلم يسلمو جامد عسل أحدث أسرع أسهل ارتحت استمتعت متفهم صبور منيحه ظريف حباب حبوب مزبوط مضبوط مظبوط نضيف مرتب مريحه مشكورين متشكر مرسي ميرسي يسلموا تسلموا تسلمون يعطيكم محترمين شاطر شطار نشيط ذكي مضمون مستاهل بيستاهل تستاهلون فرحان مبسوطين مستمتع رايق روقان حبيته بحب بحبه عاجبني عجبتني عجبنا يعجبنا ممتازين موفقين مرضي متعاونين خدوم سريعين حلوين زينين كويسين اوكي برافو واو',
+    0.5: 'وضوح مرونة تعاون احترام تقدير دعم اهتمام تنظيم ثقة نجاح شفافية تحفيز تشجيع تجاوب دقة كفاءة التزام تحسن تحسين سهولة راحة نظافة مصداقية ابتكار إنصاف ترحيب مقبول معقوله لابأس',
+    '-2': 'سيئ سيء سئ أسوأ أسوء فظيع كارثة كارثي مزري زفت فاشل فشل مقرف مقزز بشع رديء ردئ رديئ ردي مهين إهانة ظلم ظالم احتيال نصب نصاب سرقة حرامي غش كذب كذاب مرعب مخيف خطير قذر وسخ أكره كرهت ندمت ندم زبالة خايس عنصري تحرش فساد فاسد كابوس وحش تعيس مهزله مسخره مستفز قرف يقرف قرفان متخلف تخلف حقير معفن عفن فضيحه مأساه مأساوي منحط حراميه نصابين لصوص جشع مغشوش',
+    '-1': 'ضعيف ضعف بطيء بطئ بطي بطيئ تأخير تأخر متأخر مشكلة مشاكل مشكل خلل عطل عطلان معطل خطأ أخطاء صعب صعوبة معقد تعقيد مزعج إزعاج ضغط مرهق إرهاق متعب تعب ممل ملل غالي غلاء قليل قلة نقص ناقص ينقص سوء إهمال مهمل تجاهل يتجاهل تقصير مقصر فوضى عشوائي ازدحام زحمة مزدحم انتظار طابور شكوى شكاوى أشتكي أشكو محبط إحباط خيبة مخيب مستاء استياء غاضب غضب زعلان منزعج قلق توتر متوتر حزين مؤسف أسف وقح وقاحة فظ عدواني متعجرف متكبر قديم متهالك مكسور تالف ضيق ضجيج ضوضاء محسوبية واسطة تمييز تفرقة مرفوض رفض يرفض خسارة خسرت ضياع مضيعة تهديد مبالغ مكلف غلط سلبي محدود متدني تدني كئيب خانق بيروقراطية روتين خربان خراب بايظ ماصخ سخيف تافه عيب عيوب قصور مصدوم صراخ متسلط تعسف تعسفي إجهاد استغلال تهميش إجحاف مجحف مماطلة يماطل تسويف خداع مضلل تضليل يعلق يهنج معاناة أعاني نعاني مستحيل للأسف بايخ هابط تعبان تعبانه مطول طولوا مضايق متضايق مخنوق طفشان طفش طفشت زهقان زهقت مليت ملينا مقهور قهر معصب عصبي نرفزه مبهدل بهدله لخبطه ملخبط لغبطه فوضوي مكركب دربكه مستغل مضروب ناقصه خربانه عطلانه يهنج يفصل يقطع زعل مخيب كذابين مزعجين غلا متأخرين اسوا ماينفع ينقصه ينقصها يفتقر تفتقر'
   };
   const EN_LEX = {
     2: 'excellent amazing awesome outstanding fantastic wonderful perfect superb brilliant exceptional incredible love loved best phenomenal terrific flawless delightful',
@@ -102,17 +102,17 @@
     '-2': 'terrible awful horrible worst hate hated disgusting useless pathetic unacceptable disaster nightmare scam fraud rude toxic abusive appalling dreadful atrocious garbage trash rubbish',
     '-1': 'bad poor slow difficult hard confusing confused complicated broken bug buggy crash error issue problem delay late expensive overpriced costly unhappy disappointed disappointing disappointment frustrated frustrating annoying annoyed angry upset stress stressful stressed overworked burnout tired exhausting exhausted boring bored unclear unfair unfriendly unhelpful unprofessional unreliable unresponsive unstable unsafe uncomfortable unable waste wasted lack lacking missing fail failed failure wrong worse mess messy dirty noisy crowded complaint complain ignored ignore neglect poorly badly sadly unfortunately sad worry worried concern micromanagement micromanaging favoritism discrimination harassment underpaid understaffed overloaded overwhelming outdated clunky laggy lag glitch glitchy freeze painful pain cumbersome tedious inconsistent inadequate insufficient limited mediocre awkward hassle refused rejected misleading impossible'
   };
-  const PHRASES = { 'ما شاء': 1, 'لا باس': 0.5, 'no problem': 0.5, 'لا غبار': 1, 'على الفاضي': -1 };
+  const PHRASES = { 'ما شاء': 1, 'لا باس': 0.5, 'no problem': 0.5, 'لا غبار': 1, 'على الفاضي': -1, 'حرام عليكم': -1, 'ضحك علينا': -1, 'يفتح النفس': 1, 'الله يعطيكم': 1, 'ما قصرتوا': 1, 'ما قصرت': 1, 'لا يطاق': -2, 'دون المستوى': -1, 'دون المستوي': -1, 'فوق الممتاز': 2 };
   const LEX = new Map();
   [AR_LEX, EN_LEX].forEach(L => Object.keys(L).forEach(w => L[w].split(' ').forEach(x => { const k = norm(x).replace(/^ال(?=.{2,})/, ''); if (!LEX.has(k)) LEX.set(k, +w); })));
   const set = s => new Set(norm(s).split(' '));
-  const NEG = set('لا لم لن ليس ليست ليسوا لست غير ما مش مو موب مب ماهو ماهي مافي ماكو ميش مهو عدم انعدام غياب بدون دون not no never none without cannot nor neither hardly barely nothing nobody');
-  const NEG_ALONE = set('عدم انعدام غياب بدون');          // a deficit even when no lexicon word follows
-  const NEED = set('يحتاج تحتاج نحتاج أحتاج بحاجة محتاج محتاجين need needs');
-  const WISH = set('أتمنى نتمنى ياريت ياليت ليت أقترح نقترح أرجو نرجو نأمل يجب ينبغي لازم المفروض يفترض wish hope hopefully should could suggest please');
-  const INT = set('جدا كثيرا كتير وايد مره للغايه بشده تماما حيل قوي أوي خالص فعلا حقا very really extremely so too absolutely totally incredibly highly super');
-  const DIM = set('نوعا شوي شويه قليلا somewhat slightly');
-  const BREAK = set('لكن ولكن بس but however although though');
+  const NEG = set('لا لم لن ليس ليست ليسوا لست غير ما مش مو موب مب ماهو ماهي مافي ماكو ميش مهو مهب ماني مانيش مفيش مافيش ماكانش ماعندي ماعندهم ماعنده بلا عدم انعدام غياب بدون دون not no never none without cannot nor neither hardly barely nothing nobody');
+  const NEG_ALONE = set('عدم انعدام غياب بدون مفيش مافيش ماكو');          // a deficit even when no lexicon word follows
+  const NEED = set('يحتاج تحتاج نحتاج أحتاج بحاجة محتاج محتاجين محتاجه عايز عاوز عايزين بدنا بدها بده يبيله يبغاله تبيله need needs');
+  const WISH = set('أتمنى نتمنى ياريت ياليت ليت ريت بتمنى حبذا أقترح نقترح أرجو نرجو نأمل يجب ينبغي لازم المفروض يفترض wish hope hopefully should could suggest please');
+  const INT = set('جدا كثيرا كتير وايد مره للغايه بشده تماما حيل بالحيل قوي أوي خالص فعلا حقا بزاف مرا موت بجد عالاخر very really extremely so too absolutely totally incredibly highly super');
+  const DIM = set('نوعا شوي شويه شويتين حبه قليلا somewhat slightly');
+  const BREAK = set('لكن ولكن لاكن بس رغم بالرغم بينما الا but however although though');
   const FILL = set('كان كانت يكون هو هي في فيه فيها إلى على من هناك يوجد توجد أي is are was were be been being to the a an of it at all any do does did');
   const EMO_POS = /[\u{1F44D}\u{2764}\u{1F60D}\u{1F60A}\u{1F64F}\u{1F44F}\u{1F31F}\u{1F970}]/gu, EMO_NEG = /[\u{1F44E}\u{1F621}\u{1F620}\u{1F61E}\u{1F494}\u{1F92E}\u{1F624}]/gu;
 
@@ -194,7 +194,7 @@
 
   // Share of exact label matches on the held-out half of the labelled set in tests/text.test.js (40 Arabic + 20 English
   // sentences written for the test, never used to adjust the lexicons). The test fails if this drifts from the measurement.
-  const EVAL = { n: 60, acc: 50 / 60, devN: 60, devAcc: 53 / 60 };
+  const EVAL = { n: 60, acc: 49 / 60, devN: 60, devAcc: 53 / 60, dialN: 60, dialAcc: 49 / 60 };
 
   /* ---------- UI ---------- */
   let cb = cloneCb(DEFAULT_CODEBOOK), cbVer = 0, cache = {};
@@ -221,7 +221,7 @@
     `<div class="seg ${SEG[c][1]}" style="flex:${d[c]} 1 0;background:${SEG[c][0]}" data-tip="${LABELS[c]}: ${d[c]} (${pc(d[c] / n)})">${d[c] / n >= .09 ? pc(d[c] / n, 0) : ''}</div>`).join('')}</div>`;
   const legend = (d, n) => `<div class="legend">${CLASSES.map(c => `<span><i style="background:${SEG[c][0]}"></i>${LABELS[c]} <span class="num">${d[c]} (${pc(d[c] / n)})</span></span>`).join('')}</div>`;
   const hitsStr = h => h.length ? h.map(x => `${x.w} ${x.v > 0 ? '+' : '−'}${f(Math.abs(x.v), 1)}`).join(' · ') : '—';
-  const accNote = () => `<p class="muted small">النبرة تقدير تقريبي بقاموس كلمات وقواعد نفي بسيطة: لا تفهم السخرية ولا السياق، وتفوتها صيغ كثيرة من اللهجات، وتعدّ الطلب المهذّب محايداً. على مجموعة اختبار مستقلة من <span class="num">${EVAL.n}</span> جملة عربية وإنجليزية كتبناها نحن طابق التصنيف الآلي التصنيف البشري في <span class="num">${pc(EVAL.acc, 0)}</span> منها، والدقة على بياناتك قد تكون أقل. راجع عيّنة بنفسك قبل الاعتماد على الأرقام.</p>`;
+  const accNote = () => `<p class="muted small">النبرة تقدير تقريبي بقاموس كلمات وقواعد نفي بسيطة: لا تفهم السخرية ولا السياق، وتفوتها صيغ كثيرة من اللهجات، وتعدّ الطلب المهذّب محايداً. على مجموعة اختبار مستقلة من <span class="num">${EVAL.n}</span> جملة عربية وإنجليزية كتبناها نحن طابق التصنيف الآلي التصنيف البشري في <span class="num">${pc(EVAL.acc, 0)}</span> منها، وعلى <span class="num">${EVAL.dialN}</span> جملة خليجية وشامية ومصرية كُتبت بعد آخر تعديل للقاموس في <span class="num">${pc(EVAL.dialAcc, 0)}</span>، والدقة على بياناتك قد تكون أقل. راجع عيّنة بنفسك قبل الاعتماد على الأرقام.</p>`;
 
   function themeSheet(id, r, src){
     const order = cb.map((t, i) => [t.name, r.count[i], i]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
@@ -362,5 +362,15 @@
     change: t => change(id, t),
     report: () => report(id)
   }));
+  // Shared API for the corpus and scorecard modules: themes use the current (possibly edited) codebook.
+  if (typeof MB !== 'undefined' && MB.api) MB.api.text = {
+    themes(texts){
+      const comp = compile(cb), acc = cb.map(t => ({ theme: t.name, count: 0, examples: [] }));
+      for (const x of texts || []) { const t = String(x == null ? '' : x).trim(); if (!t) continue;
+        for (const h of codeText(t, comp)) { const a = acc[h.theme]; a.count++; if (a.examples.length < 3) { const e = typeof scrub === 'function' ? scrub(t) : t; a.examples.push(e.length > 220 ? e.slice(0, 220) + '…' : e); } } }
+      return acc.filter(a => a.count).sort((a, b) => b.count - a.count);
+    },
+    sentiment(text){ const r = sentiment(text); return { label: r.label, score: r.score }; }
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = { norm, tokens, cands, compile, codeText, parseCodebook, codebookJSON, splitKw, lexVal, sentiment, analyzeTexts, sentimentTable, DEFAULT_CODEBOOK, LEX, EVAL, LABELS };
 })();

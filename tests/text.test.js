@@ -109,4 +109,27 @@ console.log(`sentiment accuracy (4 classes, exact label): held-out ${pct(held)} 
 if (process.argv.includes('--misses')) console.log(['held-out misses:'].concat(held.miss, 'development misses:', dev.miss).join('\n  '));
 ok('accuracy floor', held.acc >= 0.6 && dev.acc >= 0.6);
 ok('UI figure equals measured held-out accuracy', T.EVAL.n === held.n && Math.abs(T.EVAL.acc - held.acc) < 1e-9 && T.EVAL.devN === dev.n && Math.abs(T.EVAL.devAcc - dev.acc) < 1e-9);
+// Dialect set: 60 Gulf, Levantine, Egyptian and MSA feedback sentences written and labelled AFTER the November 2026 lexicon
+// expansion and never used to change it. Its accuracy is printed in the app next to the held-out figure.
+const DIAL = [
+  ['الخدمة رهيبة والموظفين حبوبين', 'p'], ['التطبيق يهنج كل شوي', 'n'], ['الدوام طويل مرة وما فيه تقدير', 'n'], ['الشغل حلو بس الراتب ما يكفي', 'm'],
+  ['والله ما قصرتوا', 'p'], ['الموظف كان معصب ومطول', 'n'], ['الطلب وصل اليوم الظهر', 'u'], ['حبيت المكان كثير', 'p'],
+  ['طفشت من كثر الانتظار', 'n'], ['المدير متفهم ويسمع لنا', 'p'], ['الأسعار غالية بزاف', 'n'], ['يعطيكم العافية على التنظيم', 'p'],
+  ['ودي أعرف متى يفتح الفرع', 'u'], ['النظام خربان من أمس', 'n'], ['المنتج مضروب ورجعته', 'n'], ['تجربة تهبل', 'p'],
+  ['الخدمة كتير منيحة', 'p'], ['بدنا حدا يرد علينا', 'n'], ['الموظفة كتير ظريفة بس المكان زحمة', 'm'], ['ما في حدا بيرد عالتلفون', 'n'],
+  ['الأكل طيب والسعر معقول', 'p'], ['صراحة شي بيقرف', 'n'], ['الدفع كان بالبطاقة', 'u'], ['تسلم إيدكن', 'p'],
+  ['الشغل مبهدل والإدارة ما بتسمع', 'n'], ['المحاضرة كانت مفيدة كتير', 'p'], ['كل شي منيح بس التوصيل تأخر', 'm'], ['الموقع بيعلق كتير', 'n'],
+  ['الخدمة جامدة جداً', 'p'], ['الموظفين مش فاهمين حاجة', 'n'], ['المكان نضيف والناس ذوق', 'p'], ['الطلب اتأخر أسبوع ومفيش رد', 'n'],
+  ['عايز أعرف رقم الفاتورة', 'u'], ['حلو أوي ومريح', 'p'], ['السعر نار والجودة وحشة', 'n'], ['بصراحة الدكتور شاطر', 'p'],
+  ['مفيش تنظيم خالص', 'n'], ['الكورس كان كويس بس طويل', 'm'], ['مش عاجبني التعامل', 'n'], ['تحفة بجد', 'p'],
+  ['الرواتب متأخرة للشهر الثاني', 'n'], ['بيئة العمل محفزة والزملاء متعاونون', 'p'], ['لا يوجد تواصل بين الأقسام', 'n'], ['الاجتماع القادم يوم الخميس', 'u'],
+  ['أشكر فريق الدعم على سرعة حل المشكلة', 'p'], ['الإجراءات معقدة وتأخذ وقتاً طويلاً', 'n'], ['التدريب ممتاز لكن الوقت غير مناسب', 'm'], ['المكاتب ضيقة والتكييف ضعيف', 'n'],
+  ['حلووو مررره', 'p'], ['زباااالة', 'n'], ['اوكي', 'p'], ['عادي', 'u'],
+  ['ماني راضي عن التقييم', 'n'], ['الخدمة دون المستوى', 'n'], ['أفضل تجربة مرت علي', 'p'], ['ليش ما في مواقف', 'n'],
+  ['الموظف خدوم ومحترم', 'p'], ['ما عندهم أي اهتمام', 'n'], ['أبي أغير موعدي', 'u'], ['شغل فوق الممتاز', 'p']];
+ok('dialect set size', DIAL.length === 60);
+const dial = score(DIAL);
+console.log(`dialect set (written after the lexicon change): ${pct(dial)}`);
+if (process.argv.includes('--misses')) console.log(['dialect misses:'].concat(dial.miss).join('\n  '));
+ok('UI dialect figure equals measured', T.EVAL.dialN === dial.n && Math.abs(T.EVAL.dialAcc - dial.acc) < 1e-9);
 done();

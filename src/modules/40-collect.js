@@ -15,6 +15,11 @@
   };
   const TYPES = { consent: 'خانة موافقة', likert: 'مقياس خماسي (ليكرت)', single: 'اختيار واحد', multi: 'اختيار متعدد', nps: 'توصية 0–10 (NPS)', number: 'رقم', short: 'نص قصير', long: 'نص طويل' };
   const MAX_Q = 200, MAX_OPT = 50, FORMAT = 'mostabeen-questionnaire';
+  // Optional per-question weights (1-5), set by the questionnaire author. They travel in the JSON definition and as a
+  // header suffix " [أهمية 4|خطورة 5]" in collected CSVs; the preprocess hook strips the suffix again on load.
+  const IMP = ['ضعيفة جداً', 'ضعيفة', 'متوسطة', 'قوية', 'قوية جداً'], SEV = ['طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'];
+  const FAMKEYS = ['agree', 'satisfy', 'freq', 'quality'];
+  const lvl = v => { const x = Math.round(+v); return x >= 1 && x <= 5 ? x : null; };
 
   /* ================= shared with the standalone page ================= */
   function escH(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -113,8 +118,14 @@
     return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }
   function tableRows(def, recs){
-    var head = [K.headT, K.headD].concat(def.questions.map(function(q, i){ return String(q.text || '').replace(/\s+/g, ' ').trim() || 'سؤال ' + (i + 1); }));
+    var head = [K.headT, K.headD].concat(def.questions.map(function(q, i){ return (String(q.text || '').replace(/\s+/g, ' ').trim() || 'سؤال ' + (i + 1)) + weightTag(q); }));
     return [head].concat(recs.map(function(r){ return [r.t, String(r.d)].concat(def.questions.map(function(q, i){ return r.a[i] == null ? '' : r.a[i]; })); }));
+  }
+  function weightTag(q){
+    var p = [];
+    if (q.importance >= 1 && q.importance <= 5) p.push('أهمية ' + q.importance);
+    if (q.severity >= 1 && q.severity <= 5) p.push('خطورة ' + q.severity);
+    return p.length ? ' [' + p.join('|') + ']' : '';
   }
   function toCSV(rows){ return '\uFEFF' + rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'); }
   // One storage key per questionnaire, so two different forms opened on the same device do not mix their answers.
@@ -123,7 +134,7 @@
     for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
     return 'mostabeen-collect-' + h.toString(36);
   }
-  const SHARED = [escH, optionsOf, numText, newState, checkAnswer, flatAnswer, questionHTML, formHTML, readAnswers, stamp, formStep, afterDraw, csvCell, tableRows, toCSV, storeKey];
+  const SHARED = [escH, optionsOf, numText, newState, checkAnswer, flatAnswer, questionHTML, formHTML, readAnswers, stamp, formStep, afterDraw, csvCell, weightTag, tableRows, toCSV, storeKey];
 
   // Runs only inside the exported page (K and DEF are globals there).
   function standaloneMain(){
@@ -212,6 +223,9 @@ details p{margin:8px 0}
     const q = Object.assign({ id: 'q' + (++seq), type, text: text || '', required: false }, extra || {});
     if (type === 'likert') q.family = K.families[q.family] ? q.family : 0; else delete q.family;
     if (type === 'single' || type === 'multi') q.options = cleanOpts(q.options); else delete q.options;
+    ['importance', 'severity'].forEach(k => { const v = lvl(q[k]); if (v) q[k] = v; else delete q[k]; });
+    const sec = str(q.section, 200).replace(/\s+/g, ' ').trim(); if (sec) q.section = sec; else delete q.section;
+    if (q.source && typeof q.source === 'object') q.source = { file: str(q.source.file, 300), excerpt: str(q.source.excerpt, 1000) }; else delete q.source;
     return q;
   }
   const CONSENT_TEXT = 'أوافق على المشاركة وعلى استخدام إجاباتي للغرض المذكور أعلاه';
@@ -235,13 +249,33 @@ details p{margin:8px 0}
     const qs = [];
     o.questions.slice(0, MAX_Q).forEach(q => {
       if (!q || typeof q !== 'object' || !TYPES[q.type]) return;
-      qs.push(makeQ(q.type, str(q.text, 600).trim(), { required: !!q.required, family: +q.family || 0, options: q.options }));
+      const fam = typeof q.family === 'string' && FAMKEYS.indexOf(q.family) >= 0 ? FAMKEYS.indexOf(q.family) : +q.family || 0;
+      qs.push(makeQ(q.type, str(q.text, 600).trim(), { required: !!q.required, family: fam, options: q.options, importance: q.importance, severity: q.severity, section: q.section, source: q.source }));
     });
     return { title: str(o.title, 200).trim(), intro: str(o.intro, 3000).trim(), mode: o.mode === 'page' ? 'page' : 'step', questions: qs };
   }
   function exportDef(def){
     return { format: FORMAT, version: 1, title: def.title, intro: def.intro, mode: def.mode === 'page' ? 'page' : 'step',
-      questions: def.questions.map(q => { const o = { type: q.type, text: q.text, required: !!q.required }; if (q.type === 'likert') o.family = q.family || 0; if (q.type === 'single' || q.type === 'multi') o.options = (q.options || []).slice(); return o; }) };
+      questions: def.questions.map(q => { const o = { type: q.type, text: q.text, required: !!q.required }; if (q.type === 'likert') o.family = q.family || 0; if (q.type === 'single' || q.type === 'multi') o.options = (q.options || []).slice();
+        ['importance', 'severity', 'section'].forEach(k => { if (q[k]) o[k] = q[k]; }); if (q.source) o.source = Object.assign({}, q.source); return o; }) };
+  }
+  // SurveyDef contract (src/modules/README.md): family as a name, ids kept.
+  function toSurvey(def){
+    return { title: def.title, intro: def.intro, questions: def.questions.map(q => { const o = { id: q.id, type: q.type, text: q.text, required: !!q.required };
+      if (q.type === 'likert') o.family = FAMKEYS[q.family || 0]; if (q.options) o.options = q.options.slice();
+      ['importance', 'severity', 'section'].forEach(k => { if (q[k]) o[k] = q[k]; }); if (q.source) o.source = Object.assign({}, q.source); return o; }) };
+  }
+  // Header suffix " [أهمية n|خطورة m]" (either part optional): returns the clean name and the weights, or null weights.
+  const TAG_RX = /\s*\[\s*(أهمية\s*([1-5])\s*(?:\|\s*خطورة\s*([1-5]))?|خطورة\s*([1-5]))\s*\]\s*$/;
+  function parseHeader(h){
+    const s = String(h == null ? '' : h), m = s.match(TAG_RX);
+    if (!m) return { name: s, w: null };
+    const w = {}; if (m[2]) w.importance = +m[2]; if (m[3] || m[4]) w.severity = +(m[3] || m[4]);
+    return { name: s.slice(0, m.index).trim(), w };
+  }
+  function stripHeaders(head){
+    const weights = {}, names = (head || []).map(h => { const p = parseHeader(h); if (p.w) weights[p.name.replace(/\s+/g, ' ').trim()] = p.w; return p.w ? p.name : h; });
+    return { names, weights };
   }
 
   /* ================= design lints ================= */
@@ -334,6 +368,9 @@ details p{margin:8px 0}
       <button type="button" data-collect-do="up" data-collect-i="${i}" aria-label="حرّك السؤال ${i + 1} إلى أعلى"${i ? '' : ' disabled'}>↑</button>
       <button type="button" data-collect-do="down" data-collect-i="${i}" aria-label="حرّك السؤال ${i + 1} إلى أسفل"${i < n - 1 ? '' : ' disabled'}>↓</button>
       <button type="button" data-collect-do="del" data-collect-i="${i}" aria-label="احذف السؤال ${i + 1}">حذف</button></div>
+      <div class="row"><label for="collect-qi-${i}">الأهمية<select id="collect-qi-${i}" data-collect-f="imp" data-collect-i="${i}"><option value="">غير محددة</option>${IMP.map((l, k) => `<option value="${k + 1}"${q.importance === k + 1 ? ' selected' : ''}>${k + 1} ${l}</option>`).join('')}</select></label>
+      <label for="collect-qs-${i}">الخطورة<select id="collect-qs-${i}" data-collect-f="sev" data-collect-i="${i}"><option value="">غير محددة</option>${SEV.map((l, k) => `<option value="${k + 1}"${q.severity === k + 1 ? ' selected' : ''}>${k + 1} ${l}</option>`).join('')}</select></label></div>
+      ${q.section ? `<span class="muted small">القسم: ${E(q.section)}</span>` : ''}${q.source ? `<span class="muted small">المصدر: ${E(q.source.file)}${q.source.excerpt ? ' — «' + E(q.source.excerpt.slice(0, 160)) + '»' : ''}</span>` : ''}
       <label for="collect-qt-${i}">${q.type === 'consent' ? 'نص الموافقة الذي يؤشّر عليه المستجيب' : 'نص السؤال'}<textarea id="collect-qt-${i}" rows="2" data-collect-f="text" data-collect-i="${i}">${E(q.text)}</textarea></label>${extra}</div>`;
   }
   function builderHTML(){
@@ -341,7 +378,8 @@ details p{margin:8px 0}
       <label class="collect-lab" for="collect-title">عنوان الاستبانة<input type="text" class="collect-wide" id="collect-title" data-collect-f="title" value="${E(def.title)}"></label>
       <label class="collect-lab" for="collect-intro">نص التمهيد والموافقة: الغرض، من يطّلع على الإجابات، وأن المشاركة اختيارية<textarea class="collect-wide" id="collect-intro" rows="4" data-collect-f="intro">${E(def.intro)}</textarea></label>
       <label class="collect-lab" for="collect-mode">طريقة العرض على المستجيب<select id="collect-mode" data-collect-f="mode"><option value="step"${def.mode !== 'page' ? ' selected' : ''}>سؤال واحد في كل شاشة</option><option value="page"${def.mode === 'page' ? ' selected' : ''}>كل الأسئلة في صفحة واحدة</option></select></label></div>
-    <div class="sheet"><header><h3>الأسئلة</h3><span class="muted small">يصير نص كل سؤال عنوان عمود في ملف الإجابات</span></header>
+    <div class="sheet"><header><h3>الأسئلة</h3><span class="muted small">يصير نص كل سؤال عنوان عمود في ملف الإجابات، وتُلحق به الأهمية والخطورة إن حُدّدتا</span></header>
+      <p class="muted small">الأهمية والخطورة (1–5) تقدير يضعه مصمّم الاستبانة لكل سؤال، لا يُحسب من الإجابات؛ يُحفظ في ملف التعريف ويُكتب في عنوان العمود مثل « [أهمية 4|خطورة 5]» ليقرأه «مستبين» عند التحليل.</p>
       ${def.questions.map(itemHTML).join('') || '<p class="muted">لا أسئلة بعد.</p>'}
       <div class="row"><select id="collect-newtype" data-collect-f="newtype" aria-label="نوع السؤال الجديد">${Object.keys(TYPES).map(t => `<option value="${t}"${t === addType ? ' selected' : ''}>${TYPES[t]}</option>`).join('')}</select>
       <button type="button" class="primary" id="collect-add">أضف سؤالاً</button></div></div>
@@ -433,6 +471,7 @@ details p{margin:8px 0}
       const q = def.questions[+t.dataset.collectI]; if (!q) return true;
       if (fld === 'text') q.text = str(t.value, 600).trim();
       else if (fld === 'req') q.required = !!t.checked;
+      else if (fld === 'imp' || fld === 'sev') { const k = fld === 'imp' ? 'importance' : 'severity', v = lvl(t.value); if (v) q[k] = v; else delete q[k]; }
       else if (fld === 'fam') q.family = K.families[+t.value] ? +t.value : 0;
       else if (fld === 'opts') q.options = cleanOpts(t.value.split('\n'));
       else if (fld === 'type' && TYPES[t.value]) {
@@ -447,6 +486,44 @@ details p{margin:8px 0}
     edited(); refresh(); return true;
   }
 
-  addModule({ id: 'collect', label: 'جمع البيانات', mode: 'table', after: 'data', render, click, change });
-  if (typeof module !== 'undefined' && module.exports) module.exports = { K, TYPES, exampleDef, normalizeDef, exportDef, lint, newState, checkAnswer, flatAnswer, formStep, formHTML, questionHTML, numText, stamp, csvCell, tableRows, toCSV, storeKey, standaloneHTML, makeQ };
+  /* ================= hooks and shared API ================= */
+  let weights = {}, tsDone = null;
+  // Strips the weight suffix from incoming headers. Isolated analyses (MB.quiet) do not replace the weights of the table on screen.
+  function preprocess(rows){
+    if (!Array.isArray(rows) || !Array.isArray(rows[0])) return rows;
+    const r = stripHeaders(rows[0]);
+    if (!(typeof MB !== 'undefined' && MB.quiet)) weights = r.weights;
+    if (!Object.keys(r.weights).length) return rows;
+    return [r.names].concat(rows.slice(1));
+  }
+  // The submission time is unique per row, so the core would type it as an identifier or a category. In a file made by this
+  // module (both fixed headers present) it is set to 'ignore' once per loaded table and the analysis re-runs once.
+  function onAnalyze(){
+    if (typeof S === 'undefined' || !Array.isArray(S.cols) || tsDone === S.cols) return;
+    tsDone = S.cols;
+    const c = S.cols.find(x => x.name === K.headT);
+    if (!c || c.type === 'ignore' || !S.cols.some(x => x.name === K.headD) || typeof setType !== 'function' || typeof analyze !== 'function') return;
+    setType(c, 'ignore'); analyze();
+  }
+  function setSurvey(o){
+    const d = normalizeDef(o);
+    if (!d) return false;
+    if (recs.length) { say('نزّل الإجابات المجموعة أو امسحها قبل تحميل استبانة أخرى'); return false; }
+    // Keep the caller's ids when they are unique strings.
+    const ids = (o.questions || []).filter(q => q && TYPES[q.type]).slice(0, MAX_Q).map(q => typeof q.id === 'string' ? q.id.slice(0, 64) : '');
+    if (ids.every(Boolean) && new Set(ids).size === ids.length && ids.length === d.questions.length) d.questions.forEach((q, i) => { q.id = ids[i]; });
+    def = d; view = 'build'; edited(); return true;
+  }
+  function open(){
+    if (typeof S !== 'undefined' && S.mode !== 'table') {
+      if (Array.isArray(S.cols) && S.cols.length) S.mode = 'table';
+      else if (typeof sampleData === 'function') sampleData();
+      else S.mode = 'table';
+    }
+    if (typeof MB !== 'undefined' && MB.goTab) MB.goTab('collect'); else redraw();
+  }
+  if (typeof MB !== 'undefined') MB.api.collect = { getSurvey: () => toSurvey(def), setSurvey, open, headerWeights: () => JSON.parse(JSON.stringify(weights)) };
+
+  addModule({ id: 'collect', label: 'جمع البيانات', mode: 'table', after: 'data', render, click, change, preprocess, onAnalyze });
+  if (typeof module !== 'undefined' && module.exports) module.exports = { weightTag, parseHeader, stripHeaders, toSurvey, IMP, SEV, K, TYPES, exampleDef, normalizeDef, exportDef, lint, newState, checkAnswer, flatAnswer, formStep, formHTML, questionHTML, numText, stamp, csvCell, tableRows, toCSV, storeKey, standaloneHTML, makeQ };
 })();

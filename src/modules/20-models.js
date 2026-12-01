@@ -100,6 +100,43 @@
     return { n, k, df, dfm, coef, r2, adjR2: 1 - (1 - r2) * (n - 1) / df, F, pF: dfm > 0 ? (r2 >= 1 ? 0 : ST.pF(F, dfm, df)) : NaN, rse: Math.sqrt(s2), fitted, resid };
   }
 
+  /* ---------- relative importance: Johnson's (2000) relative weights ---------- */
+  // Symmetric eigen-decomposition by cyclic Jacobi rotations: {values, V} with V[i][j] = component i of eigenvector j.
+  function symEig(A0){
+    const n = A0.length, A = A0.map(r => r.slice()), V = A.map((_, i) => A.map((__, j) => +(i === j)));
+    for (let sweep = 0; sweep < 100; sweep++) {
+      let off = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += A[i][j] * A[i][j];
+      if (off < 1e-24) break;
+      for (let p = 0; p < n - 1; p++) for (let q = p + 1; q < n; q++) {
+        if (Math.abs(A[p][q]) < 1e-300) continue;
+        const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < n; k++) { const a = A[k][p], b = A[k][q]; A[k][p] = c * a - s * b; A[k][q] = s * a + c * b; }
+        for (let k = 0; k < n; k++) { const a = A[p][k], b = A[q][k]; A[p][k] = c * a - s * b; A[q][k] = s * a + c * b; }
+        for (let k = 0; k < n; k++) { const a = V[k][p], b = V[k][q]; V[k][p] = c * a - s * b; V[k][q] = s * a + c * b; }
+      }
+    }
+    return { values: A.map((r, i) => r[i]), V };
+  }
+  // X: n x p predictors WITHOUT the intercept column, y: n numbers. Raw weights sum to R² of the OLS fit.
+  // Returns {weights, rsq} or null when a predictor is constant or the predictors are (nearly) collinear.
+  function relativeWeights(X, y){
+    const n = y.length, p = X && X[0] ? X[0].length : 0; if (!p || n < p + 2) return null;
+    const cols = []; for (let j = 0; j < p; j++) cols.push(X.map(r => r[j])); cols.push(y);
+    const Z = cols.map(v => { let m = 0; for (const a of v) m += a / n; let ss = 0; for (const a of v) ss += (a - m) ** 2; const s = Math.sqrt(ss); return s > 1e-10 * (Math.abs(m) + 1) * Math.sqrt(n) ? v.map(a => (a - m) / s) : null; });
+    if (Z.some(z => !z)) return null;
+    const dot = (a, b) => { let s = 0; for (let i = 0; i < n; i++) s += a[i] * b[i]; return s; };
+    const Rxx = Z.slice(0, p).map(a => Z.slice(0, p).map(b => dot(a, b))), rxy = Z.slice(0, p).map(a => dot(a, Z[p]));
+    const { values, V } = symEig(Rxx);
+    if (values.some(v => !(v > 1e-10))) return null;
+    // Lambda = Rxx^(1/2); beta = Lambda^(-1) rxy = V diag(1/sqrt e) V' rxy
+    const Lam = Rxx.map((_, i) => Rxx.map((__, j) => values.reduce((s, e, k) => s + V[i][k] * Math.sqrt(e) * V[j][k], 0)));
+    const vr = values.map((e, k) => V.reduce((s, row, i) => s + row[k] * rxy[i], 0) / Math.sqrt(e));
+    const beta = Rxx.map((_, i) => values.reduce((s, e, k) => s + V[i][k] * vr[k], 0));
+    const weights = Lam.map(row => row.reduce((s, l, k) => s + l * l * beta[k] * beta[k], 0));
+    return { weights, rsq: beta.reduce((s, b) => s + b * b, 0) };
+  }
+  if (typeof MB !== 'undefined' && MB) { MB.api = MB.api || {}; MB.api.models = { relativeWeights }; }
+
   /* ---------- binary logistic regression (Newton / IRLS) ---------- */
   // y is 0/1, X includes the intercept. Complete separation is detected exactly: a coefficient vector that classifies
   // every row correctly exists if and only if the maximum-likelihood estimate does not.
@@ -223,7 +260,16 @@
     if (D.error) return { ...base, msg: `المتنبئ ${q(D.name)} لا يتغيّر في الصفوف المكتملة (<span class="num">n = ${D.n}</span>)، فلا يمكن تقدير أثره. احذفه من النموذج.` };
     const fit = mType === 'ols' ? ols(D.y, D.X) : logit(D.y, D.X);
     if (fit.error) return { ...base, msg: ERR[fit.error](fit) };
-    return { ...base, cols: D.cols, fit, vifs: mType === 'logit' ? vif(D.X) : fit.coef.slice(1).map(c => c.vif) };
+    let rw = null;
+    if (mType === 'ols' && D.cols.length > 2) {
+      const w = relativeWeights(D.X.map(r => r.slice(1)), D.y);
+      if (w && w.rsq > 0) {
+        const by = new Map();
+        D.cols.slice(1).forEach((c, i) => { const e = by.get(c.pred) || { name: c.pred, w: 0, k: 0 }; e.w += w.weights[i]; e.k++; by.set(c.pred, e); });
+        rw = { rsq: w.rsq, items: [...by.values()].sort((a, b) => b.w - a.w) };
+      }
+    }
+    return { ...base, cols: D.cols, fit, rw, vifs: mType === 'logit' ? vif(D.X) : fit.coef.slice(1).map(c => c.vif) };
   }
   const ERR = {
     small: r => `عدد الصفوف المكتملة (<span class="num">n = ${r.n}</span>) لا يكفي لتقدير <span class="num">${r.k}</span> معاملات. قلّل المتنبئات أو استخدم بيانات أكثر.`,
@@ -265,9 +311,16 @@
     return `<p><span class="stat">R² = ${f(m.r2, 3)}, adj. R² = ${f(m.adjR2, 3)}, F(${m.dfm}, ${m.df}) = ${f(m.F)}, ${pstr(m.pF)}, RSE = ${f(m.rse, 3)}, n = ${m.n}</span></p>
      <p>يفسّر النموذج ${num(100 * m.r2, 1)}% من تباين ${q(r.y)} (المعدَّل: ${num(100 * m.adjR2, 1)}%)، ${m.pF < .05 ? 'وهو أفضل من نموذج بلا متنبئات بدلالة إحصائية' : 'ولا يختلف بدلالة إحصائية عن نموذج بلا متنبئات'}. ${sent}</p>
      <div class="scroll"><table><thead><tr><th>الحد</th><th class="n">B</th><th class="n">SE</th><th class="n">t</th><th class="n">p</th><th class="n">95% CI</th><th class="n">β</th><th class="n">VIF</th></tr></thead><tbody>${rows}</tbody></table></div>
-     ${vifWarn(r)}${residPlot(m)}
+     ${vifWarn(r)}${rwHTML(r)}${residPlot(m)}
      <p class="muted small">${nLine(r)} B معامل غير معياري بوحدات الناتج، وβ معامل معياري. المتغير الفئوي يُرمَّز بمتغيرات وهمية مقابل فئته الأكثر تكراراً.${r.yOrd || r.ordPreds.length ? ' عوملت المقاييس الترتيبية هنا كأنها رقمية متساوية المسافات، وهذا تقريب.' : ''}</p>
      <p class="muted small">الافتراضات: علاقة خطية، استقلال المشاهدات، تجانس تباين البواقي واعتدالها تقريباً. المعاملات تصف اقتراناً إحصائياً في هذه البيانات ولا تثبت علاقة سببية، والنموذج لا يختبر التفاعلات ولا العلاقات غير الخطية ولا يعالج القيم المتطرفة.</p>`;
+  }
+  function rwHTML(r){
+    if (!r.rw) return r.cols.length > 2 ? '<p class="muted small">تعذّر حساب الأهمية النسبية: المتنبئات مترابطة ترابطاً شبه تام.</p>' : '';
+    const t = r.rw.rsq, rows = r.rw.items.map(e => { const v = Math.max(0, Math.min(100, 100 * e.w / t)); return `<div class="brow"><div class="blab">${esc(e.name)}${e.k > 1 ? ` <span class="muted small">(${e.k} متغيرات وهمية)</span>` : ''}</div><div class="btrack"><div class="bfill" style="width:${v.toFixed(1)}%"></div></div><div class="bval"><span class="num">${f(v, 1)}%</span></div></div>`; }).join('');
+    return `<div><h3>الأهمية النسبية للمتنبئات</h3>
+     <p class="muted small">أوزان جونسون النسبية (Johnson, 2000): تقسّم R² = <span class="stat">${f(t, 3)}</span> على المتنبئات مع مراعاة ترابطها، ومجموعها 100%. تصف نصيب كل متنبئ من التباين المفسَّر في هذه البيانات، لا أثره السببي، وهي تقريب عند الترابط الشديد. وزن المتغير الفئوي مجموع أوزان متغيراته الوهمية، وهذا تقريب شائع.</p>
+     <div class="bars">${rows}</div></div>`;
   }
   function logitHTML(r){
     const m = r.fit, ev = r.event.level != null ? `${q(r.y)} = ${q(r.event.level)} (مقابل ${q(r.event.other)})` : `${q(r.y)} ≥ <span class="num">${f(r.event.cut, Number.isInteger(r.event.cut) ? 0 : 2)}</span>`;
@@ -362,5 +415,5 @@
     },
     report(){ return mRes && !mRes.msg ? `<section><h2>${mRes.type === 'ols' ? 'نموذج الانحدار الخطي' : 'نموذج الانحدار اللوجستي'}: ${esc(mRes.y)}</h2>${modelHTML(mRes)}</section>` : ''; }
   });
-  if (typeof module !== 'undefined' && module.exports) module.exports = { cholesky, cholSolve, spdInverse, buildDesign, vif, ols, logit, brownForsythe, mannWhitney, holm, posthoc };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { relativeWeights, symEig, cholesky, cholSolve, spdInverse, buildDesign, vif, ols, logit, brownForsythe, mannWhitney, holm, posthoc };
 })();

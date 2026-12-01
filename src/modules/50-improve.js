@@ -171,6 +171,18 @@
     const words = items.reduce((a, it) => a + (it.b.t === 'p' ? wordsOf(it.b.text).length : 0), 0);
     return words >= 300 && (keyS || []).length >= 2 && !items.some(it => it.b.t === 'h' && SUMMARY_RX.test(normKey(it.b.text)));
   }
+  // Document-control fields with no trace in the text; each becomes a placeholder for a person to fill.
+  const META_HEAD = 'بيانات ضبط الوثيقة (يُستكمل)';
+  const META = [
+    [/تاريخ (ال)?(مراجعه|اصدار|نفاذ|سريان)|مراجعه (في|بتاريخ)|review date|issue date|effective date|date of (issue|review)/, '[يُستكمل: تاريخ الإصدار]'],
+    [/تاريخ (ال)?مراجعه|المراجعه (القادمه|التاليه|الدوريه)|يراجع (كل|سنويا)|next review|review date/, '[يُستكمل: تاريخ المراجعة]'],
+    [/مالك (ال)?(وثيقه|سياسه|اجراء)|(الجهه|الاداره|الوحده) (المسؤوله|المالكه)|المسؤول عن (ال)?(وثيقه|سياسه|تحديث)|document owner|policy owner|\bowner\b/, '[يُستكمل: مالك الوثيقة أو الجهة المسؤولة]'],
+  ];
+  function missingMeta(items){
+    const all = normKey(items.filter(it => !it.gen).map(it => it.b.text).join(' \n '));
+    if (wordsOf(all).length < 150) return [];
+    return META.filter(([re]) => !re.test(all)).map(m => m[1]);
+  }
   // Sentences above `limit` words, with the index of their block. Listed for a human to split; never rewritten here.
   function longSentences(blocks, limit = 35){
     const out = [];
@@ -209,6 +221,15 @@
         { b: Object.assign({ t: 'p', text, gen: true }, o.summaryText ? { ai: true } : {}), src: null, gen: true });
       log.generated.push({ kind: 'summary', text, ai: !!o.summaryText });
     }
+    if (gap('meta')) {
+      const miss = missingMeta(items);
+      if (miss.length) {
+        const at = items[0] && items[0].b.t === 'h' && !items[0].gen ? 1 : 0, lv = at ? (items[0].b.level || 1) + 1 : 1;
+        items.splice(at, 0, { b: { t: 'h', level: lv, text: META_HEAD, gen: true }, src: null, gen: true },
+          ...miss.map(m => ({ b: { t: 'p', text: m, gen: true }, src: null, gen: true })));
+        miss.forEach(m => log.generated.push({ kind: 'meta', text: m }));
+      }
+    }
     const tables = (doc.tables || []).map(t => { let at = items.findIndex(it => it.src != null && it.src >= t.at); if (at < 0) at = items.length; return { rows: t.rows.map(r => r.slice()), at }; });
     log.total = RULES.reduce((a, r) => a + log.counts[r.id], 0) + log.generated.length + log.edits;
     const out = { name: improvedName(doc.name), kind: doc.kind, blocks: items.map(it => it.b), tables, pages: doc.pages == null ? null : doc.pages, meta: doc.meta || null, improvedFrom: doc.name || '' };
@@ -219,7 +240,7 @@
   // How many places each rule would change when run alone on the original text.
   function survey(doc){
     const out = {};
-    RULES.forEach(r => { const res = improve(doc, { rules: Object.fromEntries(RULES.map(x => [x.id, x.id === r.id])), gaps: { summary: false, sections: false } }); out[r.id] = { n: res.log.counts[r.id], samples: res.log.samples[r.id] }; });
+    RULES.forEach(r => { const res = improve(doc, { rules: Object.fromEntries(RULES.map(x => [x.id, x.id === r.id])), gaps: { summary: false, sections: false, meta: false } }); out[r.id] = { n: res.log.counts[r.id], samples: res.log.samples[r.id] }; });
     return out;
   }
 
@@ -358,7 +379,7 @@ ${body}${appendix}</main></body></html>`;
   }
 
   /* ================= UI ================= */
-  const fresh = () => ({ base: null, improved: null, log: null, before: null, after: null, rules: Object.fromEntries(RULES.map(r => [r.id, r.def])), gaps: { summary: true, sections: true },
+  const fresh = () => ({ base: null, improved: null, log: null, before: null, after: null, rules: Object.fromEntries(RULES.map(r => [r.id, r.def])), gaps: { summary: true, sections: true, meta: true },
     survey: null, edits: {}, summaryText: null, ai: undefined, aiHidden: false, aiWait: 0, aiBusy: null, aiCtl: null, aiState: {}, imgDoc: null, imgSizes: [] });
   let st = fresh();
   const snap = () => ({ words: DA.words, heads: DA.heads.length, dup: DA.dupP, long: DA.long.length, st: DA.ins.st.length, wk: DA.ins.wk.length, df: DA.ins.df.length, pass: DA.pass, total: DA.total });
@@ -467,7 +488,7 @@ ${body}${appendix}</main></body></html>`;
   function baseView(){
     if (!st.survey) st.survey = survey(Object.assign({}, D, { blocks: D.blocks.map((b, i) => (st.edits[i] != null ? Object.assign({}, b, { text: st.edits[i] }) : b)) }));
     const plan = improve(D, opts()), log = plan.log, sv = st.survey, a = DA;
-    const secs = log.generated.filter(x => x.kind === 'section'), sum = log.generated.find(x => x.kind === 'summary');
+    const secs = log.generated.filter(x => x.kind === 'section'), meta = log.generated.filter(x => x.kind === 'meta'), sum = log.generated.find(x => x.kind === 'summary');
     const hasSumHead = a.heads.some(h => SUMMARY_RX.test(normKey(h.text)));
     const sumWhy = hasSumHead ? 'في المستند عنوان يدل على ملخص أو مقدمة، فلا حاجة.' : a.words < 300 ? `النص قصير (${a.words} كلمة)، فلا يُولَّد له ملخص.` : a.keyS.length < 2 ? 'لم تُستخرج جمل مفتاحية كافية.' : '';
     const secWhy = a.heads.length ? `في المستند ${a.heads.length} عنوان، فلا تُقترح فواصل.` : a.words < SEC_DOC_MIN ? `النص أقصر من ${SEC_DOC_MIN} كلمة، فلا يحتاج تقسيماً.` : 'النص فقرات قليلة لا تسمح بفواصل عند حدود الفقرات.';
@@ -485,7 +506,9 @@ ${body}${appendix}</main></body></html>`;
         <small>${sumWhy || `يُدرج العنوان «${SUMMARY_HEAD}» وتحته الجمل المفتاحية المستخرجة من النص نفسه. هذا تجميع لجمل موجودة وليس تلخيصاً محرَّراً، ويرفع عدد الكلمات وتكرار المفردات قليلاً.`}${sum ? `<div class="improve-gen" style="margin-top:6px">${E(clip(sum.text, 420))}</div>` : ''}</small></label>
       ${sumCanAI && st.gaps.summary ? `<div style="padding:8px 0">${aiSlot('sum')}</div>` : ''}
       <label class="check"><input type="checkbox" id="improve-g-sections" data-improve-gap="sections"${st.gaps.sections ? ' checked' : ''}><span>اقترح عناوين أقسام حين يخلو نص طويل من العناوين</span>
-        <small>${secs.length ? `فاصل كل 300 إلى 400 كلمة تقريباً عند حدود الفقرات، وعنوان كل قسم أكثر مفرداته تكراراً: ${secs.map(x => '«' + E(x.text) + '»').join('، ')}. الكلمة المفردة عنوان مؤقت، فاستبدل به عنواناً يصف القسم.` : secWhy}</small></label></div></div>
+        <small>${secs.length ? `فاصل كل 300 إلى 400 كلمة تقريباً عند حدود الفقرات، وعنوان كل قسم أكثر مفرداته تكراراً: ${secs.map(x => '«' + E(x.text) + '»').join('، ')}. الكلمة المفردة عنوان مؤقت، فاستبدل به عنواناً يصف القسم.` : secWhy}</small></label>
+      <label class="check"><input type="checkbox" id="improve-g-meta" data-improve-gap="meta"${st.gaps.meta ? ' checked' : ''}><span>أضف خانات لبيانات الضبط الناقصة (تاريخ الإصدار والمراجعة والمالك)</span>
+        <small>${meta.length ? `لم يُرصد في النص: ${meta.map(x => '«' + E(x.text) + '»').join('، ')}. تُدرج تحت «${META_HEAD}» خانات فارغة لتملأها أنت؛ لا يُخترع تاريخ ولا اسم.` : 'رُصدت إشارات إلى التاريخ والمالك، أو النص أقصر من 150 كلمة.'}</small></label></div></div>
     <div class="sheet"><header><h2>جمل طويلة تحتاج تقسيماً بيدك</h2><span class="muted small">${a.long.length} جملة فوق 35 كلمة</span></header>
       ${a.long.length ? `<ul class="clean">${[...a.long].sort((x, y) => y.w.length - x.w.length).slice(0, 8).map(s => `<li>${E(clip(s.text, 240))} <span class="muted small">(${num(s.w.length)} كلمة، ${E(a.where(s.b))})</span></li>`).join('')}</ul>${a.long.length > 8 ? `<p class="muted small">تُعرض أطول 8 جمل من ${a.long.length}.</p>` : ''}` : '<p class="muted">لا جملة تتجاوز 35 كلمة.</p>'}
       <p class="muted small">القواعد لا تقسم الجمل ولا تعيد كتابتها؛ التقسيم الصحيح يحتاج فهم المعنى. حدود الجملة تُرصد بعلامات الوقف فقط.</p>
@@ -506,11 +529,11 @@ ${body}${appendix}</main></body></html>`;
       <p class="muted small">المؤشرات من محرك التحليل نفسه قبل التطبيق وبعده. التحسين الشكلي لا يزيل المعرّفات الشخصية ولا يضيف أرقاماً أو تواريخ ناقصة؛ تلك تبقى في التقييم حتى تعالجها أنت.</p></div>
     <div class="sheet"><h2>سجل التغييرات</h2>
       ${rows.length ? `<div class="scroll"><table><thead><tr><th>القاعدة</th><th class="n">المواضع</th><th>مثال</th></tr></thead><tbody>${RULES.filter(r => log.counts[r.id]).map(r => `<tr><td>${r.label}</td><td class="n">${log.counts[r.id]}</td><td>${ba(log.samples[r.id].slice(0, 1))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لم تغيّر قواعد النص شيئاً.</p>'}
-      ${log.generated.length ? `<p><b>عناصر مولَّدة آلياً تحتاج مراجعتك:</b></p><ul class="clean">${log.generated.map(x => `<li class="improve-gen">${x.kind === 'summary' ? '«' + SUMMARY_HEAD + '»' + (x.ai ? ' — بصياغة من الذكاء الاصطناعي قبلتَها' : '') + '<br><span class="small muted">' + E(clip(x.text, 300)) + '</span>' : 'عنوان قسم: «' + E(x.text) + '»'}</li>`).join('')}</ul>` : ''}
+      ${log.generated.length ? `<p><b>عناصر مولَّدة آلياً تحتاج مراجعتك:</b></p><ul class="clean">${log.generated.map(x => `<li class="improve-gen">${x.kind === 'summary' ? '«' + SUMMARY_HEAD + '»' + (x.ai ? ' — بصياغة من الذكاء الاصطناعي قبلتَها' : '') + '<br><span class="small muted">' + E(clip(x.text, 300)) + '</span>' : (x.kind === 'meta' ? 'خانة لتملأها: ' : 'عنوان قسم: ') + '«' + E(x.text) + '»'}</li>`).join('')}</ul>` : ''}
       ${log.edits ? `<p>فقرات أعيدت صياغتها بالذكاء الاصطناعي وقبلتَها: ${num(log.edits)}.</p>` : ''}</div>
     <div class="sheet"><h2>نزّل النسخة المحسّنة</h2>
       <div class="row"><button class="primary" id="improve-dl-html">HTML مع الرسوم والسجل</button><button id="improve-dl-docx">Word (DOCX)</button><button id="improve-dl-md">Markdown</button><button id="improve-dl-txt">نص (TXT)</button></div>
-      <p class="muted small">HTML يضم النص والجداول والرسوم المولَّدة وملحق سجل التغييرات. Word يضم العناوين والفقرات والجداول، وتُضاف الرسوم صوراً إن استطاع المتصفح تحويلها وإلا حُذفت مع تنبيه؛ مكتبة Word تُحمَّل عند الطلب. Markdown والنص بلا رسوم. الصور الأصلية في ملفك لا تُنقل إلى أي من هذه الصيغ، والتنسيق الأصلي (الخطوط والألوان) لا يُحفظ.</p></div>
+      <p class="muted small">HTML يضم النص والجداول والرسوم المولَّدة وملحق سجل التغييرات. Word يضم العناوين والفقرات والجداول، وتُضاف الرسوم صوراً إن استطاع المتصفح تحويلها وإلا حُذفت مع تنبيه؛ مكتبة Word مضمَّنة في التطبيق وتعمل بلا إنترنت. Markdown والنص بلا رسوم. الصور الأصلية في ملفك لا تُنقل إلى أي من هذه الصيغ، والتنسيق الأصلي (الخطوط والألوان) لا يُحفظ.</p></div>
     ${figuresHTML()}`;
   }
   function draw(){
@@ -530,12 +553,7 @@ ${body}${appendix}</main></body></html>`;
   }
   function back(){ const checks = Object.assign({}, D.checks); loadDoc(st.base); if (Object.keys(checks).length) { D.checks = checks; analyzeDoc(); render(); } goTab(); }
 
-  const DOCX_URL = 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';
-  let docxLoad = null;
-  function loadDocx(){
-    if (window.docx) return Promise.resolve();
-    return docxLoad || (docxLoad = new Promise((ok, no) => { const s = document.createElement('script'); s.src = DOCX_URL; s.onload = () => (window.docx ? ok() : no(new Error('docx'))); s.onerror = () => no(new Error('docx')); document.head.appendChild(s); }).catch(e => { docxLoad = null; throw e; }));
-  }
+  async function loadDocx(){ if (!window.docx) await MB.lib('docx'); if (!window.docx) throw new Error('docx'); }
   function rasterize(svg, w, h){
     return new Promise((ok, no) => {
       const im = new Image(), timer = setTimeout(() => no(new Error('timeout')), 4000);
@@ -547,7 +565,7 @@ ${body}${appendix}</main></body></html>`;
   }
   async function saveDocx(doc){
     toast('جارٍ تجهيز ملف Word…');
-    try { await loadDocx(); } catch (e) { toast('تعذّر تحميل مكتبة Word. تحقق من الاتصال، أو نزّل HTML بدلاً منه'); return; }
+    try { await loadDocx(); } catch (e) { toast('تعذّر تحميل مكتبة Word المضمَّنة. نزّل HTML بدلاً منه'); return; }
     const X = window.docx, kids = [], HL = [X.HeadingLevel.HEADING_1, X.HeadingLevel.HEADING_2, X.HeadingLevel.HEADING_3, X.HeadingLevel.HEADING_4, X.HeadingLevel.HEADING_5, X.HeadingLevel.HEADING_6];
     const para = (text, o = {}) => new X.Paragraph(Object.assign({ bidirectional: true, children: [new X.TextRun({ text: String(text), rightToLeft: true, bold: !!o.bold })] }, o.heading ? { heading: o.heading } : {}));
     const pending = []; let lost = 0, drawn = 0;
@@ -593,5 +611,5 @@ ${body}${appendix}</main></body></html>`;
       refresh(); return true;
     },
   });
-  if (typeof module !== 'undefined' && module.exports) module.exports = { RULES, T, B, improve, survey, digitMajority, proposeSections, needsSummary, longSentences, parseNum, niceScale, tableCharts, chartSVG, imageAdvice, toMarkdown, toText, toHTML, improvedName, SUMMARY_HEAD };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { RULES, T, B, improve, survey, digitMajority, proposeSections, needsSummary, longSentences, parseNum, niceScale, tableCharts, chartSVG, imageAdvice, toMarkdown, toText, toHTML, improvedName, SUMMARY_HEAD, META_HEAD, missingMeta };
 })();

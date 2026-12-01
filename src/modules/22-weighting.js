@@ -277,5 +277,7 @@
         الأوزان تصحّح هذه المتغيرات فقط، ونتائج هذا التقرير واختبارات الدلالة فيه <b>غير مرجّحة</b>.</p></section>`;
     },
   });
+  // Weights of the current table (mean 1, one per row of S, in row order), or null when none were computed for this table.
+  if (typeof MB !== 'undefined' && MB.api) MB.api.weighting = { current: () => res && res.r && res.r.w.length === S.n ? res.r.w.slice() : null };
   if (typeof module !== 'undefined' && module.exports) module.exports = { rake, weightStats, wMean, wShare, wNps, categories, compare, csvCell, toCSV, checkTargets, normalise };
 })();
