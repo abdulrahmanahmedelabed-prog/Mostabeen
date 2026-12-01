@@ -1,10 +1,13 @@
 // Tests for src/modules/30-export.js: project payload round-trip, the report model, and the Word / PowerPoint builders.
 // Run: node tests/export.test.js
-// The builders need the npm packages docx@8.5.0, pptxgenjs@3.12.0 and jszip. If they are not resolvable
-// (set NODE_PATH to a node_modules folder that has them), those checks are skipped and the run says so.
+// Word is built with the app's own vendor/docx.iife.js (the file the browser loads). PptxGenJS and JSZip come from npm:
+// node_modules next to the repository, NODE_PATH, or the folder in MB_NODE_MODULES. Missing libraries FAIL the run.
 const { close, ok, done } = require('./helpers');
 const E = require('../src/modules/30-export.js');
-const opt = name => { try { return require(name); } catch (e) { return null; } };
+const fs = require('fs'), path = require('path');
+const NM = [process.env.MB_NODE_MODULES, '/tmp/claude-0/-home-user-mostabeen/01e97071-8f10-5daa-9dd7-83638883bde3/scratchpad/node_modules'].filter(Boolean);
+const opt = name => { try { return require(name); } catch (e) { for (const d of NM) { try { return require(path.join(d, name)); } catch (e2) { } } return null; } };
+const vendorDocx = () => { try { return new Function(fs.readFileSync(path.join(__dirname, '..', 'vendor', 'docx.iife.js'), 'utf8') + ';return docx;')(); } catch (e) { return opt('docx'); } };
 
 /* ---------- fixture: a small survey state shaped like the core's S and A ---------- */
 const N = null;
@@ -117,26 +120,64 @@ ok('doc model reports personal data as counts only', DM.facts.table.rows.some(r 
 ok('doc model compliance and key sentences', DM.comp.manual[0][0] === 'مؤكَّد' && DM.comp.auto[1][0] === 'لا ينطبق' && DM.keyS[0] === 'تسري السياسة على الجميع.' && DM.kw.values.join() === '9,7');
 
 /* ---------- Word and PowerPoint builders ---------- */
-const docx = opt('docx'), Pptx = opt('pptxgenjs'), JSZip = opt('jszip');
+const docx = vendorDocx(), Pptx = opt('pptxgenjs'), JSZip = opt('jszip');
+
+/* ---------- sections from other modules (shared Card / Flag contracts; loose shapes for weights, audit, models) ---------- */
+const CARD = { kind: 'table', name: 'x', overall: 71.6, grade: 'B', gradeLabel: 'جيد',
+  dims: [{ id: 'd1', name: 'اكتمال البيانات', score: 88, weight: .3, standard: 'ISO 8000', method: 'm', evidence: ['92% مكتمل', '<b>صفّان</b> مكرران'] }, { id: 'd2', name: 'الثبات', score: null, weight: .2, standard: 'APA', method: 'm', evidence: [] }],
+  strengths: [{ t: 'ثبات مرتفع', e: 'α = 0.86', degree: 4 }], weaknesses: [{ t: 'عينة صغيرة', e: 'n = 12', severity: 5 }], gaps: [{ t: 'لا موافقة موثقة', e: 'x', severity: 3 }],
+  manipulation: [], compliance: [{ standard: 'GDPR', clause: 'م.5', t: 'تقليل البيانات', status: 'fail', e: 'بريد إلكتروني' }], summary: ['خلاصة البطاقة'] };
+const INTEG = { flags: [{ id: 'f', t: 'استجابات متطابقة', e: '4 صفوف', severity: 2, category: 'duplication' }, { id: 'g', t: 'أوقات مستحيلة', e: '3 ثوانٍ', severity: 4, category: 'fabrication', standard: 'ISO 20252' }], checks: [{ id: 'c', t: 'التكرار', status: 'warn', e: 'y' }] };
+const X = E.extrasModel({ card: CARD, integrity: INTEG, weights: { items: [{ name: 'بند أ', weight: .4, risk: 3 }, { name: 'بند ب', weight: .6, risk: null, fn: () => 1, deep: { a: { b: 1 } } }], note: 'أوزان يدوية' },
+  audit: [{ t: 'وُثّقت الموافقة', status: 'pass' }, { t: 'سياسة الاحتفاظ', status: 'na', e: 'x' }], models: { outcome: 'الرضا', r2: .4123, weights: { 'بند أ': .25, 'بند ب': .1623 } }, failed: ['قائمة التدقيق'] });
+const titles = X.map(s => s.title);
+ok('extras: every section present', ['بطاقة التقييم', 'بطاقة التقييم: القوة والضعف والفجوات', 'بطاقة التقييم: مطابقة المعايير', 'مؤشرات السلامة والتلاعب', 'أوزان البنود ودرجة الخطر', 'نتائج قائمة التدقيق', 'الأوزان النسبية للمتغيرات', 'أقسام لم تُضمَّن'].every(t => titles.includes(t)), titles);
+ok('extras: card numbers and null score', X[0].pairs[0][1] === '72 من 100' && X[0].tables[0].table.rows[1][1] === 'غير مقيس' && X[0].tables[0].table.rows[0][4] === '92% مكتمل؛ صفّان مكرران');
+ok('extras: severity and status labels', X[1].tables[0].table.rows[1][2] === 'حرج' && X[1].tables[0].table.rows[0][2] === 'قوي' && X[2].tables[0].table.rows[0][0] === 'غير مستوفى');
+const ig = X.find(s => s.title === 'مؤشرات السلامة والتلاعب');
+ok('extras: flags sorted by severity, categories in Arabic', ig.tables[0].table.rows[0][0] === 'كبير' && ig.tables[0].table.rows[0][1] === 'اختلاق' && ig.tables[1].table.rows[0][0] === 'يحتاج مراجعة');
+const ws = X.find(s => s.title === 'أوزان البنود ودرجة الخطر');
+ok('extras: weights table drops functions and nested objects', ws.tables[0].table.head.join() === 'البند,الوزن,الخطر' && ws.tables[0].table.rows[1].join() === 'بند ب,0.600,—' && ws.pairs[0][1] === 'أوزان يدوية');
+const mo = X.find(s => s.title === 'الأوزان النسبية للمتغيرات');
+ok('extras: relative weights map', mo.pairs.some(p => p[1] === '0.412') && mo.tables[0].table.rows[1].join() === 'بند ب,0.162');
+ok('extras: nothing stray', !/undefined|NaN|Infinity|\[object|<b>/.test(JSON.stringify(X)));
+ok('extras: empty or junk input gives no section', E.extrasModel({}).length === 0 && E.extrasModel({ card: 5, integrity: [], weights: {}, audit: null, models: () => 1 }).length === 0 && E.extrasModel(null).length === 0);
+const MX = Object.assign({}, M, { extra: X, font: 'Tahoma' });
+
+/* ---------- corpus report ---------- */
+const CDATA = { items: [{ name: 'a.xlsx', type: 'table', rows: [['secret']] }, { name: '<img src=x onerror=alert(1)>.pdf', type: 'doc', doc: { blocks: [] } }, { name: 'c.png', type: 'image', file: {} }],
+  cards: [Object.assign({}, CARD, { name: 'a.xlsx', overall: 80 }), Object.assign({}, CARD, { name: '<img src=x onerror=alert(1)>.pdf', overall: 50, weaknesses: [{ t: 'لا عناوين', e: 'x', severity: 2 }, { t: 'نص ممسوح', e: 'y', severity: 4 }] })],
+  summary: Object.assign({}, CARD, { name: 'الكل', overall: 65 }) };
+const CM = E.corpusModel({ data: CDATA, integrity: INTEG, date: '2026-12-01' });
+ok('corpus: file rows joined to cards by name', CM.files.rows.length === 3 && CM.files.rows[0].join('|') === 'a.xlsx|جدول|80|B|عينة صغيرة' && CM.files.rows[1][4] === 'نص ممسوح' && CM.files.rows[2].join('|') === 'c.png|صورة|—|—|—');
+ok('corpus: findings computed', CM.findings[0] === 'حُلّل 3 ملف: 1 جدول، 1 مستند، 1 صورة.' && CM.findings[1].includes('65 من 100') && CM.findings[1].includes('50') && CM.findings[1].includes('80'));
+ok('corpus: summary card and integrity', CM.extra.some(s => s.title === 'البطاقة الإجمالية') && CM.extra.some(s => s.title === 'مؤشرات السلامة والتلاعب'));
+const CE = E.corpusModel({ data: null, date: 'x' });
+ok('corpus: no data', CE.files.rows.length === 0 && CE.extra.length === 0 && !/undefined|NaN/.test(JSON.stringify(CE)));
+const CP = E.corpusPayload(CDATA, INTEG, '2026-12-01T00:00:00Z');
+ok('corpus JSON keeps results, drops raw content', CP.kind === 'corpus-report' && CP.items.length === 3 && !('rows' in CP.items[0]) && !('doc' in CP.items[1]) && !('file' in CP.items[2]) && CP.cards[0].overall === 80 && CP.integrity.flags.length === 2 && !JSON.stringify(CP).includes('secret'));
 const isZip = buf => buf && buf.length > 2000 && buf[0] === 0x50 && buf[1] === 0x4B && buf[2] === 0x03 && buf[3] === 0x04;
 const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 (async () => {
   if (!docx || !Pptx || !JSZip) { console.log('SKIPPED builder checks: docx / pptxgenjs / jszip not resolvable (set NODE_PATH)'); return done(); }
-  for (const [name, m] of [['survey', M], ['survey without scales', noScale], ['document', DM]]) {
+  for (const [name, m] of [['survey', M], ['survey with extra sections', MX], ['survey without scales', noScale], ['document', DM], ['corpus', CM], ['empty corpus', CE]]) {
     const buf = await docx.Packer.toBuffer(E.buildDocx(docx, m));
     ok(`docx ${name}: zip bytes`, isZip(buf));
     const zip = await JSZip.loadAsync(buf), xml = await zip.file('word/document.xml').async('string'), txt = xmlText(xml);
     ok(`docx ${name}: parts`, !!zip.file('[Content_Types].xml') && !!zip.file('word/styles.xml'));
     ok(`docx ${name}: right-to-left paragraphs, runs and tables`, xml.includes('<w:bidi/>') && xml.includes('<w:rtl/>') && xml.includes('<w:bidiVisual/>'));
-    ok(`docx ${name}: Arabic-capable font on complex script`, /w:cs="Arial"/.test(xml));
-    ok(`docx ${name}: title and sections`, txt.includes(m.title) && txt.includes('حدود التحليل') && txt.includes('الامتثال وحماية البيانات') && txt.includes(m.limits[0]));
+    ok(`docx ${name}: Arabic-capable font on complex script`, new RegExp(`w:cs="${m.font || 'Arial'}"`).test(xml) && xml.includes('w:bidi="ar-SA"'));
+    ok(`docx ${name}: title and sections`, txt.includes(m.title) && txt.includes('حدود التحليل') && (m.kind === 'corpus' || txt.includes('الامتثال وحماية البيانات')) && txt.includes(m.limits[0]));
+    ok(`docx ${name}: extra sections`, (m.extra || []).every(s => txt.includes(s.title)));
+    if (m === MX) ok('docx extras: values', txt.includes('72 من 100') && txt.includes('غير مقيس') && txt.includes('أوقات مستحيلة') && txt.includes('بند ب') && txt.includes('0.162') && txt.includes('تعذّر قراءة: قائمة التدقيق'));
+    if (m === CM) ok('docx corpus: files table, markup as text', txt.includes('<img src=x onerror=alert(1)>.pdf') && txt.includes('البطاقة الإجمالية') && !txt.includes('secret'));
     ok(`docx ${name}: every assessment line present`, ['cn', 'st', 'wk', 'df', 'ac'].every(k => m.ins[k].every(x => txt.includes(x.t) && txt.includes(x.e))));
     ok(`docx ${name}: no stray tokens`, !/undefined|NaN|Infinity|\[object/.test(txt.replace(/<[^>]+>/g, ' ')));
     if (m === M) ok('docx survey: tables carry the numbers', txt.includes('H(1) = 9.10, p = .003, ε² = 0.412') && txt.includes('α = 0.641, k = 2, n = 10') && txt.includes('>1.29<') && txt.includes('>67%<') && txt.includes('حُلّلت 12 استجابة.') && txt.includes('المنهجية والإفصاح'));
     if (m === noScale) ok('docx without scales: item section omitted', !txt.includes('نتائج بنود المقياس'));
     if (m === DM) ok('docx document: card, key sentences, counts', txt.includes('بطاقة المستند') && txt.includes('تسري السياسة على الجميع.') && txt.includes('الأرقام والتواريخ المستخرجة') && !txt.includes('sara@example.com'));
   }
-  for (const [name, m, slides, charts] of [['survey', M, 9, 2], ['survey without scales or NPS', Object.assign({}, noScale, { nps: null }), 7, 0], ['document', DM, 7, 1]]) {
+  for (const [name, m, slides, charts] of [['survey', M, 9, 2], ['survey with extra sections', MX, 9 + X.length, 2], ['corpus', CM, 4 + CM.extra.length, 0], ['empty corpus', CE, 4, 0], ['survey without scales or NPS', Object.assign({}, noScale, { nps: null }), 7, 0], ['document', DM, 7, 1]]) {
     const buf = Buffer.from(await E.buildPptx(Pptx, m).write({ outputType: 'uint8array' }));
     ok(`pptx ${name}: zip bytes`, isZip(buf));
     const zip = await JSZip.loadAsync(buf), files = Object.keys(zip.files);
@@ -145,7 +186,8 @@ const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
     ok(`pptx ${name}: ${charts} native charts`, ch.length === charts);
     const all = (await Promise.all(sl.map(f => zip.file(f).async('string')))).join('\n'), txt = xmlText(all);
     ok(`pptx ${name}: right-to-left text`, all.includes('rtl="1"') && (await zip.file('ppt/presentation.xml').async('string')).includes('rtl="1"'));
-    ok(`pptx ${name}: content`, txt.includes(m.title) && txt.includes('حدود التحليل') && txt.includes('نقاط القوة') && txt.includes(m.ins.ac[0].t) && txt.includes(m.limits[0]));
+    ok(`pptx ${name}: content`, txt.includes(m.title) && txt.includes('حدود التحليل') && (m.kind === 'corpus' || (txt.includes('نقاط القوة') && txt.includes(m.ins.ac[0].t))) && txt.includes(m.limits[0]) && (m.extra || []).every(s => txt.includes(s.title)));
+    ok(`pptx ${name}: font and Arabic language`, all.includes(`typeface="${m.font || 'Arial'}"`) && all.includes('lang="ar-SA"'));
     ok(`pptx ${name}: no stray tokens`, !/undefined|NaN|Infinity|\[object/.test(txt.replace(/<[^>]+>/g, ' ')));
     if (m === M) { const cx = (await Promise.all(ch.map(f => zip.file(f).async('string')))).join('\n');
       ok('pptx survey: chart data and table', cx.includes('<c:v>68.75</c:v>') && cx.includes('<c:v>60.71</c:v>') && cx.includes('<c:v>50</c:v>') && txt.includes('H(1) = 9.10, p = .003, ε² = 0.412') && all.includes('<a:tbl>')); }
