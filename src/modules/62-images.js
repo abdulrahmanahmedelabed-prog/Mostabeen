@@ -163,7 +163,7 @@
     return { data: o, width: w, height: h }; }
   // Median height of text lines from the row-ink profile of a binarised image (px); null when no lines are found.
   function lineHeight(g, t){ const w = g.width, h = g.height, d = g.data, rows = new Float64Array(h); t = t == null ? otsu(g) : t;
-    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] < t) c++; rows[y] = c; }
+    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] < t) c++; rows[y] = c > w * .5 ? 0 : c; }
     const mx = Math.max(...rows), runs = []; let s = -1; for (let y = 0; y <= h; y++){ const on = y < h && rows[y] > mx * .03; if (on && s < 0) s = y; if (!on && s >= 0){ if (y - s >= 3) runs.push(y - s); s = -1; } }
     if (!runs.length) return null; runs.sort((a, b) => a - b); return runs[runs.length >> 1]; }
   // Skew angle (degrees) maximising the variance of the row-ink projection (Postl 1986), searched in [-max, max].
@@ -173,27 +173,39 @@
       for (let i = 0; i < pts.length; i += 2){ const b = Math.round(((pts[i + 1] - cy) * c - (pts[i] - cx) * s) / sub); bins.set(b, (bins.get(b) || 0) + 1); } let v = 0; bins.forEach(n => v += n * n); return v; };
     let best = 0, bs = score(0); for (let a = -max; a <= max + 1e-9; a += step){ const v = score(a); if (v > bs * 1.0001){ bs = v; best = a; } }
     for (let a = best - step; a <= best + step + 1e-9; a += step / 5){ const v = score(a); if (v > bs){ bs = v; best = a; } } return Math.round(best * 100) / 100; }
-  // Reading order from Tesseract line boxes: columns found from gaps in the x-projection of line boxes, ordered
-  // right-to-left when the text is mostly Arabic; top-to-bottom inside a column; repeated fragments dropped.
-  function readingOrder(lines, rtl = true){ const L = lines.filter(l => l && l.text && l.text.trim() && l.bbox).map(l => ({ ...l, text: l.text.replace(/[‎‏‪-‮]/g, '').replace(/\s+/g, ' ').trim() })).filter(l => l.text);
-    if (!L.length) return { text: '', columns: 0 };
-    const x0 = Math.min(...L.map(l => l.bbox.x0)), x1 = Math.max(...L.map(l => l.bbox.x1)), W = x1 - x0 + 1, cover = new Uint16Array(W);
-    L.forEach(l => { for (let x = l.bbox.x0; x < l.bbox.x1; x++) cover[x - x0]++; });
-    const hgt = L.map(l => l.bbox.y1 - l.bbox.y0).sort((a, b) => a - b)[L.length >> 1], minGap = Math.max(8, hgt * 1.2), cols = []; let s = -1, gap = 0;
-    for (let x = 0; x <= W; x++){ const on = x < W && cover[x] > 0; if (on){ if (s < 0) s = x; gap = 0; } else if (s >= 0){ gap++; if (gap >= minGap || x === W){ cols.push([s + x0, x - gap + x0]); s = -1; gap = 0; } } }
-    // A line spanning several columns (heading, full-width row) is its own band; keep simple: assign each line to the column holding its centre.
-    const colOf = l => { const c = (l.bbox.x0 + l.bbox.x1) / 2; let k = cols.findIndex(([a, b]) => c >= a && c <= b + 1); return k < 0 ? 0 : k; };
-    const multi = cols.length > 1 && L.every(l => cols.some(([a, b]) => l.bbox.x0 >= a - 2 && l.bbox.x1 <= b + 2));
-    const order = multi ? cols.map((_, i) => i).sort((a, b) => rtl ? cols[b][0] - cols[a][0] : cols[a][0] - cols[b][0]) : [0];
-    const groups = order.map(k => L.filter(l => !multi || colOf(l) === k).sort((a, b) => a.bbox.y0 - b.bbox.y0 || (rtl ? b.bbox.x0 - a.bbox.x0 : a.bbox.x0 - b.bbox.x0)));
-    // Merge pieces that lie on the same visual line (overlapping vertically) into one line, ordered by direction.
-    const out = []; groups.forEach(g => { const rows = []; g.forEach(l => { const r = rows.find(r => Math.min(r.y1, l.bbox.y1) - Math.max(r.y0, l.bbox.y0) > .5 * Math.min(r.y1 - r.y0, l.bbox.y1 - l.bbox.y0));
-      if (r){ r.parts.push(l); r.y0 = Math.min(r.y0, l.bbox.y0); r.y1 = Math.max(r.y1, l.bbox.y1); } else rows.push({ y0: l.bbox.y0, y1: l.bbox.y1, parts: [l] }); });
-      rows.forEach(r => { r.parts.sort((a, b) => rtl ? b.bbox.x1 - a.bbox.x1 : a.bbox.x0 - b.bbox.x0); out.push(r.parts.map(p => p.text).join(' ')); }); out.push(''); });
-    // Drop exact repeats of a line already emitted and lines wholly contained in the previous line.
-    const res = []; const seen = new Set(); out.forEach(t => { if (!t){ if (res.length && res[res.length - 1] !== '') res.push(''); return; } const k = t.replace(/\s+/g, ''); if (seen.has(k) && k.length > 3) return;
-      const prev = res.length ? res[res.length - 1] : ''; if (prev && k.length > 3 && prev.replace(/\s+/g, '').includes(k)) return; seen.add(k); res.push(t); });
-    return { text: res.join('\n').trim(), columns: multi ? cols.length : 1 }; }
+  // Reading order rebuilt from Tesseract word boxes: duplicate boxes (same place, IoU > .5) keep the more confident word;
+  // words are grouped into visual lines by vertical overlap; a line is cut where the horizontal gap exceeds ~2 text heights
+  // (column gutter or table cell); segments are assigned to columns found from the x-projection, columns are read
+  // right-to-left for Arabic pages (left-to-right otherwise), lines top-to-bottom; inside a right-to-left line words go
+  // right-to-left and runs of Latin/digit words keep their left-to-right order. Repeated lines are dropped.
+  const isRTLw = t => /[\u0590-\u08ff\ufb1d-\ufefc]/.test(t);
+  function readingOrder(words, rtl = true){ let W = (words || []).filter(w => w && w.bbox && w.text && w.text.trim()).map(w => ({ text: w.text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, c: w.confidence || 0 })).filter(w => w.text);
+    if (!W.length) return { text: '', columns: 0 };
+    const iou = (a, b) => { const ix = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), iy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0); if (ix <= 0 || iy <= 0) return 0; const I = ix * iy; return I / ((a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - I); };
+    W.sort((a, b) => b.c - a.c); const keep = []; W.forEach(w => { if (!keep.some(k => iou(k, w) > .5)) keep.push(w); }); W = keep;
+    const hs = W.map(w => w.y1 - w.y0).sort((a, b) => a - b), H = hs[hs.length >> 1] || 10;
+    // lines by vertical overlap (word centre inside a line band)
+    W.sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1)); const lines = [];
+    W.forEach(w => { const cy = (w.y0 + w.y1) / 2, l = lines.find(l => cy >= l.y0 - .15 * H && cy <= l.y1 + .15 * H && Math.min(l.y1, w.y1) - Math.max(l.y0, w.y0) > .3 * Math.min(l.y1 - l.y0, w.y1 - w.y0));
+      if (l){ l.w.push(w); l.y0 = Math.min(l.y0, w.y0); l.y1 = Math.max(l.y1, w.y1); } else lines.push({ y0: w.y0, y1: w.y1, w: [w] }); });
+    // segments: cut each line at wide gaps
+    const segs = []; lines.forEach(l => { const ws = l.w.sort((a, b) => a.x0 - b.x0); let cur = [ws[0]];
+      for (let i = 1; i <= ws.length; i++){ if (i < ws.length && ws[i].x0 - ws[i - 1].x1 <= 2 * H) cur.push(ws[i]); else { segs.push({ x0: Math.min(...cur.map(w => w.x0)), x1: Math.max(...cur.map(w => w.x1)), y0: Math.min(...cur.map(w => w.y0)), y1: Math.max(...cur.map(w => w.y1)), w: cur }); if (i < ws.length) cur = [ws[i]]; } } });
+    // columns: gaps in the x-projection of all segments (only if every segment fits inside one column)
+    const X0 = Math.min(...segs.map(s => s.x0)), X1 = Math.max(...segs.map(s => s.x1)), cov = new Uint16Array(X1 - X0 + 2); segs.forEach(s => { for (let x = s.x0; x < s.x1; x++) cov[x - X0]++; });
+    const cols = []; let st = -1; for (let x = 0; x < cov.length; x++){ if (cov[x] && st < 0) st = x; if (!cov[x] && st >= 0){ let e = x; while (e < cov.length && !cov[e]) e++; if (e - x >= 1.5 * H || e >= cov.length){ cols.push([st + X0, x + X0]); st = -1; } x = e - 1; } }
+    if (st >= 0) cols.push([st + X0, cov.length + X0]);
+    const colOf = s => Math.max(0, cols.findIndex(([a, b]) => s.x0 >= a - 1 && s.x1 <= b + 1));
+    // A table looks like many lines cut into the same number of segments: then read row by row instead of column by column.
+    const multiSeg = lines.length > 1 && segs.length >= lines.length * 1.8 && W.length / segs.length < 2.5, useCols = cols.length > 1 && !multiSeg;
+    const ordX = (a, b) => rtl ? b.x1 - a.x1 : a.x0 - b.x0, out = [];
+    const lineText = ws => { const r = rtl ? [...ws].sort((a, b) => b.x1 - a.x1) : [...ws].sort((a, b) => a.x0 - b.x0); if (!rtl) return r.map(w => w.text).join(' ');
+      const res = []; for (let i = 0; i < r.length;){ if (isRTLw(r[i].text)){ res.push(r[i].text); i++; continue; } let j = i; while (j < r.length && !isRTLw(r[j].text)) j++; res.push(...r.slice(i, j).reverse().map(w => w.text)); i = j; } return res.join(' '); };
+    if (useCols){ const order = cols.map((_, i) => i).sort((a, b) => rtl ? cols[b][0] - cols[a][0] : cols[a][0] - cols[b][0]);
+      order.forEach(k => { segs.filter(s => colOf(s) === k).sort((a, b) => a.y0 - b.y0).forEach(s => out.push(lineText(s.w))); out.push(''); }); }
+    else lines.sort((a, b) => a.y0 - b.y0).forEach(l => { const ss = segs.filter(s => s.w[0] && l.w.includes(s.w[0])).sort(ordX); out.push(ss.map(s => lineText(s.w)).join(multiSeg ? ' | ' : ' ')); });
+    const res = [], seen = new Set(); out.forEach(t => { if (!t){ if (res.length && res[res.length - 1] !== '') res.push(''); return; } const k = t.replace(/[\s|]+/g, ''); if (k.length > 3 && seen.has(k)) return; seen.add(k); res.push(t); });
+    return { text: res.join('\n').trim(), columns: useCols ? cols.length : 1, table: multiSeg }; }
   // Character error rate: Levenshtein distance / reference length, after collapsing whitespace.
   function cer(hyp, ref){ const nz = s => (s || '').replace(/[‎‏‪-‮ـ]/g, '').replace(/\s+/g, ' ').trim(); const a = [...nz(hyp)], b = [...nz(ref)];
     if (!b.length) return a.length ? 1 : 0; let p = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -246,13 +258,14 @@
   // tesseract.js 5.1.1 cannot initialise from in-memory language objects, so the Blob worker gets a tiny fetch shim
   // that answers the (never-sent) language URL from the embedded bytes. No request leaves the browser.
   const PACK_LANG = 'https://offline.mostabeen.invalid/tessdata';
-  // Arabic model: 'best' = tessdata_best float (vendor/ocr/ara-best.js, larger, more accurate) when present, else 'int' (best_int).
+  // Arabic model: 'int' = tessdata_best integer (default); 'best' = tessdata_best float (vendor/ocr/ara-best.js, optional).
   let araModel = null;
   async function packed(model){ const P = () => window.MB_OCR || {}, araKey = model === 'best' ? 'ara-best' : 'ara';
     for (const k of ['worker', araKey, 'eng']) if (!P()[k]) await addScript(new URL(`vendor/ocr/${k}.js`, location.href).href);
     const shim = `self.__MBL=${JSON.stringify({ ara: P()[araKey], eng: P().eng })};(function(){var f=self.fetch,q=${JSON.stringify(PACK_LANG + '/')};self.fetch=function(u,o){var s=String(u);if(s.indexOf(q)===0){var k=s.slice(q.length).split('.')[0];if(self.__MBL[k]){var b=atob(self.__MBL[k]),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return Promise.resolve(new Response(a));}}return f?f(u,o):Promise.reject(new Error('offline'));};})();\n`;
     return { workerPath: URL.createObjectURL(new Blob([shim, P().worker], { type: 'text/javascript' })) }; }
-  async function pickModel(){ if (araModel) return araModel; try { if (!(window.MB_OCR || {})['ara-best']) await addScript(new URL('vendor/ocr/ara-best.js', location.href).href); araModel = 'best'; } catch (_) { araModel = 'int'; } return araModel; }
+  // Measured on the 18-image benchmark the float model was not more accurate (mean CER .038 vs .036), so best_int is the default; 'best' is used only if a pack provides it.
+  async function pickModel(){ return araModel || (araModel = (window.MB_OCR || {})['ara-best'] ? 'best' : 'int'); }
   async function getWorker(model){ model = model || await pickModel(); if (workers[model]) return workers[model]; if (workerPs[model]) return workerPs[model];
     workerPs[model] = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
       let pk = null; try { pk = await packed(model); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
@@ -281,21 +294,26 @@
     if (o.bin){ const d = x.getImageData(0, 0, W, H), gg = grayOf(d), b = o.bin === 'otsu' ? (() => { const t = otsu(gg); return { data: gg.data.map(v => v > t ? 255 : 0) }; })() : sauvola(gg, Math.max(15, Math.round((lh || 20) * scale * 1.5) | 1));
       for (let i = 0; i < b.data.length; i++){ d.data[4*i] = d.data[4*i+1] = d.data[4*i+2] = b.data[i]; } x.putImageData(d, 0, 0); done.push(o.bin === 'otsu' ? 'تحويل ثنائي (أوتسو)' : 'تحويل ثنائي تكيّفي (ساوفولا)'); }
     return { canvas: c, done, angle: ang, scale, lineHeight: lh }; }
-  const linesOf = d => (d.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || [])).map(l => ({ text: l.text, bbox: l.bbox, confidence: l.confidence }));
-  // opts: {pre:true, layout:true, bin:false|'sauvola'|'otsu', psm:'auto'|'3'|'6', model:'best'|'int'}
-  async function ocrBlob(blob, opts){ const o = { pre: true, layout: true, psm: 'auto', ...(opts || {}) }, w = await getWorker(o.model);
-    let src = blob, prep = null; if (o.pre){ try { prep = await prepare(blob, o); src = prep.canvas; } catch (_) { prep = null; src = blob; } }
-    const run = async psm => { await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); return (await w.recognize(src, {}, { text: true, blocks: true })).data || {}; };
-    let d = await run(o.psm === 'auto' ? '3' : o.psm), psm = o.psm === 'auto' ? '3' : o.psm;
-    if (o.psm === 'auto' && (d.confidence || 0) < 70){ const d6 = await run('6'); if ((d6.confidence || 0) > (d.confidence || 0) + 3){ d = d6; psm = '6'; } }
-    if (prep) prep.canvas.width = prep.canvas.height = 0;
-    const raw = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
-    const rtlGuess = ((raw.match(/[\u0600-\u06ff]/g) || []).length) >= ((raw.match(/[A-Za-z]/g) || []).length);
-    const lay = o.layout ? readingOrder(linesOf(d), rtlGuess) : null, text = lay && lay.text ? lay.text : raw, words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
+  const wordsOf = d => (d.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => (p.lines || []).flatMap(l => l.words || []))).map(w => ({ text: w.text, bbox: w.bbox, confidence: w.confidence }));
+  // opts: {pre:true, layout:true, bin:'auto'|false|'sauvola'|'otsu', psm:'auto'|'3'|'4'|'6', model:'best'|'int'}
+  // 'auto' tries the cheap path first and only re-runs (adaptive binarisation, then other segmentation modes) when
+  // Tesseract's mean confidence is below 75 or the page looks like a table; the most confident reading wins.
+  async function ocrBlob(blob, opts){ const o = { pre: true, layout: true, psm: 'auto', bin: 'auto', ...(opts || {}) }, w = await getWorker(o.model);
+    const tries = [], made = [];
+    const run = async (bin, psm) => { let src = blob, prep = null; if (o.pre){ try { prep = await prepare(blob, { ...o, bin }); src = prep.canvas; made.push(prep.canvas); } catch (_) { prep = null; } }
+      await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); const d = (await w.recognize(src, {}, { text: true, blocks: true })).data || {};
+      const raw = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), rtl = ((raw.match(/[\u0600-\u06ff]/g) || []).length) >= ((raw.match(/[A-Za-z]/g) || []).length);
+      const lay = o.layout ? readingOrder(wordsOf(d), rtl) : null, t = { d, raw, lay, psm, steps: prep ? prep.done : [], conf: typeof d.confidence === 'number' ? d.confidence : 0 }; tries.push(t); return t; };
+    const best = () => tries.reduce((a, b) => (b.conf > a.conf + 2 ? b : a));
+    let t = await run(o.bin === 'auto' ? false : o.bin, o.psm === 'auto' ? '3' : o.psm);
+    if (o.pre && o.bin === 'auto' && t.conf < 75) t = await run('sauvola', t.psm);
+    if (o.psm === 'auto' && (best().conf < 75 || (best().lay && best().lay.table))){ const b0 = best(); await run(b0.steps.some(x => /ساوفولا/.test(x)) ? 'sauvola' : false, '6'); }
+    made.forEach(c => { c.width = c.height = 0; });
+    const r = best(), d = r.d, text = r.lay && r.lay.text ? r.lay.text : r.raw, words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
     const ar = (text.match(/[؀-ۿ]/g) || []).length, la = (text.match(/[A-Za-z]/g) || []).length;
     let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
-    return { text, raw, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text,
-      steps: prep ? prep.done : [], psm, columns: lay ? lay.columns : null, model: o.model || araModel }; }
+    return { text, raw: r.raw, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text,
+      steps: r.steps, psm: r.psm, passes: tries.length, columns: r.lay ? r.lay.columns : null, table: !!(r.lay && r.lay.table), model: o.model || araModel }; }
   // Optional AI post-correction (when the AI layer is present). Keeps the raw text; the result is labelled as AI-corrected.
   async function aiCorrect(text){ const ai = MB.api && MB.api.ai; if (!ai || typeof ai.rewrite !== 'function' || !text) return null;
     try { const r = await ai.rewrite(text, { task: 'ocr-correct', instruction: 'صحّح أخطاء التعرّف الضوئي الإملائية فقط دون تغيير المعنى أو إضافة كلمات.' }); const t = typeof r === 'string' ? r : r && (r.text || r.output);
@@ -331,7 +349,9 @@
       ${info.ela ? `<h3>تحليل مستوى الخطأ (ELA)</h3><p>المؤشر ${n(info.ela.score, 2)} · متوسط الفرق ${n(info.ela.mean, 2)} · المئين 99 ${n(info.ela.p99, 0)} · ${info.ela.suspicious ? '<span class="pill warn">منطقة مختلفة تستحق الفحص</span>' : '<span class="pill ok">لا منطقة بارزة</span>'}</p>
         ${info.ela.heat ? `<img src="${info.ela.heat}" alt="خريطة حرارية لفرق إعادة الضغط" style="width:min(100%,360px);image-rendering:pixelated;border-radius:4px">` : ''}
         <p class="muted small">يعيد الضغط بجودة 90 ويقارن كل كتلة 16×16 بالوسيط${info.ela.crop ? '، على مقطع مركزي بالدقة الأصلية' : ''}. دليل ضعيف: النصوص والحواف الحادة وإعادة الحفظ ترفع المؤشر، وغيابه لا يثبت أصالة الصورة.</p>` : ''}
-      ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
+      ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}
+        ${(info.ocr.steps || []).length ? `<p class="muted small">المعالجة قبل التعرّف: ${esc(info.ocr.steps.join('، '))}${info.ocr.columns > 1 ? ` · ${n(info.ocr.columns, 0)} أعمدة رُتّبت من اليمين` : ''}${info.ocr.table ? ' · جدول قُرئ صفاً صفاً' : ''}.</p>` : ''}
+        ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : MB.api.ai && typeof MB.api.ai.rewrite === 'function' && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
       <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}`; }
 
   MB.api.image = { analyze, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
@@ -368,6 +388,8 @@
         ${sumHTML(C.list)}${listHTML(C.list, 'image', C.sel)}</div>${C.sel >= 0 && C.list[C.sel] ? render(C.list[C.sel]) : ''}`; },
     click(t){ if (!t.id || !t.id.startsWith('image')) return false;
       if (t.dataset.imageShow != null){ const i = +t.dataset.imageShow; (S.mode === 'corpus' ? C : Dd).sel = (S.mode === 'corpus' ? C : Dd).sel === i ? -1 : i; rerender(); return true; }
+      if (t.id === 'image-aifix'){ const L = S.mode === 'corpus' ? C : Dd, it = L.list[L.sel]; if (!it || !it.ocr) return true; t.disabled = true; busy('تصحيح النص بالذكاء الاصطناعي…');
+        aiCorrect(it.ocr.text).then(r => { busy(null); if (r) it.ocr.ai = r; else toast('تعذّر التصحيح بالذكاء الاصطناعي؛ بقي النص الأصلي.'); rerender(); }); return true; }
       if (t.id === 'image-cancel'){ C.cancel = true; return true; } if (t.id === 'image-rerun'){ if (!C.running) runCorpus(); return true; }
       if (t.id === 'image-json'){ saveFile('mostabeen-images.json', jsonOf(C.list), 'application/json'); return true; }
       return docClick(t); },

@@ -90,7 +90,10 @@
   const tableRows = p => [p.table.headers.slice()].concat(p.table.rows.map(r => r.slice()));
 
   /* ---------- report model: plain text and numbers taken from the analysis objects ---------- */
-  const insOf = I => ({ cn: (I && I.cn) || [], st: (I && I.st) || [], wk: (I && I.wk) || [], df: (I && I.df) || [], ac: (I && I.ac) || [] });
+  // The core writes «NPS» in some lines; reports show the Arabic name.
+  const arNps = x => String(x == null ? '' : x).replace(/\bNPS\b/g, 'صافي نقاط الترويج');
+  const insL = a => (a || []).map(x => Object.assign({}, x, { t: arNps(x.t), e: arNps(x.e) }));
+  const insOf = I => ({ cn: insL(I && I.cn), st: insL(I && I.st), wk: insL(I && I.wk), df: insL(I && I.df), ac: insL(I && I.ac) });
   // ctx: { S, A, MANUAL, findings: [plain strings], date }
   function tableModel(ctx){
     const { S, A } = ctx, MAN = ctx.MANUAL || [], q = A.q, prob = !!(S.checks && S.checks.prob), m = moe(S.n, S.pop);

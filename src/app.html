@@ -215,7 +215,7 @@ function textPII(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; le
 function scrub(v){ let s=latin(v); for(const k in RX) s=s.replace(RX[k],m=>piiOk(k,m)?'[محذوف]':m); return s; }
 
 /* ============ data model ============ */
-const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية 0–10 (NPS)',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
+const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية من 0 إلى 10',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
 const S={mode:'table',book:null,skipped:0,name:'',sample:false,cols:[],n:0,pop:null,qi:null,rel:null,checks:{},title:''};
 const MISSING=new Set(['','na','n/a','null','-','—']), NA_TOKENS=new Set(['لا يوجد','لا ينطبق','لا أعرف','لا اعرف']);
 const NPS_RX=/\bnps\b|توصي(?!ل|ات)|يوصي|recommend/i;
@@ -407,7 +407,7 @@ function likert(items){ if(!items.length) return '<p class="muted">لا توجد
   <div class="bars"><div class="lhead"><span>البند (مرتّبة بالمتوسط)</span><span></span><span>المتوسط</span><span>أعلى خيارين</span></div>${rows.map(r=>{ const L=scaleLabels(r.c); return `<div class="lrow"><div class="blab">${esc(r.c.name)}</div><div class="lstack">${r.cnt.map((n,i)=>{ if(!n) return ''; const [bg,cl]=segStyle(i,r.k),p=n/r.xs.length; return `<div class="seg ${cl}" style="flex:${n} 0 0;background:${bg}" data-tip="${esc(L[i])}: ${n} (${pc(p)})">${p>=.09?Math.round(100*p):''}</div>`; }).join('')}</div><div class="lnum">${f(r.mean)}</div><div class="lnum">${pc(r.top,0)}</div></div>`; }).join('')}</div>`; }
 function npsBlock(n){ return `<div class="lstack" style="height:26px">${[['المنتقدون (0–6)',n.d,'var(--neg3)','w'],['المحايدون (7–8)',n.pa,'var(--mid)','m'],['المروّجون (9–10)',n.p,'var(--pos3)','w']].map(([l,p,bg,cl])=>p>0?`<div class="seg ${cl}" style="flex:${p} 0 0;background:${bg}" data-tip="${l}: ${pc(p)}">${Math.round(100*p)}%</div>`:'').join('')}</div>
   <div class="legend"><span><i style="background:var(--neg3)"></i>المنتقدون (0–6)</span><span><i style="background:var(--mid)"></i>المحايدون (7–8)</span><span><i style="background:var(--pos3)"></i>المروّجون (9–10)</span></div>
-  <p>صافي نقاط الترويج <span class="stat">NPS = ${f(n.score,0)}, 95% CI [${f(n.lo,0)}, ${f(n.hi,0)}], n = ${n.n}</span></p>`; }
+  <p>صافي نقاط الترويج <span class="stat">صافي نقاط الترويج = ${f(n.score,0)}، فترة الثقة 95%: [${f(n.lo,0)}, ${f(n.hi,0)}], n = ${n.n}</span></p>`; }
 function hist(xs){ const mn=amin(xs),mx=amax(xs),k=Math.min(12,Math.max(4,Math.ceil(Math.sqrt(xs.length)))),w=(mx-mn)/k||1,b=new Array(k).fill(0); xs.forEach(x=>b[Math.min(k-1,Math.floor((x-mn)/w))]++); const top=Math.max(...b);
   return `<div class="hist">${b.map((n,i)=>`<div style="height:${100*n/top}%" data-tip="${f(mn+i*w,1)} – ${f(mn+(i+1)*w,1)}: ${n}"></div>`).join('')}</div><div class="haxis"><span>${f(mn,1)}</span><span>${f(mx,1)}</span></div>`; }
 const STOP=new Set('في من على الى إلى عن مع هذا هذه ذلك التي الذي ما لا لم لن ان أن إن او أو ثم قد كل كان كانت هو هي هم نحن انا أنا بعد قبل عند حتى اذا إذا بين غير اكثر أكثر جدا جداً و يا the a an and or of to in is are for on with it this that be as at by'.split(' ').map(AR_NORM));
@@ -541,7 +541,7 @@ function insights(){ const st=[],wk=[],df=[],ac=[],cn=[],q=A.q,sc=A.scales,add=(
   items.forEach(it=>{ const ev=`المتوسط ${f(it.m)} من ${it.c.hi}، أعلى خيارين ${pc(it.top,0)}، أدنى خيارين ${pc(it.bot,0)}، n = ${it.n}`;
     if(it.p>=.68&&it.top>=.55) add(st,`«${it.c.name}» بند قوي`,ev);
     else if(it.p<.5||it.bot>=.3) add(wk,`«${it.c.name}» بند ضعيف`,ev); });
-  if(A.nps){ const n=A.nps,ev=`NPS = ${f(n.score,0)}، فترة الثقة 95% من ${f(n.lo,0)} إلى ${f(n.hi,0)}، n = ${n.n}`; if(n.lo>0) add(st,'صافي نقاط الترويج موجب بثقة',ev); else if(n.hi<0) add(wk,'صافي نقاط الترويج سالب بثقة',ev); else add(cn,'صافي نقاط الترويج لا يختلف عن الصفر بثقة كافية',ev); }
+  if(A.nps){ const n=A.nps,ev=`صافي نقاط الترويج = ${f(n.score,0)}، فترة الثقة 95% من ${f(n.lo,0)} إلى ${f(n.hi,0)}، n = ${n.n}`; if(n.lo>0) add(st,'صافي نقاط الترويج موجب بثقة',ev); else if(n.hi<0) add(wk,'صافي نقاط الترويج سالب بثقة',ev); else add(cn,'صافي نقاط الترويج لا يختلف عن الصفر بثقة كافية',ev); }
   /* groups that sit below the rest on significant, non-trivial differences */
   const low=new Map(); A.scan.filter(r=>r.padj<.05&&r.detail&&r.detail.kind==='groups'&&r.esL!=='ضئيل').forEach(r=>{ const g=[...r.detail.rows].sort((a,b)=>a.mean-b.mean)[0],k=r.a+'\u0001'+g.g; if(!low.has(k)) low.set(k,{by:r.a,g:g.g,n:g.n,vars:[]}); low.get(k).vars.push(r.b); });
   const lows=[...low.values()].sort((a,b)=>b.vars.length-a.vars.length).filter((l,i,arr)=>l.vars.length>=2||arr[0].vars.length<2);

@@ -216,7 +216,7 @@ function textPII(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; le
 function scrub(v){ let s=latin(v); for(const k in RX) s=s.replace(RX[k],m=>piiOk(k,m)?'[محذوف]':m); return s; }
 
 /* ============ data model ============ */
-const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية 0–10 (NPS)',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
+const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية من 0 إلى 10',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
 const S={mode:'table',book:null,skipped:0,name:'',sample:false,cols:[],n:0,pop:null,qi:null,rel:null,checks:{},title:''};
 const MISSING=new Set(['','na','n/a','null','-','—']), NA_TOKENS=new Set(['لا يوجد','لا ينطبق','لا أعرف','لا اعرف']);
 const NPS_RX=/\bnps\b|توصي(?!ل|ات)|يوصي|recommend/i;
@@ -408,7 +408,7 @@ function likert(items){ if(!items.length) return '<p class="muted">لا توجد
   <div class="bars"><div class="lhead"><span>البند (مرتّبة بالمتوسط)</span><span></span><span>المتوسط</span><span>أعلى خيارين</span></div>${rows.map(r=>{ const L=scaleLabels(r.c); return `<div class="lrow"><div class="blab">${esc(r.c.name)}</div><div class="lstack">${r.cnt.map((n,i)=>{ if(!n) return ''; const [bg,cl]=segStyle(i,r.k),p=n/r.xs.length; return `<div class="seg ${cl}" style="flex:${n} 0 0;background:${bg}" data-tip="${esc(L[i])}: ${n} (${pc(p)})">${p>=.09?Math.round(100*p):''}</div>`; }).join('')}</div><div class="lnum">${f(r.mean)}</div><div class="lnum">${pc(r.top,0)}</div></div>`; }).join('')}</div>`; }
 function npsBlock(n){ return `<div class="lstack" style="height:26px">${[['المنتقدون (0–6)',n.d,'var(--neg3)','w'],['المحايدون (7–8)',n.pa,'var(--mid)','m'],['المروّجون (9–10)',n.p,'var(--pos3)','w']].map(([l,p,bg,cl])=>p>0?`<div class="seg ${cl}" style="flex:${p} 0 0;background:${bg}" data-tip="${l}: ${pc(p)}">${Math.round(100*p)}%</div>`:'').join('')}</div>
   <div class="legend"><span><i style="background:var(--neg3)"></i>المنتقدون (0–6)</span><span><i style="background:var(--mid)"></i>المحايدون (7–8)</span><span><i style="background:var(--pos3)"></i>المروّجون (9–10)</span></div>
-  <p>صافي نقاط الترويج <span class="stat">NPS = ${f(n.score,0)}, 95% CI [${f(n.lo,0)}, ${f(n.hi,0)}], n = ${n.n}</span></p>`; }
+  <p>صافي نقاط الترويج <span class="stat">صافي نقاط الترويج = ${f(n.score,0)}، فترة الثقة 95%: [${f(n.lo,0)}, ${f(n.hi,0)}], n = ${n.n}</span></p>`; }
 function hist(xs){ const mn=amin(xs),mx=amax(xs),k=Math.min(12,Math.max(4,Math.ceil(Math.sqrt(xs.length)))),w=(mx-mn)/k||1,b=new Array(k).fill(0); xs.forEach(x=>b[Math.min(k-1,Math.floor((x-mn)/w))]++); const top=Math.max(...b);
   return `<div class="hist">${b.map((n,i)=>`<div style="height:${100*n/top}%" data-tip="${f(mn+i*w,1)} – ${f(mn+(i+1)*w,1)}: ${n}"></div>`).join('')}</div><div class="haxis"><span>${f(mn,1)}</span><span>${f(mx,1)}</span></div>`; }
 const STOP=new Set('في من على الى إلى عن مع هذا هذه ذلك التي الذي ما لا لم لن ان أن إن او أو ثم قد كل كان كانت هو هي هم نحن انا أنا بعد قبل عند حتى اذا إذا بين غير اكثر أكثر جدا جداً و يا the a an and or of to in is are for on with it this that be as at by'.split(' ').map(AR_NORM));
@@ -542,7 +542,7 @@ function insights(){ const st=[],wk=[],df=[],ac=[],cn=[],q=A.q,sc=A.scales,add=(
   items.forEach(it=>{ const ev=`المتوسط ${f(it.m)} من ${it.c.hi}، أعلى خيارين ${pc(it.top,0)}، أدنى خيارين ${pc(it.bot,0)}، n = ${it.n}`;
     if(it.p>=.68&&it.top>=.55) add(st,`«${it.c.name}» بند قوي`,ev);
     else if(it.p<.5||it.bot>=.3) add(wk,`«${it.c.name}» بند ضعيف`,ev); });
-  if(A.nps){ const n=A.nps,ev=`NPS = ${f(n.score,0)}، فترة الثقة 95% من ${f(n.lo,0)} إلى ${f(n.hi,0)}، n = ${n.n}`; if(n.lo>0) add(st,'صافي نقاط الترويج موجب بثقة',ev); else if(n.hi<0) add(wk,'صافي نقاط الترويج سالب بثقة',ev); else add(cn,'صافي نقاط الترويج لا يختلف عن الصفر بثقة كافية',ev); }
+  if(A.nps){ const n=A.nps,ev=`صافي نقاط الترويج = ${f(n.score,0)}، فترة الثقة 95% من ${f(n.lo,0)} إلى ${f(n.hi,0)}، n = ${n.n}`; if(n.lo>0) add(st,'صافي نقاط الترويج موجب بثقة',ev); else if(n.hi<0) add(wk,'صافي نقاط الترويج سالب بثقة',ev); else add(cn,'صافي نقاط الترويج لا يختلف عن الصفر بثقة كافية',ev); }
   /* groups that sit below the rest on significant, non-trivial differences */
   const low=new Map(); A.scan.filter(r=>r.padj<.05&&r.detail&&r.detail.kind==='groups'&&r.esL!=='ضئيل').forEach(r=>{ const g=[...r.detail.rows].sort((a,b)=>a.mean-b.mean)[0],k=r.a+'\u0001'+g.g; if(!low.has(k)) low.set(k,{by:r.a,g:g.g,n:g.n,vars:[]}); low.get(k).vars.push(r.b); });
   const lows=[...low.values()].sort((a,b)=>b.vars.length-a.vars.length).filter((l,i,arr)=>l.vars.length>=2||arr[0].vars.length<2);
@@ -2938,7 +2938,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   // Accepts the text of a project file or an already parsed object; returns a cleaned payload or throws an Error with an Arabic message.
   function parsePayload(input){
     let p = input;
-    if (typeof input === 'string') { try { p = JSON.parse(input.replace(/^\uFEFF/, '')); } catch (e) { throw new Error('الملف ليس بصيغة JSON سليمة'); } }
+    if (typeof input === 'string') { try { p = JSON.parse(input.replace(/^\uFEFF/, '')); } catch (e) { throw new Error('الملف ليس ملف بيانات سليماً'); } }
     if (!isObj(p) || p.app !== 'mostabeen' || p.kind !== 'project') throw new Error('هذا ليس ملف مشروع من مستبين');
     if (!(p.version >= 1) || p.version > VERSION) throw new Error('ملف المشروع من إصدار أحدث لا يقرؤه هذا الإصدار');
     const out = { app: 'mostabeen', kind: 'project', version: VERSION, savedAt: str(p.savedAt, 40), mode: p.mode === 'doc' ? 'doc' : 'table' };
@@ -2979,7 +2979,10 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   const tableRows = p => [p.table.headers.slice()].concat(p.table.rows.map(r => r.slice()));
 
   /* ---------- report model: plain text and numbers taken from the analysis objects ---------- */
-  const insOf = I => ({ cn: (I && I.cn) || [], st: (I && I.st) || [], wk: (I && I.wk) || [], df: (I && I.df) || [], ac: (I && I.ac) || [] });
+  // The core writes «NPS» in some lines; reports show the Arabic name.
+  const arNps = x => String(x == null ? '' : x).replace(/\bNPS\b/g, 'صافي نقاط الترويج');
+  const insL = a => (a || []).map(x => Object.assign({}, x, { t: arNps(x.t), e: arNps(x.e) }));
+  const insOf = I => ({ cn: insL(I && I.cn), st: insL(I && I.st), wk: insL(I && I.wk), df: insL(I && I.df), ac: insL(I && I.ac) });
   // ctx: { S, A, MANUAL, findings: [plain strings], date }
   function tableModel(ctx){
     const { S, A } = ctx, MAN = ctx.MANUAL || [], q = A.q, prob = !!(S.checks && S.checks.prob), m = moe(S.n, S.pop);
@@ -3041,7 +3044,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
       sub: `تقرير تحليل مستند · ${ctx.date}${D.sample ? ' · مستند تجريبي' : ''}`,
       findings: [], ins: insOf(a.ins), dfTitle: 'الخلل في المستند',
       card: [
-        ['النوع', D.kind + (D.pages ? ' · ' + D.pages + ' صفحة' : '')],
+        ['النوع', ({ Word: 'وورد', PowerPoint: 'باوربوينت', Text: 'نص', HTML: 'صفحة ويب', Excel: 'إكسل' }[D.kind] || D.kind) + (D.pages ? ' · ' + D.pages + ' صفحة' : '')],
         ['الحجم', `${a.words} كلمة · ${a.sents.length} جملة · ${a.paras.length} فقرة`],
         ['البنية', `${a.heads.length} عنوان · ${(D.tables || []).length} جدول`],
         ['وسيط طول الجملة', `${num(a.medS, 0)} كلمة`],
@@ -3386,7 +3389,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
       if (sec.pairs.length) { none(s, sec.pairs.slice(0, 6).map(([k, v]) => k + ': ' + v).join(' · '), { x: X0, y, w: CW, h: .5, fontSize: 14, color: INK }); y += .6; }
       const t = sec.tables[0];
       if (t) { const rows = t.table.rows.slice(0, MAX_SLIDE_ROWS); table(s, Object.assign({}, t.table, { rows }), { clip: 70, fontSize: 10.5, pos: { y } });
-        const more = t.table.rows.length > rows.length ? `يعرض الجدول ${rows.length} من ${t.table.rows.length} صفاً؛ التفاصيل كاملة في تقرير Word.` : sec.intro;
+        const more = t.table.rows.length > rows.length ? `يعرض الجدول ${rows.length} من ${t.table.rows.length} صفاً؛ التفاصيل كاملة في تقرير وورد.` : sec.intro;
         if (more) none(s, more, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 11 }); }
       else if (sec.bullets.length) bullets(s, sec.bullets.slice(0, 7), { x: X0, y, w: CW, h: 6.6 - y, fontSize: 15 });
       else if (sec.intro) none(s, sec.intro, { x: X0, y, w: CW, h: .5 }); };
@@ -3394,7 +3397,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
       const k = slide('أبرز النتائج'); bullets(k, m.findings.slice(0, 6), { x: X0, y: 1.35, w: CW, h: 5.4, fontSize: 16 });
       const f = slide('الملفات'), rows = m.files.rows.slice(0, MAX_SLIDE_ROWS);
       if (rows.length) { table(f, Object.assign({}, m.files, { rows }), { clip: 60, fontSize: 11 });
-        if (m.files.rows.length > rows.length) none(f, `يعرض الجدول ${rows.length} من ${m.files.rows.length} ملفاً؛ القائمة كاملة في تقرير Word.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
+        if (m.files.rows.length > rows.length) none(f, `يعرض الجدول ${rows.length} من ${m.files.rows.length} ملفاً؛ القائمة كاملة في تقرير وورد.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
       else none(f, 'لا توجد ملفات محلّلة.', { x: X0, y: 1.4, w: CW, h: .6 });
       (m.extra || []).forEach(extraSlide);
       bullets(slide('حدود التحليل'), m.limits.slice(0, 8), { x: X0, y: 1.35, w: CW, h: 5.2, fontSize: 15 });
@@ -3417,7 +3420,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
       if (m.items) { const c = m.items.chart, s = slide(c.title + (c.partial ? ' · أعلى ستة وأدنى ستة' : ''));
         s.addChart(pres.ChartType.bar, [{ name: 'المتوسط', labels: c.labels, values: c.values }], { x: X0, y: 1.3, w: CW, h: 5.5, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [ACC], showLegend: false, showValue: true, dataLabelFormatCode: '0.00', dataLabelFontSize: 10, catAxisLabelFontFace: FF, catAxisLabelFontSize: 11, valAxisLabelFontSize: 10, valAxisMinVal: 0, valAxisMaxVal: c.max }); }
       if (m.nps) { const n = m.nps, s = slide('صافي نقاط الترويج');
-        s.addChart(pres.ChartType.doughnut, [{ name: 'NPS', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: FF, legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
+        s.addChart(pres.ChartType.doughnut, [{ name: 'صافي نقاط الترويج', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: FF, legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
         s.addText(num(n.score, 0), Object.assign({}, T, { x: X0 + CW * .58, y: 2.2, w: CW * .42, h: 1.3, fontSize: 66, bold: true, color: ACC, align: 'center', rtlMode: false }));
         s.addText(`فترة الثقة 95%: من ${num(n.lo, 0)} إلى ${num(n.hi, 0)} · n = ${n.n}`, Object.assign({}, T, { x: X0 + CW * .58, y: 3.6, w: CW * .42, h: .5, fontSize: 14, color: SOFT, align: 'center' }));
         s.addText(clip(n.name, 120), Object.assign({}, T, { x: X0 + CW * .58, y: 4.2, w: CW * .42, h: 1, fontSize: 13, color: SOFT, align: 'center', valign: 'top' })); }
@@ -3507,7 +3510,7 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
   }
   async function model(){
     if (inCorpus()) { const c = await corpusData(); return applyBrand(Object.assign(corpusModel({ data: c.data, integrity: c.integrity, failed: c.failed, date: today() }), { font }), brand); }
-    const m = inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain), date: today() });
+    const m = inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain).map(x => x.replace(/\bNPS\b/g, 'صافي نقاط الترويج')), date: today() });
     m.extra = await gatherExtras(); m.font = font;
     return applyBrand(m, brand);
   }
@@ -3650,7 +3653,7 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
   // Branding form. px is the id prefix of the panel ('export' or 'cexport'); values live in `brand` and are saved with the project.
   function brandView(px){
     const b = brand, inp = (k, lbl, ph, type) => `<label for="${px}-b-${k}" class="small" style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 200px">${lbl}<input type="${type || 'text'}" id="${px}-b-${k}" value="${esc(b[k])}" placeholder="${esc(ph || '')}" maxlength="200" style="width:100%;box-sizing:border-box"></label>`;
-    return `<div class="sheet"><header><h2>هوية التقرير</h2><span class="muted small">تظهر في Word وPowerPoint وHTML وتُحفظ في ملف المشروع</span></header>
+    return `<div class="sheet"><header><h2>هوية التقرير</h2><span class="muted small">تظهر في تقرير وورد وعرض باوربوينت وتقرير صفحة الويب وتُحفظ في ملف المشروع</span></header>
       <div class="row" style="gap:10px;align-items:flex-end">${inp('org', 'اسم الجهة', 'مثال: إدارة الموارد البشرية')}${inp('title', 'عنوان التقرير', (inCorpus() ? 'تقرير الملفات المتعددة' : inDoc() ? String(D && D.name || '') : S.title || 'تقرير الاستبانة'))}</div>
       <div class="row" style="gap:10px;align-items:flex-end;margin-top:8px">${inp('author', 'إعداد', 'اسم المعدّ أو الفريق')}${inp('date', 'تاريخ التقرير', '', 'date')}
         <label for="${px}-b-conf" class="small" style="display:flex;flex-direction:column;gap:4px;flex:1 1 160px">درجة السرية<select id="${px}-b-conf">${CONF.map(c => `<option value="${c}"${c === b.conf ? ' selected' : ''}>${c || 'بلا تصنيف'}</option>`).join('')}</select></label></div>
@@ -3676,15 +3679,15 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
   function cview(){
     const api = (typeof MB !== 'undefined' && MB.api) || {}, has = !!(api.corpus && typeof api.corpus.current === 'function');
     const dis = working || !has ? ' disabled' : '', lbl = (k, t) => working === k ? 'جارٍ تجهيز الملف…' : t;
-    return `<div class="sheet"><header><h2>تصدير تقرير الملفات المتعددة</h2><span class="muted small">Word وPowerPoint وJSON</span></header>
+    return `<div class="sheet"><header><h2>تصدير تقرير الملفات المتعددة</h2><span class="muted small">تقرير وورد وعرض باوربوينت وتقرير صفحة ويب وملف بيانات</span></header>
       ${has ? '' : '<p class="muted">تحليل الملفات المتعددة غير متاح في هذه النسخة، فلا يوجد ما يُصدَّر.</p>'}
-      <div class="row"><button id="cexport-docx" class="primary"${dis}>${lbl('docx', 'تنزيل تقرير Word (.docx)')}</button>
-      <button id="cexport-pptx"${dis}>${lbl('pptx', 'تنزيل عرض PowerPoint (.pptx)')}</button>
-      <button id="cexport-html"${dis}>${lbl('html', 'تنزيل تقرير HTML')}</button>
-      <button id="cexport-json"${dis}>${lbl('json', 'تنزيل النتائج (.json)')}</button></div>
+      <div class="row"><button id="cexport-docx" class="primary"${dis}>${lbl('docx', 'تنزيل تقرير وورد')}</button>
+      <button id="cexport-pptx"${dis}>${lbl('pptx', 'تنزيل عرض باوربوينت')}</button>
+      <button id="cexport-html"${dis}>${lbl('html', 'تنزيل تقرير صفحة ويب')}</button>
+      <button id="cexport-json"${dis}>${lbl('json', 'تنزيل النتائج (ملف بيانات)')}</button></div>
       <div class="row" style="margin-top:10px">${fontSel('cexport-font')}</div>
       <p class="small" style="margin-top:10px">يتضمن التقرير: قائمة الملفات بنوعها ودرجتها وتقديرها وأشد نقطة ضعف فيها، والبطاقة الإجمالية، ومؤشرات السلامة عند توفرها، وحدود التحليل.</p>
-      <p class="muted small">يُبنى على جهازك دون إنترنت. ملف JSON يحمل النتائج والبطاقات فقط دون البيانات الخام، لكن أسماء الملفات والأدلة المقتبسة قد تكشف معلومات شخصية: راجعه قبل مشاركته. الخط ${font} يجب أن يكون مثبتاً على جهاز القارئ.</p></div>${brandView('cexport')}`;
+      <p class="muted small">يُبنى على جهازك دون إنترنت. ملف البيانات يحمل النتائج والبطاقات فقط دون البيانات الخام، لكن أسماء الملفات والأدلة المقتبسة قد تكشف معلومات شخصية: راجعه قبل مشاركته. الخط ${font} يجب أن يكون مثبتاً على جهاز القارئ.</p></div>${brandView('cexport')}`;
   }
   function view(){
     if (inCorpus()) return cview();
@@ -3706,12 +3709,12 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
           <div class="row" style="margin-top:10px"><button id="export-restore" class="primary">استعادة الجلسة المحفوظة</button><button id="export-forget">حذف الجلسة المحفوظة</button></div>`
           : '<p class="small muted">لا توجد جلسة محفوظة على هذا الجهاز.</p>'}`;
     return `<div class="sheet"><header><h2>تصدير التقرير</h2><span class="muted small">${doc ? 'تقرير المستند' : 'تقرير الاستبانة'}</span></header>
-      <div class="row"><button id="export-docx" class="primary"${working ? ' disabled' : ''}>${working === 'docx' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير Word (.docx)'}</button>
-      <button id="export-pptx"${working ? ' disabled' : ''}>${working === 'pptx' ? 'جارٍ تجهيز الملف…' : 'تنزيل عرض PowerPoint (.pptx)'}</button>
-      <button id="export-html"${working ? ' disabled' : ''}>${working === 'html' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير HTML'}</button></div>
+      <div class="row"><button id="export-docx" class="primary"${working ? ' disabled' : ''}>${working === 'docx' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير وورد'}</button>
+      <button id="export-pptx"${working ? ' disabled' : ''}>${working === 'pptx' ? 'جارٍ تجهيز الملف…' : 'تنزيل عرض باوربوينت'}</button>
+      <button id="export-html"${working ? ' disabled' : ''}>${working === 'html' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير صفحة ويب'}</button></div>
       <div class="row" style="margin-top:10px">${fontSel('export-font')}</div>
-      <p class="small" style="margin-top:10px">يتضمن ملف Word: ${contents} عرض PowerPoint موجز، وفيه ${doc ? 'رسم بياني لأكثر المفردات تكراراً' : 'رسم بياني لمتوسطات البنود وآخر لصافي نقاط الترويج عند وجودهما'}.</p>
-      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. يعمل دون إنترنت. ملف Word جداول ونص بلا رسوم، ولا يشمل الترجيح. ${extrasNote()} الخط ${font}، وهو مثبت عادةً في Windows وmacOS، ويعتمد الشكل النهائي على خطوط جهاز القارئ. راجع الملف قبل إرساله. تقرير HTML ملف واحد يُفتح في أي متصفح دون إنترنت، بالمحتوى نفسه لملف Word.</p></div>
+      <p class="small" style="margin-top:10px">يتضمن تقرير وورد: ${contents} عرض باوربوينت موجز، وفيه ${doc ? 'رسم بياني لأكثر المفردات تكراراً' : 'رسم بياني لمتوسطات البنود وآخر لصافي نقاط الترويج عند وجودهما'}.</p>
+      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. يعمل دون إنترنت. تقرير وورد جداول ونص بلا رسوم، ولا يشمل الترجيح. ${extrasNote()} الخط ${font}، وهو مثبت عادةً في نظامَي ويندوز وماك، ويعتمد الشكل النهائي على خطوط جهاز القارئ. راجع الملف قبل إرساله. تقرير صفحة الويب ملف واحد يُفتح في أي متصفح دون إنترنت، بالمحتوى نفسه لتقرير وورد.</p></div>
     ${brandView('export')}
     <div class="sheet"><header><h2>ملف المشروع</h2><span class="muted small">لمتابعة العمل لاحقاً أو على جهاز آخر</span></header>
       <p>يحفظ ملف المشروع ${what}، ومعه هوية التقرير، و${doc ? 'ما أكّدته في قائمة الامتثال' : 'أنواع الأعمدة التي عدّلتها، وبنود الثبات، والمعرّفات شبه المباشرة، وحجم المجتمع، وعنوان التقرير، وما أكّدته في قائمة الامتثال'}.</p>
@@ -3722,7 +3725,7 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
       <p class="muted small" style="margin-top:10px">فتح مشروع يستبدل ما في الصفحة الآن. يُعاد التحليل من البيانات عند الفتح، فلا تُحفظ النتائج نفسها. لا يُحفظ ما ضُبط داخل التبويبات الإضافية (مثل النماذج أو الترجيح)، ولا أوراق ملف Excel الأخرى.</p></div>
     <div class="sheet"><header><h2>الحفظ التلقائي على هذا الجهاز</h2><span class="muted small">اختياري، ومتوقف ما لم تفعّله</span></header>
       ${auto}
-      <p class="muted small" style="margin-top:10px">تُحفظ نسخة واحدة في تخزين هذا المتصفح (IndexedDB) وتحتوي البيانات الخام نفسها. لا تفعّله على جهاز مشترك. قد يمسح المتصفح هذا التخزين دون إنذار، فلا تعتمد عليه بديلاً عن ملف المشروع.</p></div>`;
+      <p class="muted small" style="margin-top:10px">تُحفظ نسخة واحدة في قاعدة التخزين الداخلية لهذا المتصفح وتحتوي البيانات الخام نفسها. لا تفعّله على جهاز مشترك. قد يمسح المتصفح هذا التخزين دون إنذار، فلا تعتمد عليه بديلاً عن ملف المشروع.</p></div>`;
   }
   function click(t){
     if (!t || !t.id || !/^c?export-/.test(t.id)) return false;
@@ -5995,6 +5998,7 @@ ${body}${appendix}</main></body></html>`;
   /* ================= pure helpers (exported for tests) ================= */
   const LIMIT_FILES = 5000, LIMIT_BYTES = 2 * 1024 ** 3, BIG_ROWS = 50000;
   const SEV = ['', 'طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'], DEG = ['', 'ضعيف جداً', 'ضعيف', 'متوسط', 'قوي', 'قوي جداً'];
+  const STATUS_AR = { ok: 'سليم', error: 'خطأ', empty: 'فارغ' };
   const TYPE_AR = { table: 'جدول', doc: 'مستند', html: 'صفحة ويب', image: 'صورة', skipped: 'متخطّى' };
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const fmtBytes = b => !isFinite(b) ? '—' : b < 1024 ? b + ' بايت' : b < 1048576 ? (b / 1024).toFixed(1) + ' ك.ب' : b < 1073741824 ? (b / 1048576).toFixed(1) + ' م.ب' : (b / 1073741824).toFixed(2) + ' غ.ب';
@@ -6317,7 +6321,9 @@ ${body}${appendix}</main></body></html>`;
         if (/\.zip$/i.test(f.name)){
           progress(0, files.length, 'جارٍ فك الأرشيف: ' + p); await tick();
           try { await MB.lib('jszip'); } catch (e) { skippedZip.push({ path: p, reason: 'تعذّر تحميل مكتبة فك الضغط من ملفات التطبيق' }); continue; }
-          const z = await expandZip(JSZip, await f.arrayBuffer(), p, 0, budget);
+          // An unreadable archive (permissions, file moved after selection) is listed as skipped; it never stops the whole load.
+          let buf; try { buf = await f.arrayBuffer(); } catch (e) { skippedZip.push({ path: p, reason: 'تعذّرت قراءة الأرشيف من القرص (صلاحيات أو نُقل الملف بعد اختياره)' }); continue; }
+          const z = await expandZip(JSZip, buf, p, 0, budget);
           z.files.forEach(e => flat.push({ file: mkFile(e.bytes, e.path), path: e.path, fromZip: true })); skippedZip.push(...z.skipped);
           if (z.stopped){ notes.push(z.stopped + ' توقّف فك الأرشيف عند هذا الحد.'); break; }
         } else { const lim = checkLimits(budget.files + 1, budget.bytes + f.size); if (!lim.ok){ notes.push(lim.msg + ' حُلّلت الملفات حتى هذا الحد.'); break; } budget.files++; budget.bytes += f.size; flat.push({ file: f, path: p }); }
@@ -6498,7 +6504,7 @@ ${body}${appendix}</main></body></html>`;
       <div class="tile"><span class="k">صور</span><span class="v num">${a.by.image}</span><span class="s">متخطّى: <span class="num">${a.by.skipped}</span></span></div>
       <div class="tile"><span class="k">الصفحات</span><span class="v num">${a.pages}</span><span class="s">للمستندات ذات الصفحات</span></div>
       <div class="tile"><span class="k">الكلمات</span><span class="v num">${a.words}</span><span class="s">صور داخل المستندات: <span class="num">${a.images - a.by.image}</span></span></div></div></div>
-      <p class="muted small">الدرجة الكلية متوسط درجات الملفات المحلَّلة (0–100): A من 85، B من 70، C من 55، D من 40، وما دونها E. ${fb ? 'بعض الدرجات تقدير مبسّط من فحوص الامتثال الآلية لأن وحدة التقييم غير متاحة. ' : ''}تقيس الخصائص القابلة للعدّ ولا تحكم على صحة المضمون.</p>
+      <p class="muted small">${C.card && C.card.overall != null ? `الدرجة الكلية متوسط مرجّح بحجم الملف (الوزن 1 + log10(1 + الحجم بالبايت)) لدرجات الملفات المحلَّلة${C.card.uncapped != null && C.card.uncapped > C.card.overall ? `، ثم سُقّفت من <span class="num">${num(C.card.uncapped)}</span> بسبب إخفاق حرج في بعض الملفات` : ''}؛ المتوسط البسيط دون ترجيح <span class="num">${num(a.overall)}</span>، وهو ما تعرضه شجرة المجلدات` : 'الدرجة الكلية متوسط بسيط لدرجات الملفات المحلَّلة'} (0–100): A من 85، B من 70، C من 55، D من 40، وما دونها E. ${fb ? 'بعض الدرجات تقدير مبسّط من فحوص الامتثال الآلية لأن وحدة التقييم غير متاحة. ' : ''}تقيس الخصائص القابلة للعدّ ولا تحكم على صحة المضمون.</p>
       ${a.by.image ? `<div class="row"><button type="button" id="corpus-ocr">${C.ocrDone ? 'أعد ' : ''}التعرّف الضوئي على نص كل الصور (${a.by.image})</button><span class="muted small">معطّل افتراضياً لأنه بطيء؛ يعمل محلياً.</span></div>` : ''}</div>
       <div class="grid2"><div class="sheet"><h3>الأقوى</h3>${a.strongest.length ? `<ol class="clean">${a.strongest.map(x => `<li>${pathCell(x.path)} ${gradePill(x.card.grade, x.card.overall)}</li>`).join('')}</ol>` : '<p class="muted">لا ملفات مقيَّمة.</p>'}</div>
       <div class="sheet"><h3>الأضعف</h3>${a.weakest.length ? `<ol class="clean">${a.weakest.map(x => `<li>${pathCell(x.path)} ${gradePill(x.card.grade, x.card.overall)}</li>`).join('')}</ol>` : '<p class="muted">لا ملفات مقيَّمة.</p>'}</div></div>
@@ -6579,11 +6585,16 @@ ${body}${appendix}</main></body></html>`;
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   function download(kind){
     if (kind === 'html') return saveFile('mostabeen-corpus-report.html', '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير المجموعة</title><style>' + ((document.getElementById('app-style') || {}).textContent || '') + '</style></head><body><div class="wrap" dir="rtl"><div class="paper">' + reportHTML() + '</div></div></body></html>', 'text/html');
-    if (kind === 'json'){ const j = { format: 'mostabeen-corpus', version: 1, at: C.at, sample: !!C.sample, notes: C.notes, totals: { ...C.agg, strongest: C.agg.strongest.map(x => x.path), weakest: C.agg.weakest.map(x => x.path) }, corpusCard: C.card || null,
-      summary: C.summary, gaps: C.gaps, duplicates: { exact: C.dup.exact.map(g => g.map(x => ({ path: x.path, sha256: x.hash }))), near: C.dup.near, passages: C.dup.passages, flags: C.dup.flags },
-      items: C.items.map(x => ({ path: x.path, type: x.type, size: x.size, sha256: x.hash, status: x.status, reason: x.reason, stats: x.stats, notes: x.notes, card: x.card, flags: x.flags, checks: x.checks })) };
+    if (kind === 'json'){
+      // Arabic keys throughout this module's own structure; cards and flags from the scoring and integrity modules keep their contract keys.
+      const a = C.agg, tot = { 'عدد_الملفات': a.n, 'المحلَّلة': a.analysed, 'حسب_النوع': Object.fromEntries(Object.entries(a.by).map(([k, v]) => [TYPE_AR[k] || k, v])), 'الصفحات': a.pages, 'الكلمات': a.words, 'الصفوف': a.rows, 'الصور': a.images, 'الحجم_بالبايت': a.bytes,
+        'المتوسط_البسيط': a.overall, 'التقدير': a.grade, 'الدرجة_الكلية': C.card && C.card.overall != null ? C.card.overall : a.overall, 'الأقوى': a.strongest.map(x => x.path), 'الأضعف': a.weakest.map(x => x.path),
+        'المجلدات': a.folders.map(f => ({ 'المسار': f.path, 'العمق': f.depth, 'عدد_الملفات': f.n, 'المتوسط': f.overall, 'التقدير': f.grade })) };
+      const j = { 'الصيغة': 'mostabeen-corpus', 'الإصدار': 2, 'التاريخ': C.at, 'ملفات_تجريبية': !!C.sample, 'تنبيهات': C.notes, 'المجاميع': tot, 'بطاقة_المجموعة': C.card || null,
+        'الملخص': C.summary, 'الفجوات': C.gaps, 'التكرار': { 'نسخ_متطابقة': C.dup.exact.map(g => g.map(x => ({ 'المسار': x.path, 'البصمة_SHA256': x.hash }))), 'شبه_متطابقة': C.dup.near.map(p => ({ 'الأول': p.a, 'الثاني': p.b, 'التشابه': p.j, 'ملاحظة': p.note || '' })), 'مقاطع_مشتركة': C.dup.passages.map(p => ({ 'الأول': p.a, 'الثاني': p.b, 'عدد_المقاطع': p.shared, 'المقطع': p.excerpt })), 'مؤشرات': C.dup.flags },
+        'الملفات': C.items.map(x => ({ 'المسار': x.path, 'النوع': TYPE_AR[x.type] || x.type, 'الحجم_بالبايت': x.size, 'البصمة_SHA256': x.hash, 'الحالة': STATUS_AR[x.status] || x.status, 'السبب': x.reason, 'الإحصاءات': x.stats, 'ملاحظات': x.notes, 'البطاقة': x.card, 'المؤشرات': x.flags, 'الفحوص': x.checks })) };
       return saveFile('mostabeen-corpus.json', JSON.stringify(j, null, 2), 'application/json'); }
-    const rows = [['المسار', 'النوع', 'الحجم (بايت)', 'التقدير', 'الدرجة', 'أبرز مشكلة', 'الشدة', 'الحالة', 'SHA-256']].concat(C.items.map(x => { const t = topIssue(x); return [x.path, TYPE_AR[x.type], x.size, x.card && x.card.grade || '', x.card && x.card.overall != null ? x.card.overall.toFixed(1) : '', t ? t.t : '', t ? t.severity : '', x.reason || x.status, x.hash || '']; }));
+    const rows = [['المسار', 'النوع', 'الحجم (بايت)', 'التقدير', 'الدرجة', 'أبرز مشكلة', 'الشدة', 'الحالة', 'البصمة (SHA-256)']].concat(C.items.map(x => { const t = topIssue(x); return [x.path, TYPE_AR[x.type], x.size, x.card && x.card.grade || '', x.card && x.card.overall != null ? x.card.overall.toFixed(1) : '', t ? t.t : '', t ? t.severity : '', x.reason || STATUS_AR[x.status] || x.status, x.hash || '']; }));
     saveFile('mostabeen-corpus-files.csv', '﻿' + rows.map(r => r.map(cell).join(',')).join('\n'), 'text/csv');
   }
 
@@ -7237,7 +7248,79 @@ ${body}${appendix}</main></body></html>`;
   function ocrDoc(pages, base){ const blocks = []; pages.forEach((t, i) => { (t || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(s => s.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).forEach(s => blocks.push({ t: 'p', text: s, page: i + 1 })); });
     return { name: (base && base.name) || 'مستند', kind: 'PDF (نص ضوئي)', blocks, tables: [], pages: pages.length, meta: base && base.meta || null, ocr: true }; }
 
-  const pure = { lumaOf, laplacianVar, noiseSigma, colorfulness, metrics, dominantColors, boxResizeLuma, phash, hamming, elaStats, parseTiff, readMeta, sniff, issuesFor, duplicates, ocrDoc, pctl, ELA_T, T };
+  /* ---------- OCR preprocessing and layout (pure; gray images are {data:Uint8Array|Uint8ClampedArray,width,height}) ---------- */
+  const grayOf = img => { const n = img.width * img.height, d = img.data, g = new Uint8ClampedArray(n); for (let i = 0; i < n; i++) g[i] = .299 * d[4*i] + .587 * d[4*i+1] + .114 * d[4*i+2]; return { data: g, width: img.width, height: img.height }; };
+  // Linear stretch so the 1st..99th luma percentiles span 0..255 (fixes washed-out, low-contrast scans).
+  function stretch(g){ const h = new Uint32Array(256), d = g.data, n = d.length; for (let i = 0; i < n; i++) h[d[i]]++;
+    let lo = 0, hi = 255, c = 0; for (; lo < 255; lo++){ c += h[lo]; if (c > n * .01) break; } c = 0; for (; hi > 0; hi--){ c += h[hi]; if (c > n * .01) break; }
+    if (hi - lo < 8) return g; const o = new Uint8ClampedArray(n), k = 255 / (hi - lo); for (let i = 0; i < n; i++) o[i] = (d[i] - lo) * k; return { data: o, width: g.width, height: g.height }; }
+  // Otsu (1979) global threshold.
+  function otsu(g){ const h = new Float64Array(256), d = g.data, n = d.length; for (let i = 0; i < n; i++) h[d[i]]++;
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * h[i]; let sB = 0, wB = 0, best = -1, t = 127;
+    for (let i = 0; i < 256; i++){ wB += h[i]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += i * h[i]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best){ best = v; t = i; } } return t; }
+  // Sauvola (2000) adaptive threshold with integral images: T = m * (1 + k (s/R - 1)). Output 0 (ink) / 255 (paper).
+  function sauvola(g, win = 25, k = .2, R = 128){ const w = g.width, h = g.height, d = g.data, W = w + 1, I = new Float64Array(W * (h + 1)), I2 = new Float64Array(W * (h + 1));
+    for (let y = 0; y < h; y++){ let r = 0, r2 = 0; for (let x = 0; x < w; x++){ const v = d[y * w + x]; r += v; r2 += v * v; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + r; I2[(y + 1) * W + x + 1] = I2[y * W + x + 1] + r2; } }
+    const o = new Uint8ClampedArray(w * h), hw = win >> 1;
+    for (let y = 0; y < h; y++){ const y0 = Math.max(0, y - hw), y1 = Math.min(h, y + hw + 1); for (let x = 0; x < w; x++){ const x0 = Math.max(0, x - hw), x1 = Math.min(w, x + hw + 1), a = (x1 - x0) * (y1 - y0);
+      const s = I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0], s2 = I2[y1 * W + x1] - I2[y0 * W + x1] - I2[y1 * W + x0] + I2[y0 * W + x0], m = s / a, sd = Math.sqrt(Math.max(0, s2 / a - m * m));
+      o[y * w + x] = d[y * w + x] > m * (1 + k * (sd / R - 1)) ? 255 : 0; } }
+    return { data: o, width: w, height: h }; }
+  // 3x3 median (removes salt-and-pepper noise, keeps stroke edges).
+  function median3(g){ const w = g.width, h = g.height, d = g.data, o = new Uint8ClampedArray(d), a = new Array(9);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++){ let k = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) a[k++] = d[(y + j) * w + x + i]; a.sort((p, q) => p - q); o[y * w + x] = a[4]; }
+    return { data: o, width: w, height: h }; }
+  // Median height of text lines from the row-ink profile of a binarised image (px); null when no lines are found.
+  function lineHeight(g, t){ const w = g.width, h = g.height, d = g.data, rows = new Float64Array(h); t = t == null ? otsu(g) : t;
+    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] < t) c++; rows[y] = c > w * .5 ? 0 : c; }
+    const mx = Math.max(...rows), runs = []; let s = -1; for (let y = 0; y <= h; y++){ const on = y < h && rows[y] > mx * .03; if (on && s < 0) s = y; if (!on && s >= 0){ if (y - s >= 3) runs.push(y - s); s = -1; } }
+    if (!runs.length) return null; runs.sort((a, b) => a - b); return runs[runs.length >> 1]; }
+  // Skew angle (degrees) maximising the variance of the row-ink projection (Postl 1986), searched in [-max, max].
+  function skewAngle(g, max = 6, step = .25){ const w = g.width, h = g.height, d = g.data, t = otsu(g), pts = [];
+    const sub = Math.max(1, Math.round(Math.sqrt(w * h / 3e5))); for (let y = 0; y < h; y += sub) for (let x = 0; x < w; x += sub) if (d[y * w + x] < t) pts.push(x, y);
+    if (pts.length < 40) return 0; const cx = w / 2, cy = h / 2, score = a => { const r = a * Math.PI / 180, s = Math.sin(r), c = Math.cos(r), bins = new Map();
+      for (let i = 0; i < pts.length; i += 2){ const b = Math.round(((pts[i + 1] - cy) * c - (pts[i] - cx) * s) / sub); bins.set(b, (bins.get(b) || 0) + 1); } let v = 0; bins.forEach(n => v += n * n); return v; };
+    let best = 0, bs = score(0); for (let a = -max; a <= max + 1e-9; a += step){ const v = score(a); if (v > bs * 1.0001){ bs = v; best = a; } }
+    for (let a = best - step; a <= best + step + 1e-9; a += step / 5){ const v = score(a); if (v > bs){ bs = v; best = a; } } return Math.round(best * 100) / 100; }
+  // Reading order rebuilt from Tesseract word boxes: duplicate boxes (same place, IoU > .5) keep the more confident word;
+  // words are grouped into visual lines by vertical overlap; a line is cut where the horizontal gap exceeds ~2 text heights
+  // (column gutter or table cell); segments are assigned to columns found from the x-projection, columns are read
+  // right-to-left for Arabic pages (left-to-right otherwise), lines top-to-bottom; inside a right-to-left line words go
+  // right-to-left and runs of Latin/digit words keep their left-to-right order. Repeated lines are dropped.
+  const isRTLw = t => /[\u0590-\u08ff\ufb1d-\ufefc]/.test(t);
+  function readingOrder(words, rtl = true){ let W = (words || []).filter(w => w && w.bbox && w.text && w.text.trim()).map(w => ({ text: w.text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, c: w.confidence || 0 })).filter(w => w.text);
+    if (!W.length) return { text: '', columns: 0 };
+    const iou = (a, b) => { const ix = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), iy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0); if (ix <= 0 || iy <= 0) return 0; const I = ix * iy; return I / ((a.x1 - a.x0) * (a.y1 - a.y0) + (b.x1 - b.x0) * (b.y1 - b.y0) - I); };
+    W.sort((a, b) => b.c - a.c); const keep = []; W.forEach(w => { if (!keep.some(k => iou(k, w) > .5)) keep.push(w); }); W = keep;
+    const hs = W.map(w => w.y1 - w.y0).sort((a, b) => a - b), H = hs[hs.length >> 1] || 10;
+    // lines by vertical overlap (word centre inside a line band)
+    W.sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1)); const lines = [];
+    W.forEach(w => { const cy = (w.y0 + w.y1) / 2, l = lines.find(l => cy >= l.y0 - .15 * H && cy <= l.y1 + .15 * H && Math.min(l.y1, w.y1) - Math.max(l.y0, w.y0) > .3 * Math.min(l.y1 - l.y0, w.y1 - w.y0));
+      if (l){ l.w.push(w); l.y0 = Math.min(l.y0, w.y0); l.y1 = Math.max(l.y1, w.y1); } else lines.push({ y0: w.y0, y1: w.y1, w: [w] }); });
+    // segments: cut each line at wide gaps
+    const segs = []; lines.forEach(l => { const ws = l.w.sort((a, b) => a.x0 - b.x0); let cur = [ws[0]];
+      for (let i = 1; i <= ws.length; i++){ if (i < ws.length && ws[i].x0 - ws[i - 1].x1 <= 2 * H) cur.push(ws[i]); else { segs.push({ x0: Math.min(...cur.map(w => w.x0)), x1: Math.max(...cur.map(w => w.x1)), y0: Math.min(...cur.map(w => w.y0)), y1: Math.max(...cur.map(w => w.y1)), w: cur }); if (i < ws.length) cur = [ws[i]]; } } });
+    // columns: gaps in the x-projection of all segments (only if every segment fits inside one column)
+    const X0 = Math.min(...segs.map(s => s.x0)), X1 = Math.max(...segs.map(s => s.x1)), cov = new Uint16Array(X1 - X0 + 2); segs.forEach(s => { for (let x = s.x0; x < s.x1; x++) cov[x - X0]++; });
+    const cols = []; let st = -1; for (let x = 0; x < cov.length; x++){ if (cov[x] && st < 0) st = x; if (!cov[x] && st >= 0){ let e = x; while (e < cov.length && !cov[e]) e++; if (e - x >= 1.5 * H || e >= cov.length){ cols.push([st + X0, x + X0]); st = -1; } x = e - 1; } }
+    if (st >= 0) cols.push([st + X0, cov.length + X0]);
+    const colOf = s => Math.max(0, cols.findIndex(([a, b]) => s.x0 >= a - 1 && s.x1 <= b + 1));
+    // A table looks like many lines cut into the same number of segments: then read row by row instead of column by column.
+    const multiSeg = lines.length > 1 && segs.length >= lines.length * 1.8 && W.length / segs.length < 2.5, useCols = cols.length > 1 && !multiSeg;
+    const ordX = (a, b) => rtl ? b.x1 - a.x1 : a.x0 - b.x0, out = [];
+    const lineText = ws => { const r = rtl ? [...ws].sort((a, b) => b.x1 - a.x1) : [...ws].sort((a, b) => a.x0 - b.x0); if (!rtl) return r.map(w => w.text).join(' ');
+      const res = []; for (let i = 0; i < r.length;){ if (isRTLw(r[i].text)){ res.push(r[i].text); i++; continue; } let j = i; while (j < r.length && !isRTLw(r[j].text)) j++; res.push(...r.slice(i, j).reverse().map(w => w.text)); i = j; } return res.join(' '); };
+    if (useCols){ const order = cols.map((_, i) => i).sort((a, b) => rtl ? cols[b][0] - cols[a][0] : cols[a][0] - cols[b][0]);
+      order.forEach(k => { segs.filter(s => colOf(s) === k).sort((a, b) => a.y0 - b.y0).forEach(s => out.push(lineText(s.w))); out.push(''); }); }
+    else lines.sort((a, b) => a.y0 - b.y0).forEach(l => { const ss = segs.filter(s => s.w[0] && l.w.includes(s.w[0])).sort(ordX); out.push(ss.map(s => lineText(s.w)).join(multiSeg ? ' | ' : ' ')); });
+    const res = [], seen = new Set(); out.forEach(t => { if (!t){ if (res.length && res[res.length - 1] !== '') res.push(''); return; } const k = t.replace(/[\s|]+/g, ''); if (k.length > 3 && seen.has(k)) return; seen.add(k); res.push(t); });
+    return { text: res.join('\n').trim(), columns: useCols ? cols.length : 1, table: multiSeg }; }
+  // Character error rate: Levenshtein distance / reference length, after collapsing whitespace.
+  function cer(hyp, ref){ const nz = s => (s || '').replace(/[‎‏‪-‮ـ]/g, '').replace(/\s+/g, ' ').trim(); const a = [...nz(hyp)], b = [...nz(ref)];
+    if (!b.length) return a.length ? 1 : 0; let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++){ const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length] / b.length; }
+
+  const pure = { lumaOf, laplacianVar, noiseSigma, colorfulness, metrics, dominantColors, boxResizeLuma, phash, hamming, elaStats, parseTiff, readMeta, sniff, issuesFor, duplicates, ocrDoc, pctl, ELA_T, T, grayOf, stretch, otsu, sauvola, median3, lineHeight, skewAngle, readingOrder, cer };
   if (typeof module !== 'undefined' && module.exports){ module.exports = pure; return; }
 
   /* ================= browser ================= */
@@ -7277,27 +7360,73 @@ ${body}${appendix}</main></body></html>`;
     info.issues = issuesFor(info, opts.ctx); return info; }
 
   /* ---------- OCR (Tesseract, offline from vendor/) ---------- */
-  let worker = null, workerP = null;
+  const workers = {}, workerPs = {};
   const FILE_MSG = 'ملفات التعرّف الضوئي غير موجودة في مجلد التطبيق (vendor/ocr). نزّل الحزمة الكاملة للعمل دون إنترنت وافتح app.html منها.';
   // Packed OCR files (built by tools/build-ocr-pack.js) are plain scripts, so they load from file:// with no fetch.
-  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('missing ' + src)); document.head.appendChild(s); });
-  async function packed(){ const P = () => window.MB_OCR || {};
-    for (const k of ['worker', 'ara', 'eng']) if (!P()[k]) await addScript(new URL(`vendor/ocr/${k}.js`, location.href).href);
-    const b64 = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
-    return { workerPath: URL.createObjectURL(new Blob([P().worker], { type: 'text/javascript' })), langs: ['ara', 'eng'].map(code => ({ code, data: b64(P()[code]) })) }; }
-  async function getWorker(){ if (worker) return worker; if (workerP) return workerP;
-    workerP = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
-      let pk = null; try { pk = await packed(); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
+  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('missing ' + src)); }; document.head.appendChild(s); });
+  // tesseract.js 5.1.1 cannot initialise from in-memory language objects, so the Blob worker gets a tiny fetch shim
+  // that answers the (never-sent) language URL from the embedded bytes. No request leaves the browser.
+  const PACK_LANG = 'https://offline.mostabeen.invalid/tessdata';
+  // Arabic model: 'int' = tessdata_best integer (default); 'best' = tessdata_best float (vendor/ocr/ara-best.js, optional).
+  let araModel = null;
+  async function packed(model){ const P = () => window.MB_OCR || {}, araKey = model === 'best' ? 'ara-best' : 'ara';
+    for (const k of ['worker', araKey, 'eng']) if (!P()[k]) await addScript(new URL(`vendor/ocr/${k}.js`, location.href).href);
+    const shim = `self.__MBL=${JSON.stringify({ ara: P()[araKey], eng: P().eng })};(function(){var f=self.fetch,q=${JSON.stringify(PACK_LANG + '/')};self.fetch=function(u,o){var s=String(u);if(s.indexOf(q)===0){var k=s.slice(q.length).split('.')[0];if(self.__MBL[k]){var b=atob(self.__MBL[k]),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return Promise.resolve(new Response(a));}}return f?f(u,o):Promise.reject(new Error('offline'));};})();\n`;
+    return { workerPath: URL.createObjectURL(new Blob([shim, P().worker], { type: 'text/javascript' })) }; }
+  // Measured on the 18-image benchmark the float model was not more accurate (mean CER .038 vs .036), so best_int is the default; 'best' is used only if a pack provides it.
+  async function pickModel(){ return araModel || (araModel = (window.MB_OCR || {})['ara-best'] ? 'best' : 'int'); }
+  async function getWorker(model){ model = model || await pickModel(); if (workers[model]) return workers[model]; if (workerPs[model]) return workerPs[model];
+    workerPs[model] = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
+      let pk = null; try { pk = await packed(model); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
       const opt = { logger: () => {}, errorHandler: () => {} };
-      const mk = pk ? T.createWorker(pk.langs, 1, { ...opt, workerPath: pk.workerPath, workerBlobURL: false, cacheMethod: 'none' })
+      const mk = pk ? T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: pk.workerPath, workerBlobURL: false, cacheMethod: 'none', langPath: PACK_LANG, gzip: true })
         : T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true });
-      const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 120000))]);
-      worker = w; return w; })().catch(e => { workerP = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
-    return workerP; }
-  async function ocrBlob(blob){ const w = await getWorker(), r = await w.recognize(blob), d = r.data || {}, text = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
+      const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 180000))]);
+      workers[model] = w; return w; })().catch(e => { workerPs[model] = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
+    return workerPs[model]; }
+  // Canvas preprocessing: grayscale, denoise when noisy, contrast stretch, upscale small text to ~300 dpi line height,
+  // deskew, optional binarisation. Returns a canvas plus what was done.
+  const MAXPIX = 16e6;
+  async function prepare(blob, o){ const bm = await createImageBitmap(blob), c0 = document.createElement('canvas'); c0.width = bm.width; c0.height = bm.height;
+    const x0 = c0.getContext('2d', { willReadFrequently: true }); x0.fillStyle = '#fff'; x0.fillRect(0, 0, bm.width, bm.height); x0.drawImage(bm, 0, 0); if (bm.close) bm.close();
+    const rgba = x0.getImageData(0, 0, c0.width, c0.height), done = [];
+    let g = grayOf(rgba); const sig = noiseSigma(rgba); if (sig != null && sig > 6){ g = median3(g); done.push('إزالة الضجيج'); }
+    g = stretch(g); done.push('تطبيع التباين');
+    const lh = lineHeight(g), target = 40, sc = Math.max(1, Math.min(4, lh ? target / lh : 1), 1), scale = Math.min(sc, Math.sqrt(MAXPIX / (g.width * g.height)));
+    const ang = o.deskew === false ? 0 : skewAngle(g);
+    const id = new ImageData(g.width, g.height); for (let i = 0; i < g.data.length; i++){ const v = g.data[i]; id.data[4*i] = id.data[4*i+1] = id.data[4*i+2] = v; id.data[4*i+3] = 255; }
+    x0.putImageData(id, 0, 0);
+    const r = ang * Math.PI / 180, W = Math.round((g.width * Math.abs(Math.cos(r)) + g.height * Math.abs(Math.sin(r))) * scale), H = Math.round((g.width * Math.abs(Math.sin(r)) + g.height * Math.abs(Math.cos(r))) * scale);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.translate(W / 2, H / 2); x.rotate(-r); x.scale(scale, scale); x.drawImage(c0, -g.width / 2, -g.height / 2); c0.width = c0.height = 0;
+    if (scale > 1.05) done.push('تكبير ×' + scale.toFixed(1)); if (Math.abs(ang) >= .25) done.push('تصحيح الميل ' + ang + '°');
+    if (o.bin){ const d = x.getImageData(0, 0, W, H), gg = grayOf(d), b = o.bin === 'otsu' ? (() => { const t = otsu(gg); return { data: gg.data.map(v => v > t ? 255 : 0) }; })() : sauvola(gg, Math.max(15, Math.round((lh || 20) * scale * 1.5) | 1));
+      for (let i = 0; i < b.data.length; i++){ d.data[4*i] = d.data[4*i+1] = d.data[4*i+2] = b.data[i]; } x.putImageData(d, 0, 0); done.push(o.bin === 'otsu' ? 'تحويل ثنائي (أوتسو)' : 'تحويل ثنائي تكيّفي (ساوفولا)'); }
+    return { canvas: c, done, angle: ang, scale, lineHeight: lh }; }
+  const wordsOf = d => (d.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => (p.lines || []).flatMap(l => l.words || []))).map(w => ({ text: w.text, bbox: w.bbox, confidence: w.confidence }));
+  // opts: {pre:true, layout:true, bin:'auto'|false|'sauvola'|'otsu', psm:'auto'|'3'|'4'|'6', model:'best'|'int'}
+  // 'auto' tries the cheap path first and only re-runs (adaptive binarisation, then other segmentation modes) when
+  // Tesseract's mean confidence is below 75 or the page looks like a table; the most confident reading wins.
+  async function ocrBlob(blob, opts){ const o = { pre: true, layout: true, psm: 'auto', bin: 'auto', ...(opts || {}) }, w = await getWorker(o.model);
+    const tries = [], made = [];
+    const run = async (bin, psm) => { let src = blob, prep = null; if (o.pre){ try { prep = await prepare(blob, { ...o, bin }); src = prep.canvas; made.push(prep.canvas); } catch (_) { prep = null; } }
+      await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); const d = (await w.recognize(src, {}, { text: true, blocks: true })).data || {};
+      const raw = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), rtl = ((raw.match(/[\u0600-\u06ff]/g) || []).length) >= ((raw.match(/[A-Za-z]/g) || []).length);
+      const lay = o.layout ? readingOrder(wordsOf(d), rtl) : null, t = { d, raw, lay, psm, steps: prep ? prep.done : [], conf: typeof d.confidence === 'number' ? d.confidence : 0 }; tries.push(t); return t; };
+    const best = () => tries.reduce((a, b) => (b.conf > a.conf + 2 ? b : a));
+    let t = await run(o.bin === 'auto' ? false : o.bin, o.psm === 'auto' ? '3' : o.psm);
+    if (o.pre && o.bin === 'auto' && t.conf < 75) t = await run('sauvola', t.psm);
+    if (o.psm === 'auto' && (best().conf < 75 || (best().lay && best().lay.table))){ const b0 = best(); await run(b0.steps.some(x => /ساوفولا/.test(x)) ? 'sauvola' : false, '6'); }
+    made.forEach(c => { c.width = c.height = 0; });
+    const r = best(), d = r.d, text = r.lay && r.lay.text ? r.lay.text : r.raw, words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
     const ar = (text.match(/[؀-ۿ]/g) || []).length, la = (text.match(/[A-Za-z]/g) || []).length;
     let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
-    return { text, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text }; }
+    return { text, raw: r.raw, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text,
+      steps: r.steps, psm: r.psm, passes: tries.length, columns: r.lay ? r.lay.columns : null, table: !!(r.lay && r.lay.table), model: o.model || araModel }; }
+  // Optional AI post-correction (when the AI layer is present). Keeps the raw text; the result is labelled as AI-corrected.
+  async function aiCorrect(text){ const ai = MB.api && MB.api.ai; if (!ai || typeof ai.rewrite !== 'function' || !text) return null;
+    try { const r = await ai.rewrite(text, { task: 'ocr-correct', instruction: 'صحّح أخطاء التعرّف الضوئي الإملائية فقط دون تغيير المعنى أو إضافة كلمات.' }); const t = typeof r === 'string' ? r : r && (r.text || r.output);
+      return t && typeof t === 'string' && t.trim() ? t.trim() : null; } catch (_) { return null; } }
 
   /* ---------- rendering ---------- */
   const SEV = ['', 'طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'], sevPill = s => `<span class="pill ${s >= 4 ? 'bad' : s >= 3 ? 'warn' : ''}">${s} · ${SEV[s]}</span>`;
@@ -7329,10 +7458,12 @@ ${body}${appendix}</main></body></html>`;
       ${info.ela ? `<h3>تحليل مستوى الخطأ (ELA)</h3><p>المؤشر ${n(info.ela.score, 2)} · متوسط الفرق ${n(info.ela.mean, 2)} · المئين 99 ${n(info.ela.p99, 0)} · ${info.ela.suspicious ? '<span class="pill warn">منطقة مختلفة تستحق الفحص</span>' : '<span class="pill ok">لا منطقة بارزة</span>'}</p>
         ${info.ela.heat ? `<img src="${info.ela.heat}" alt="خريطة حرارية لفرق إعادة الضغط" style="width:min(100%,360px);image-rendering:pixelated;border-radius:4px">` : ''}
         <p class="muted small">يعيد الضغط بجودة 90 ويقارن كل كتلة 16×16 بالوسيط${info.ela.crop ? '، على مقطع مركزي بالدقة الأصلية' : ''}. دليل ضعيف: النصوص والحواف الحادة وإعادة الحفظ ترفع المؤشر، وغيابه لا يثبت أصالة الصورة.</p>` : ''}
-      ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
+      ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}
+        ${(info.ocr.steps || []).length ? `<p class="muted small">المعالجة قبل التعرّف: ${esc(info.ocr.steps.join('، '))}${info.ocr.columns > 1 ? ` · ${n(info.ocr.columns, 0)} أعمدة رُتّبت من اليمين` : ''}${info.ocr.table ? ' · جدول قُرئ صفاً صفاً' : ''}.</p>` : ''}
+        ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : MB.api.ai && typeof MB.api.ai.rewrite === 'function' && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
       <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}`; }
 
-  MB.api.image = { analyze, render, ocrBlob, readMeta, phash, hamming, issuesFor, duplicates };
+  MB.api.image = { analyze, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
 
   /* ---------- shared list view ---------- */
   function listHTML(list, prefix, sel){ if (!list.length) return '';
@@ -7366,6 +7497,8 @@ ${body}${appendix}</main></body></html>`;
         ${sumHTML(C.list)}${listHTML(C.list, 'image', C.sel)}</div>${C.sel >= 0 && C.list[C.sel] ? render(C.list[C.sel]) : ''}`; },
     click(t){ if (!t.id || !t.id.startsWith('image')) return false;
       if (t.dataset.imageShow != null){ const i = +t.dataset.imageShow; (S.mode === 'corpus' ? C : Dd).sel = (S.mode === 'corpus' ? C : Dd).sel === i ? -1 : i; rerender(); return true; }
+      if (t.id === 'image-aifix'){ const L = S.mode === 'corpus' ? C : Dd, it = L.list[L.sel]; if (!it || !it.ocr) return true; t.disabled = true; busy('تصحيح النص بالذكاء الاصطناعي…');
+        aiCorrect(it.ocr.text).then(r => { busy(null); if (r) it.ocr.ai = r; else toast('تعذّر التصحيح بالذكاء الاصطناعي؛ بقي النص الأصلي.'); rerender(); }); return true; }
       if (t.id === 'image-cancel'){ C.cancel = true; return true; } if (t.id === 'image-rerun'){ if (!C.running) runCorpus(); return true; }
       if (t.id === 'image-json'){ saveFile('mostabeen-images.json', jsonOf(C.list), 'application/json'); return true; }
       return docClick(t); },
@@ -7569,7 +7702,7 @@ ${body}${appendix}</main></body></html>`;
     /* duration */
     if (dur){ const xs = dur.num.filter(x => x != null), s = [...xs].sort((a, b) => a - b), med = STX().q(s, .5), fast = [], slow = [];
       dur.num.forEach((x, i) => { if (x == null) return; if (x < med / 3) fast.push(i + 1); else if (x > med * 10) slow.push(i + 1); });
-      if (fast.length) flags.push(mk('speed', `${fast.length} استجابة سريعة جداً`, fast.length / xs.length > .05 ? 3 : 2, 'fabrication', { m: `${fast.length} من ${xs.length}؛ وسيط المدة ${f0(med)}`, th: 'أقل من ثلث الوسيط', b: 'Greszki, Meyer & Schoen 2015 (speeders)' }, { rows: fast }));
+      if (fast.length) flags.push(mk('speed', `${fast.length} استجابة سريعة جداً`, fast.length / xs.length > .05 ? 3 : 2, 'fabrication', { m: `${fast.length} من ${xs.length}؛ وسيط المدة ${f0(med)}`, th: 'أقل من ثلث الوسيط', b: 'المستجيبون المتعجّلون (Greszki, Meyer & Schoen 2015)' }, { rows: fast }));
       if (slow.length) flags.push(mk('slow', `${slow.length} استجابة طويلة جداً`, 1, 'inconsistency', { m: `${slow.length} من ${xs.length}`, th: 'أكثر من 10 أضعاف الوسيط (انقطاع أو استئناف)', b: 'Leiner 2019 (مؤشرات المدة)' }, { rows: slow }));
       checks.push(chk('duration', 'شذوذ مدة الإجابة', fast.length ? 'warn' : 'pass', `عمود «${dur.name}».`)); }
     else checks.push(chk('duration', 'شذوذ مدة الإجابة', 'na', 'لا يوجد عمود مدة إجابة.'));
@@ -7587,10 +7720,10 @@ ${body}${appendix}</main></body></html>`;
     if (scales.length >= 3){ const rows = [], M = []; rowsIdx.forEach(i => { const r = scales.map(c => c.num[i]); if (r.every(x => x != null)){ rows.push(i); M.push(r); } });
       const res = M.length >= Math.max(30, 5 * scales.length) ? mahal(M) : null;
       if (res){ const k = scales.length, hit = []; res.d2.forEach((d, j) => { const lo = STX().gammp(k / 2, d / 2); if (lo < .001 && M[j].every((x, a) => Math.abs(x - res.mu[a]) < res.sd[a])) hit.push(rows[j] + 1); });
-        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'Mahalanobis؛ اختبار القيم الداخلية (inliers) في كشف البيانات المختلقة، Blasius & Thiessen 2012' }, { rows: hit }));
-        checks.push(chk('inlier', 'القيم الداخلية (مسافة ماهالانوبيس الصغيرة)', hit.length ? 'warn' : 'pass', `${M.length} حالة كاملة.`)); }
-      else checks.push(chk('inlier', 'القيم الداخلية', 'na', 'حالات كاملة غير كافية أو مصفوفة تغاير منفردة.')); }
-    else checks.push(chk('inlier', 'القيم الداخلية', 'na', 'يلزم 3 بنود ترتيبية على الأقل.'));
+        if (hit.length) flags.push(mk('inlier', `${hit.length} استجابة قريبة من المتوسط على كل البنود على نحو غير معتاد`, hit.length / M.length > .03 ? 2 : 1, 'fabrication', { m: `${hit.length} من ${M.length} حالة كاملة على ${k} بنداً`, th: 'P(χ²_k ≤ D²) < 0.001 مع |انحراف| < انحراف معياري واحد في كل بند', b: 'Mahalanobis؛ استجابات قريبة من المتوسط بشكل مريب في كشف البيانات المختلقة (Blasius & Thiessen 2012)' }, { rows: hit }));
+        checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب (مسافة ماهالانوبيس الصغيرة)', hit.length ? 'warn' : 'pass', `${M.length} حالة كاملة.`)); }
+      else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'حالات كاملة غير كافية أو مصفوفة تغاير منفردة.')); }
+    else checks.push(chk('inlier', 'استجابات قريبة من المتوسط بشكل مريب', 'na', 'يلزم 3 بنود ترتيبية على الأقل.'));
     return { flags: flags.sort((a, b) => b.severity - a.severity), checks, digits: digitRows };
   }
   const f0 = x => Number.isFinite(x) ? (+x.toFixed(1)).toString() : '—';
@@ -7638,7 +7771,7 @@ ${body}${appendix}</main></body></html>`;
         if (body.length >= 3 && body.filter(isPct).length >= .8 * body.length){ const s = body.map(toN).filter(x => x != null).reduce((a, b) => a + b, 0); if (s >= 50 && s <= 150 && Math.abs(s - 100) > 3) pcts.push({ where: `جدول ${ti + 1}، «${rows[0][j] || ('عمود ' + (j + 1))}»`, sum: +s.toFixed(2), n: body.length }); } } });
     (doc.blocks || []).forEach(b => { const ps = (b.text || '').match(/[\d٠-٩]+(?:[.٫][\d٠-٩]+)?\s*[%٪]/g); if (ps && ps.length >= 3){ const s = ps.map(toN).reduce((a, x) => a + (x || 0), 0); if (s >= 80 && s <= 120 && Math.abs(s - 100) > 3) pcts.push({ where: b.page ? 'ص ' + b.page : 'فقرة ' + (b.i || '?'), sum: +s.toFixed(2), n: ps.length }); } });
     if (totals.length) flags.push(mk('totals', `${totals.length} صف مجموع لا يساوي مجموع عموده`, 3, 'inconsistency', { m: totals.slice(0, 6).map(x => `جدول ${x.table} صف ${x.row} «${x.col}»: المذكور ${x.total} والمحسوب ${x.sum}`).join('؛ '), th: 'فرق أكبر من نصف وحدة التقريب لكل قيمة أو 0.1% (1.5 نقطة للنسب)', b: 'ISO 8000-8 (الاتساق الداخلي)؛ إجراءات التدقيق التحليلي ISA 520' }, { items: totals }));
-    checks.push(chk('totals', 'صفوف المجموع مقابل مجموع الأعمدة', totals.length ? 'fail' : (doc.tables || []).length ? 'pass' : 'na', 'يُعرَف صف المجموع بكلمة المجموع/الإجمالي/Total في أول خليتين.'));
+    checks.push(chk('totals', 'صفوف المجموع مقابل مجموع الأعمدة', totals.length ? 'fail' : (doc.tables || []).length ? 'pass' : 'na', 'يُعرَف صف المجموع بكلمة «المجموع» أو «الإجمالي» (أو مقابلها الإنجليزي) في أول خليتين.'));
     if (pcts.length) flags.push(mk('pctsum', `${pcts.length} مجموعة نسب مئوية لا يقترب مجموعها من 100%`, 2, 'inconsistency', { m: pcts.slice(0, 6).map(x => `${x.where}: ${x.n} نسب مجموعها ${x.sum}%`).join('؛ '), th: 'المجموع بين 50 و150 ويبعد أكثر من 3 نقاط عن 100 (80–120 في الفقرات)', b: 'الاتساق الحسابي؛ قد يكون مشروعاً إذا كانت الفئات غير متنافية' }, { items: pcts }));
     checks.push(chk('pctsum', 'مجاميع النسب المئوية', pcts.length ? 'warn' : 'pass', ''));
     /* same labelled quantity, different values */
@@ -8012,8 +8145,8 @@ ${body}${appendix}</main></body></html>`;
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: الاتساق والدقة', 'اتساق القيم وعدم تكرارها', { score: Math.min(D_('consistency').score ?? 100, D_('uniqueness').score ?? 100) }),
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: المصداقية', 'مصداقية الاستجابات', D_('credibility')),
       compRow('ISO 20252:2019', 'التحقق من البيانات وتوثيق العينة والترجيح', 'الإفصاح عن العينة والترجيح', D_('disclosure')),
-      compRow('AAPOR Transparency Initiative', 'عناصر الإفصاح المعياري', 'نشر الطريقة وهامش الخطأ', D_('power'), checks.disclose ? '' : 'الإفصاح غير مؤكد.'),
-      compRow('ISO/IEC 20889', 'تقنيات إخفاء الهوية (k-anonymity)', 'خطر إعادة التعرّف', kan ? { score: 100 - Math.min(100, 300 * kR) } : null),
+      compRow('مبادرة الشفافية (AAPOR)', 'عناصر الإفصاح المعياري', 'نشر الطريقة وهامش الخطأ', D_('power'), checks.disclose ? '' : 'الإفصاح غير مؤكد.'),
+      compRow('ISO/IEC 20889', 'تقنيات إخفاء الهوية بمعيار k', 'خطر إعادة التعرّف', kan ? { score: 100 - Math.min(100, 300 * kR) } : null),
       compRow('ISO/IEC 29100', 'مبادئ الخصوصية: تقليل البيانات', 'غياب المعرّفات المباشرة', { score: pii.length ? 0 : tp.length ? 60 : 100 })];
     const fp = hash(cols.map(c => c.name).join('|') + '#' + n + '#' + cols.map(c => (c.raw || [])[0]).join('|'));
     return build('table', S.title || S.name, dims, { caps, gaps, flags: ig ? ig.flags : [], compliance, size: n, fp });
@@ -8243,7 +8376,7 @@ ${body}${appendix}</main></body></html>`;
   /* ================= module registration ================= */
   let openAll = false;
   const curTable = () => table({ S, A }), curDoc = () => doc({ D, DA });
-  function tabHTML(card, p){ return `<div class="sheet noprint"><div class="row"><button id="${p}-open">${openAll ? 'اطوِ كل الأبعاد' : 'افتح كل الأبعاد'}</button><button id="${p}-json">نزّل البطاقة (JSON)</button><button id="${p}-md">نزّل الملخص (Markdown)</button></div>${NOTE}</div>${render(card, { open: openAll })}`; }
+  function tabHTML(card, p){ return `<div class="sheet noprint"><div class="row"><button id="${p}-open">${openAll ? 'اطوِ كل الأبعاد' : 'افتح كل الأبعاد'}</button><button id="${p}-json">نزّل البطاقة (JSON)</button><button id="${p}-md">نزّل الملخص نصاً منسّقاً (Markdown)</button></div>${NOTE}</div>${render(card, { open: openAll })}`; }
   function click(t, p, get){ const id = t.id;
     if (id === p + '-open'){ openAll = !openAll; render_(); return true; }
     if (id === p + '-json'){ saveFile('mostabeen-scorecard.json', JSON.stringify(get(), null, 2), 'application/json'); return true; }
@@ -8271,14 +8404,14 @@ ${body}${appendix}</main></body></html>`;
   /* ================= catalogue (shared with tools/build-model-pack.js) ================= */
   const BASE = ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'];
   const CATALOG = {
-    ner: { id: 'Xenova/bert-base-multilingual-cased-ner-hrl', task: 'token-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'AFL-3.0 (Davlan/bert-base-multilingual-cased-ner-hrl)', ar: 'أسماء الأشخاص والجهات والأماكن' },
-    embed: { id: 'Xenova/multilingual-e5-small', task: 'feature-extraction', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'MIT (intfloat/multilingual-e5-small)', ar: 'تضمينات الجمل (البحث الدلالي والتشابه)' },
-    sentiment: { id: 'Xenova/distilbert-base-multilingual-cased-sentiments-student', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (lxyuan/distilbert-base-multilingual-cased-sentiments-student)', ar: 'مصنِّف المشاعر السريع' },
-    llmLight: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', task: 'text-generation', dtype: 'q8', files: [...BASE, 'generation_config.json', 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-0.5B-Instruct)', ar: 'النموذج اللغوي الخفيف (0.5 مليار معامل)' },
-    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', dtype: 'q4', files: [...BASE, 'generation_config.json', 'onnx/model_q4.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (1.5 مليار معامل)' },
+    ner: { id: 'Xenova/bert-base-multilingual-cased-ner-hrl', task: 'token-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'AFL-3.0 (Davlan/bert-base-multilingual-cased-ner-hrl)', ar: 'نموذج كشف الأسماء والجهات والأماكن (bert متعدد اللغات)' },
+    embed: { id: 'Xenova/multilingual-e5-small', task: 'feature-extraction', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'MIT (intfloat/multilingual-e5-small)', ar: 'نموذج تضمين الجمل للبحث الدلالي والتشابه (e5 متعدد اللغات)' },
+    sentiment: { id: 'Xenova/distilbert-base-multilingual-cased-sentiments-student', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (lxyuan/distilbert-base-multilingual-cased-sentiments-student)', ar: 'مصنِّف المشاعر السريع (distilbert متعدد اللغات)' },
+    llmLight: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', task: 'text-generation', dtype: 'q8', files: [...BASE, 'generation_config.json', 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-0.5B-Instruct)', ar: 'النموذج اللغوي الخفيف (Qwen2.5، 0.5 مليار معامل)' },
+    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', dtype: 'q4f16', files: [...BASE, 'generation_config.json', 'onnx/model_q4f16.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (Qwen2.5، 1.5 مليار معامل)' },
   };
   // Measured download sizes in bytes (Hugging Face, 2026-12). Used for the UI before anything is downloaded.
-  const SIZES = { ner: 181599484, embed: 135391643, sentiment: 138878140, llmLight: 519142170, llmFull: 1794608004 };
+  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 138876347, llmLight: 519137612, llmFull: 1228920126 };
   // Packs: GitHub release assets must stay under 2 GB each, so the 1.5B model travels in its own pack.
   const PACKS = { light: ['ner', 'embed', 'sentiment', 'llmLight'], full: ['llmFull'] };
   const PACK_ROOT = 'ai-models';
@@ -8496,10 +8629,13 @@ ${body}${appendix}</main></body></html>`;
       if (!have(kind)) throw Object.assign(new Error('missing'), { ar: `النموذج «${CATALOG[kind].ar}» غير موجود على هذا الجهاز. نزّله أو اختر مجلد النماذج.` });
       const c = CATALOG[kind], t0 = performance.now();
       const dev = R.force === 'wasm' ? 'wasm' : (await gpuOK()) ? 'webgpu' : 'wasm';
+      // Measured: the 1.5B model (1.2 GB, q4f16) does not fit the 4 GB memory of WebAssembly (std::bad_alloc); it needs WebGPU.
+      if (kind === 'llmFull' && dev !== 'webgpu') throw Object.assign(new Error('needs webgpu'), { ar: 'النموذج الكامل (1.5 مليار معامل) يحتاج معالج رسوميات عبر WebGPU؛ لا يتسع في ذاكرة WASM. اختر المستوى الخفيف على هذا الجهاز.' });
+      const so = {};
       const prog = p => { if (p && p.status === 'progress' && p.total) busy(`جارٍ قراءة ${CATALOG[kind].ar}: ${Math.round(100 * p.loaded / p.total)}%`); };
       let p, used = dev;
-      try { busy(`جارٍ تحميل ${c.ar} في الذاكرة (${dev === 'webgpu' ? 'WebGPU' : 'WASM'})…`); p = await T.pipeline(c.task, c.id, { device: dev, dtype: c.dtype, progress_callback: prog }); }
-      catch (e) { if (dev !== 'webgpu') throw e; console.warn('webgpu failed, falling back to wasm', e); used = 'wasm'; p = await T.pipeline(c.task, c.id, { device: 'wasm', dtype: c.dtype, progress_callback: prog }); }
+      try { busy(`جارٍ تحميل ${c.ar} في الذاكرة (${dev === 'webgpu' ? 'WebGPU' : 'WASM'})…`); p = await T.pipeline(c.task, c.id, { device: dev, dtype: c.dtype, progress_callback: prog, ...so }); }
+      catch (e) { if (dev !== 'webgpu' || kind === 'llmFull') throw e; console.warn('webgpu failed, falling back to wasm', e); used = 'wasm'; p = await T.pipeline(c.task, c.id, { device: 'wasm', dtype: c.dtype, progress_callback: prog, ...so }); }
       R.device = used; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0, device: used });
       R.pipes[kind] = p; return p;
     })().finally(() => { delete R.loading[kind]; }));
@@ -8526,7 +8662,7 @@ ${body}${appendix}</main></body></html>`;
     const p = await pipe('llm'), T = R.lib, t0 = performance.now(); guard();
     const stop = T.InterruptableStoppingCriteria ? new T.InterruptableStoppingCriteria() : null; R.stop = stop;
     let n = 0; const streamer = T.TextStreamer ? new T.TextStreamer(p.tokenizer, { skip_prompt: true, callback_function: () => { n++; if (n % 8 === 0) busy(`النموذج اللغوي يكتب… ${n} وحدة نصية`); } }) : undefined;
-    try { const o = await p(messages, { max_new_tokens: max, do_sample: false, repetition_penalty: 1.1, ...(stop ? { stopping_criteria: [stop] } : {}), ...(streamer ? { streamer } : {}) });
+    try { const o = await p(messages, { max_new_tokens: max, do_sample: false, repetition_penalty: 1.2, ...(stop ? { stopping_criteria: [stop] } : {}), ...(streamer ? { streamer } : {}) });
       const g = o[0].generated_text; timed('llm', performance.now() - t0, 1, n || max); return String(Array.isArray(g) ? g[g.length - 1].content : g).trim(); }
     finally { R.stop = null; if (R.cancel) { R.cancel = false; throw Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); } }
   }
@@ -8557,7 +8693,7 @@ ${body}${appendix}</main></body></html>`;
   async function ask(question, passages, opts = {}){
     const ps = normPassages(passages); if (!ps.length || !String(question || '').trim()) return { answer: null, refused: true, reason: 'لا نصوص أو لا سؤال', citations: [] };
     const vq = (await embed([question]))[0], vp = opts.vecs || await embed(ps.map(p => p.text), { kind: 'passage' });
-    const top = retrieve(vq, vp, opts.k || 4), minSim = opts.minSim != null ? opts.minSim : 0.80;
+    const top = retrieve(vq, vp, opts.k || 4), minSim = opts.minSim != null ? opts.minSim : 0.75;
     if (!top.length || top[0].score < minSim) return { answer: null, refused: true, reason: `لم يُعثر على مقطع قريب من السؤال (أعلى تشابه ${top[0] ? top[0].score.toFixed(2) : '—'} أقل من ${minSim})`, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     const ctx = top.map(t => ps[t.i]); const out = await generate(askPrompt(question, ctx), opts.max || 160);
     const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = out.includes(REFUSAL) && cites.length === 0;
@@ -8612,7 +8748,7 @@ ${body}${appendix}</main></body></html>`;
     if (s.loadMs) a.push(`تحميل <span class="stat">${(s.loadMs / 1000).toFixed(1)}</span> ث`);
     if (s.calls && !s.toks) a.push(`<span class="stat">${Math.round(s.ms / s.calls)}</span> م.ث لكل ${k === 'embed' || k === 'sentiment' ? 'نص' : 'مقطع'}`);
     if (s.toks) a.push(`<span class="stat">${(s.toks / (s.genMs / 1000)).toFixed(1)}</span> وحدة نصية/ث`);
-    if (s.device) a.push(s.device === 'webgpu' ? 'WebGPU' : 'WASM');
+    if (s.device) a.push(s.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)');
     return a.join(' · '); }
   function statusPanel(P){
     const st = status(), dev = R.device ? (R.device === 'webgpu' ? 'WebGPU (معالج الرسوميات)' : 'WASM (المعالج المركزي، خيط واحد)') : R.gpu ? 'WebGPU متاح وسيُستخدم' : R.gpu === false ? 'WASM (لا يتوفر WebGPU في هذا المتصفح)' : 'لم يُفحص بعد';
@@ -8620,8 +8756,8 @@ ${body}${appendix}</main></body></html>`;
     return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3>
       <p class="small">كل المعالجة تجري على هذا الجهاز؛ لا يُرسل أي نص إلى أي جهة. النماذج الصغيرة تخطئ، وجودتها في العربية أدنى منها في الإنجليزية، فكل ناتج هنا اقتراح يحتاج مراجعة بشرية ولا يحل محل النتائج القائمة على القواعد.</p>
       <div class="row small">
-        <label>المستوى <select id="${P}-tier"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (نموذج 0.5 مليار، أسرع)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>كامل (نموذج 1.5 مليار، أدق وأبطأ)</option></select></label>
-        <label>المعالج <select id="${P}-device"><option value="auto"${R.force === 'auto' ? ' selected' : ''}>تلقائي (WebGPU إن توفّر)</option><option value="wasm"${R.force === 'wasm' ? ' selected' : ''}>WASM فقط</option></select></label>
+        <label style="max-width:100%">المستوى <select id="${P}-tier" style="max-width:100%"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (نموذج 0.5 مليار، أسرع)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>كامل (نموذج 1.5 مليار، أدق، يحتاج معالج رسوميات WebGPU)</option></select></label>
+        <label style="max-width:100%">المعالج <select id="${P}-device" style="max-width:100%"><option value="auto"${R.force === 'auto' ? ' selected' : ''}>تلقائي (WebGPU إن توفّر)</option><option value="wasm"${R.force === 'wasm' ? ' selected' : ''}>WASM فقط</option></select></label>
         <span>الجهاز المستخدم: <b>${esc(dev)}</b></span></div>
       <div class="scroll"><table><thead><tr><th>النموذج</th><th>الحجم</th><th>متوفر في</th><th>السرعة المقيسة هنا</th></tr></thead><tbody>
       ${st.models.map(m => `<tr><td>${esc(CATALOG[m.kind].ar)}<div class="muted small" dir="ltr">${esc(m.id)}</div></td><td><span class="stat">${fmtBytes(m.bytes)}</span></td><td>${m.available ? '<span class="pill ok">' + esc(m.where) + '</span>' : '<span class="pill">غير متوفر</span>'}${m.loaded ? ' <span class="pill ok">محمَّل</span>' : ''}</td><td class="small">${speedLine(m.kind)}</td></tr>`).join('')}
@@ -8724,8 +8860,8 @@ ${body}${appendix}</main></body></html>`;
     if (!cols.length) body = '<p class="muted">لا يحتوي الجدول أعمدة نصية مفتوحة.</p>';
     else {
       const ci = Math.min(u.col || 0, cols.length - 1);
-      body = `<div class="row"><label>العمود <select id="${P}-col">${cols.map((c, i) => `<option value="${i}"${i === ci ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-        <label>طريقة الذكاء <select id="${P}-meth"><option value="clf"${u.meth !== 'llm' ? ' selected' : ''}>المصنِّف (سريع)</option><option value="llm"${u.meth === 'llm' ? ' selected' : ''}>النموذج اللغوي (أبطأ، يراعي السياق)</option></select></label>
+      body = `<div class="row"><label style="max-width:100%">العمود <select id="${P}-col" style="max-width:100%">${cols.map((c, i) => `<option value="${i}"${i === ci ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <label style="max-width:100%">طريقة الذكاء <select id="${P}-meth" style="max-width:100%"><option value="clf"${u.meth !== 'llm' ? ' selected' : ''}>المصنِّف (سريع)</option><option value="llm"${u.meth === 'llm' ? ' selected' : ''}>النموذج اللغوي (أبطأ، يراعي السياق)</option></select></label>
         <button id="${P}-sent" type="button">قارن المشاعر</button><button id="${P}-themes" type="button">قارن المحاور</button><button id="${P}-tner" type="button">ابحث عن أسماء في الإجابات</button></div>`;
       const s = u.sent; if (s) {
         const L = { pos: 'إيجابي', neg: 'سلبي', neu: 'محايد', mix: 'مختلط' }, ag = s.ag;
@@ -8817,7 +8953,7 @@ ${body}${appendix}</main></body></html>`;
     if (u.themes) parts.push(`<h4>المحاور: المعجم مقابل الذكاء</h4><ul>${u.themes.rows.map(r => `<li>${esc(r.theme)}: المعجم <span class="num">${r.lex}</span>، الذكاء <span class="num">${r.ai}</span>، كلاهما <span class="num">${r.both}</span></li>`).join('')}</ul>`);
     if (!parts.length) return '';
     const sp = Object.keys(R.speed).map(k => `${CATALOG[k].ar}: ${speedLine(k).replace(/<[^>]+>/g, '')}`).join('؛ ');
-    return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'WebGPU' : 'WASM'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
+    return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
   }
   function onData(){ const k = S.mode + ':' + (S.mode === 'doc' ? (D && D.name) : S.name) + ':' + (S.n || 0); if (k !== ctxKey) { ctxKey = k; const P = PFX[S.mode]; if (P) U[P] = { maxw: U[P].maxw, th: U[P].th }; } }
 

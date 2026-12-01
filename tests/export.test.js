@@ -231,6 +231,7 @@ const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
     const allowed = { table: [], doc: ['Word'], corpus: ['xlsx', 'pdf'] };   // doc: fixture compliance text «خصائص Word»; corpus: file names
     for (const [nm, mm] of [['table', BM], ['doc', E.applyBrand(JSON.parse(JSON.stringify(DM)), BR)], ['corpus', CM]]) {
       const w = [...new Set(latin(E.buildHtml(mm).split('<body>')[1]))].filter(x => !allowed[nm].includes(x)); ok('arabic only: html ' + nm, !w.length, w); }
+    ok('NPS abbreviation shown in Arabic', !E.buildHtml(E.tableModel({ S, A: Object.assign({}, A, { ins: { cn: [{ t: 'x', e: 'NPS = 5' }] } }), date: 'x' })).includes('NPS'));
     ok('doc kind shown in Arabic', DM.card[0][1].startsWith('وورد'));
   }
   done();

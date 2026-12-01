@@ -8,14 +8,14 @@
   /* ================= catalogue (shared with tools/build-model-pack.js) ================= */
   const BASE = ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'];
   const CATALOG = {
-    ner: { id: 'Xenova/bert-base-multilingual-cased-ner-hrl', task: 'token-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'AFL-3.0 (Davlan/bert-base-multilingual-cased-ner-hrl)', ar: 'أسماء الأشخاص والجهات والأماكن' },
-    embed: { id: 'Xenova/multilingual-e5-small', task: 'feature-extraction', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'MIT (intfloat/multilingual-e5-small)', ar: 'تضمينات الجمل (البحث الدلالي والتشابه)' },
-    sentiment: { id: 'Xenova/distilbert-base-multilingual-cased-sentiments-student', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (lxyuan/distilbert-base-multilingual-cased-sentiments-student)', ar: 'مصنِّف المشاعر السريع' },
-    llmLight: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', task: 'text-generation', dtype: 'q8', files: [...BASE, 'generation_config.json', 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-0.5B-Instruct)', ar: 'النموذج اللغوي الخفيف (0.5 مليار معامل)' },
-    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', dtype: 'q4', files: [...BASE, 'generation_config.json', 'onnx/model_q4.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (1.5 مليار معامل)' },
+    ner: { id: 'Xenova/bert-base-multilingual-cased-ner-hrl', task: 'token-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'AFL-3.0 (Davlan/bert-base-multilingual-cased-ner-hrl)', ar: 'نموذج كشف الأسماء والجهات والأماكن (bert متعدد اللغات)' },
+    embed: { id: 'Xenova/multilingual-e5-small', task: 'feature-extraction', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'MIT (intfloat/multilingual-e5-small)', ar: 'نموذج تضمين الجمل للبحث الدلالي والتشابه (e5 متعدد اللغات)' },
+    sentiment: { id: 'Xenova/distilbert-base-multilingual-cased-sentiments-student', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (lxyuan/distilbert-base-multilingual-cased-sentiments-student)', ar: 'مصنِّف المشاعر السريع (distilbert متعدد اللغات)' },
+    llmLight: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', task: 'text-generation', dtype: 'q8', files: [...BASE, 'generation_config.json', 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-0.5B-Instruct)', ar: 'النموذج اللغوي الخفيف (Qwen2.5، 0.5 مليار معامل)' },
+    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', dtype: 'q4f16', files: [...BASE, 'generation_config.json', 'onnx/model_q4f16.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (Qwen2.5، 1.5 مليار معامل)' },
   };
   // Measured download sizes in bytes (Hugging Face, 2026-12). Used for the UI before anything is downloaded.
-  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 138876347, llmLight: 519137612, llmFull: 1794607776 };
+  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 138876347, llmLight: 519137612, llmFull: 1228920126 };
   // Packs: GitHub release assets must stay under 2 GB each, so the 1.5B model travels in its own pack.
   const PACKS = { light: ['ner', 'embed', 'sentiment', 'llmLight'], full: ['llmFull'] };
   const PACK_ROOT = 'ai-models';
@@ -233,10 +233,13 @@
       if (!have(kind)) throw Object.assign(new Error('missing'), { ar: `النموذج «${CATALOG[kind].ar}» غير موجود على هذا الجهاز. نزّله أو اختر مجلد النماذج.` });
       const c = CATALOG[kind], t0 = performance.now();
       const dev = R.force === 'wasm' ? 'wasm' : (await gpuOK()) ? 'webgpu' : 'wasm';
+      // Measured: the 1.5B model (1.2 GB, q4f16) does not fit the 4 GB memory of WebAssembly (std::bad_alloc); it needs WebGPU.
+      if (kind === 'llmFull' && dev !== 'webgpu') throw Object.assign(new Error('needs webgpu'), { ar: 'النموذج الكامل (1.5 مليار معامل) يحتاج معالج رسوميات عبر WebGPU؛ لا يتسع في ذاكرة WASM. اختر المستوى الخفيف على هذا الجهاز.' });
+      const so = {};
       const prog = p => { if (p && p.status === 'progress' && p.total) busy(`جارٍ قراءة ${CATALOG[kind].ar}: ${Math.round(100 * p.loaded / p.total)}%`); };
       let p, used = dev;
-      try { busy(`جارٍ تحميل ${c.ar} في الذاكرة (${dev === 'webgpu' ? 'WebGPU' : 'WASM'})…`); p = await T.pipeline(c.task, c.id, { device: dev, dtype: c.dtype, progress_callback: prog }); }
-      catch (e) { if (dev !== 'webgpu') throw e; console.warn('webgpu failed, falling back to wasm', e); used = 'wasm'; p = await T.pipeline(c.task, c.id, { device: 'wasm', dtype: c.dtype, progress_callback: prog }); }
+      try { busy(`جارٍ تحميل ${c.ar} في الذاكرة (${dev === 'webgpu' ? 'WebGPU' : 'WASM'})…`); p = await T.pipeline(c.task, c.id, { device: dev, dtype: c.dtype, progress_callback: prog, ...so }); }
+      catch (e) { if (dev !== 'webgpu' || kind === 'llmFull') throw e; console.warn('webgpu failed, falling back to wasm', e); used = 'wasm'; p = await T.pipeline(c.task, c.id, { device: 'wasm', dtype: c.dtype, progress_callback: prog, ...so }); }
       R.device = used; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0, device: used });
       R.pipes[kind] = p; return p;
     })().finally(() => { delete R.loading[kind]; }));
@@ -263,7 +266,7 @@
     const p = await pipe('llm'), T = R.lib, t0 = performance.now(); guard();
     const stop = T.InterruptableStoppingCriteria ? new T.InterruptableStoppingCriteria() : null; R.stop = stop;
     let n = 0; const streamer = T.TextStreamer ? new T.TextStreamer(p.tokenizer, { skip_prompt: true, callback_function: () => { n++; if (n % 8 === 0) busy(`النموذج اللغوي يكتب… ${n} وحدة نصية`); } }) : undefined;
-    try { const o = await p(messages, { max_new_tokens: max, do_sample: false, repetition_penalty: 1.1, ...(stop ? { stopping_criteria: [stop] } : {}), ...(streamer ? { streamer } : {}) });
+    try { const o = await p(messages, { max_new_tokens: max, do_sample: false, repetition_penalty: 1.2, ...(stop ? { stopping_criteria: [stop] } : {}), ...(streamer ? { streamer } : {}) });
       const g = o[0].generated_text; timed('llm', performance.now() - t0, 1, n || max); return String(Array.isArray(g) ? g[g.length - 1].content : g).trim(); }
     finally { R.stop = null; if (R.cancel) { R.cancel = false; throw Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); } }
   }
@@ -294,7 +297,7 @@
   async function ask(question, passages, opts = {}){
     const ps = normPassages(passages); if (!ps.length || !String(question || '').trim()) return { answer: null, refused: true, reason: 'لا نصوص أو لا سؤال', citations: [] };
     const vq = (await embed([question]))[0], vp = opts.vecs || await embed(ps.map(p => p.text), { kind: 'passage' });
-    const top = retrieve(vq, vp, opts.k || 4), minSim = opts.minSim != null ? opts.minSim : 0.80;
+    const top = retrieve(vq, vp, opts.k || 4), minSim = opts.minSim != null ? opts.minSim : 0.75;
     if (!top.length || top[0].score < minSim) return { answer: null, refused: true, reason: `لم يُعثر على مقطع قريب من السؤال (أعلى تشابه ${top[0] ? top[0].score.toFixed(2) : '—'} أقل من ${minSim})`, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     const ctx = top.map(t => ps[t.i]); const out = await generate(askPrompt(question, ctx), opts.max || 160);
     const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = out.includes(REFUSAL) && cites.length === 0;
@@ -349,7 +352,7 @@
     if (s.loadMs) a.push(`تحميل <span class="stat">${(s.loadMs / 1000).toFixed(1)}</span> ث`);
     if (s.calls && !s.toks) a.push(`<span class="stat">${Math.round(s.ms / s.calls)}</span> م.ث لكل ${k === 'embed' || k === 'sentiment' ? 'نص' : 'مقطع'}`);
     if (s.toks) a.push(`<span class="stat">${(s.toks / (s.genMs / 1000)).toFixed(1)}</span> وحدة نصية/ث`);
-    if (s.device) a.push(s.device === 'webgpu' ? 'WebGPU' : 'WASM');
+    if (s.device) a.push(s.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)');
     return a.join(' · '); }
   function statusPanel(P){
     const st = status(), dev = R.device ? (R.device === 'webgpu' ? 'WebGPU (معالج الرسوميات)' : 'WASM (المعالج المركزي، خيط واحد)') : R.gpu ? 'WebGPU متاح وسيُستخدم' : R.gpu === false ? 'WASM (لا يتوفر WebGPU في هذا المتصفح)' : 'لم يُفحص بعد';
@@ -357,8 +360,8 @@
     return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3>
       <p class="small">كل المعالجة تجري على هذا الجهاز؛ لا يُرسل أي نص إلى أي جهة. النماذج الصغيرة تخطئ، وجودتها في العربية أدنى منها في الإنجليزية، فكل ناتج هنا اقتراح يحتاج مراجعة بشرية ولا يحل محل النتائج القائمة على القواعد.</p>
       <div class="row small">
-        <label>المستوى <select id="${P}-tier"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (نموذج 0.5 مليار، أسرع)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>كامل (نموذج 1.5 مليار، أدق وأبطأ)</option></select></label>
-        <label>المعالج <select id="${P}-device"><option value="auto"${R.force === 'auto' ? ' selected' : ''}>تلقائي (WebGPU إن توفّر)</option><option value="wasm"${R.force === 'wasm' ? ' selected' : ''}>WASM فقط</option></select></label>
+        <label style="max-width:100%">المستوى <select id="${P}-tier" style="max-width:100%"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (نموذج 0.5 مليار، أسرع)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>كامل (نموذج 1.5 مليار، أدق، يحتاج معالج رسوميات WebGPU)</option></select></label>
+        <label style="max-width:100%">المعالج <select id="${P}-device" style="max-width:100%"><option value="auto"${R.force === 'auto' ? ' selected' : ''}>تلقائي (WebGPU إن توفّر)</option><option value="wasm"${R.force === 'wasm' ? ' selected' : ''}>WASM فقط</option></select></label>
         <span>الجهاز المستخدم: <b>${esc(dev)}</b></span></div>
       <div class="scroll"><table><thead><tr><th>النموذج</th><th>الحجم</th><th>متوفر في</th><th>السرعة المقيسة هنا</th></tr></thead><tbody>
       ${st.models.map(m => `<tr><td>${esc(CATALOG[m.kind].ar)}<div class="muted small" dir="ltr">${esc(m.id)}</div></td><td><span class="stat">${fmtBytes(m.bytes)}</span></td><td>${m.available ? '<span class="pill ok">' + esc(m.where) + '</span>' : '<span class="pill">غير متوفر</span>'}${m.loaded ? ' <span class="pill ok">محمَّل</span>' : ''}</td><td class="small">${speedLine(m.kind)}</td></tr>`).join('')}
@@ -461,8 +464,8 @@
     if (!cols.length) body = '<p class="muted">لا يحتوي الجدول أعمدة نصية مفتوحة.</p>';
     else {
       const ci = Math.min(u.col || 0, cols.length - 1);
-      body = `<div class="row"><label>العمود <select id="${P}-col">${cols.map((c, i) => `<option value="${i}"${i === ci ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-        <label>طريقة الذكاء <select id="${P}-meth"><option value="clf"${u.meth !== 'llm' ? ' selected' : ''}>المصنِّف (سريع)</option><option value="llm"${u.meth === 'llm' ? ' selected' : ''}>النموذج اللغوي (أبطأ، يراعي السياق)</option></select></label>
+      body = `<div class="row"><label style="max-width:100%">العمود <select id="${P}-col" style="max-width:100%">${cols.map((c, i) => `<option value="${i}"${i === ci ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <label style="max-width:100%">طريقة الذكاء <select id="${P}-meth" style="max-width:100%"><option value="clf"${u.meth !== 'llm' ? ' selected' : ''}>المصنِّف (سريع)</option><option value="llm"${u.meth === 'llm' ? ' selected' : ''}>النموذج اللغوي (أبطأ، يراعي السياق)</option></select></label>
         <button id="${P}-sent" type="button">قارن المشاعر</button><button id="${P}-themes" type="button">قارن المحاور</button><button id="${P}-tner" type="button">ابحث عن أسماء في الإجابات</button></div>`;
       const s = u.sent; if (s) {
         const L = { pos: 'إيجابي', neg: 'سلبي', neu: 'محايد', mix: 'مختلط' }, ag = s.ag;
@@ -554,7 +557,7 @@
     if (u.themes) parts.push(`<h4>المحاور: المعجم مقابل الذكاء</h4><ul>${u.themes.rows.map(r => `<li>${esc(r.theme)}: المعجم <span class="num">${r.lex}</span>، الذكاء <span class="num">${r.ai}</span>، كلاهما <span class="num">${r.both}</span></li>`).join('')}</ul>`);
     if (!parts.length) return '';
     const sp = Object.keys(R.speed).map(k => `${CATALOG[k].ar}: ${speedLine(k).replace(/<[^>]+>/g, '')}`).join('؛ ');
-    return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'WebGPU' : 'WASM'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
+    return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
   }
   function onData(){ const k = S.mode + ':' + (S.mode === 'doc' ? (D && D.name) : S.name) + ':' + (S.n || 0); if (k !== ctxKey) { ctxKey = k; const P = PFX[S.mode]; if (P) U[P] = { maxw: U[P].maxw, th: U[P].th }; } }
 

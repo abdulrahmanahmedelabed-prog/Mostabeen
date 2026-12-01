@@ -6,6 +6,7 @@
   /* ================= pure helpers (exported for tests) ================= */
   const LIMIT_FILES = 5000, LIMIT_BYTES = 2 * 1024 ** 3, BIG_ROWS = 50000;
   const SEV = ['', 'طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'], DEG = ['', 'ضعيف جداً', 'ضعيف', 'متوسط', 'قوي', 'قوي جداً'];
+  const STATUS_AR = { ok: 'سليم', error: 'خطأ', empty: 'فارغ' };
   const TYPE_AR = { table: 'جدول', doc: 'مستند', html: 'صفحة ويب', image: 'صورة', skipped: 'متخطّى' };
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const fmtBytes = b => !isFinite(b) ? '—' : b < 1024 ? b + ' بايت' : b < 1048576 ? (b / 1024).toFixed(1) + ' ك.ب' : b < 1073741824 ? (b / 1048576).toFixed(1) + ' م.ب' : (b / 1073741824).toFixed(2) + ' غ.ب';
@@ -328,7 +329,9 @@
         if (/\.zip$/i.test(f.name)){
           progress(0, files.length, 'جارٍ فك الأرشيف: ' + p); await tick();
           try { await MB.lib('jszip'); } catch (e) { skippedZip.push({ path: p, reason: 'تعذّر تحميل مكتبة فك الضغط من ملفات التطبيق' }); continue; }
-          const z = await expandZip(JSZip, await f.arrayBuffer(), p, 0, budget);
+          // An unreadable archive (permissions, file moved after selection) is listed as skipped; it never stops the whole load.
+          let buf; try { buf = await f.arrayBuffer(); } catch (e) { skippedZip.push({ path: p, reason: 'تعذّرت قراءة الأرشيف من القرص (صلاحيات أو نُقل الملف بعد اختياره)' }); continue; }
+          const z = await expandZip(JSZip, buf, p, 0, budget);
           z.files.forEach(e => flat.push({ file: mkFile(e.bytes, e.path), path: e.path, fromZip: true })); skippedZip.push(...z.skipped);
           if (z.stopped){ notes.push(z.stopped + ' توقّف فك الأرشيف عند هذا الحد.'); break; }
         } else { const lim = checkLimits(budget.files + 1, budget.bytes + f.size); if (!lim.ok){ notes.push(lim.msg + ' حُلّلت الملفات حتى هذا الحد.'); break; } budget.files++; budget.bytes += f.size; flat.push({ file: f, path: p }); }
@@ -509,7 +512,7 @@
       <div class="tile"><span class="k">صور</span><span class="v num">${a.by.image}</span><span class="s">متخطّى: <span class="num">${a.by.skipped}</span></span></div>
       <div class="tile"><span class="k">الصفحات</span><span class="v num">${a.pages}</span><span class="s">للمستندات ذات الصفحات</span></div>
       <div class="tile"><span class="k">الكلمات</span><span class="v num">${a.words}</span><span class="s">صور داخل المستندات: <span class="num">${a.images - a.by.image}</span></span></div></div></div>
-      <p class="muted small">الدرجة الكلية متوسط درجات الملفات المحلَّلة (0–100): A من 85، B من 70، C من 55، D من 40، وما دونها E. ${fb ? 'بعض الدرجات تقدير مبسّط من فحوص الامتثال الآلية لأن وحدة التقييم غير متاحة. ' : ''}تقيس الخصائص القابلة للعدّ ولا تحكم على صحة المضمون.</p>
+      <p class="muted small">${C.card && C.card.overall != null ? `الدرجة الكلية متوسط مرجّح بحجم الملف (الوزن 1 + log10(1 + الحجم بالبايت)) لدرجات الملفات المحلَّلة${C.card.uncapped != null && C.card.uncapped > C.card.overall ? `، ثم سُقّفت من <span class="num">${num(C.card.uncapped)}</span> بسبب إخفاق حرج في بعض الملفات` : ''}؛ المتوسط البسيط دون ترجيح <span class="num">${num(a.overall)}</span>، وهو ما تعرضه شجرة المجلدات` : 'الدرجة الكلية متوسط بسيط لدرجات الملفات المحلَّلة'} (0–100): A من 85، B من 70، C من 55، D من 40، وما دونها E. ${fb ? 'بعض الدرجات تقدير مبسّط من فحوص الامتثال الآلية لأن وحدة التقييم غير متاحة. ' : ''}تقيس الخصائص القابلة للعدّ ولا تحكم على صحة المضمون.</p>
       ${a.by.image ? `<div class="row"><button type="button" id="corpus-ocr">${C.ocrDone ? 'أعد ' : ''}التعرّف الضوئي على نص كل الصور (${a.by.image})</button><span class="muted small">معطّل افتراضياً لأنه بطيء؛ يعمل محلياً.</span></div>` : ''}</div>
       <div class="grid2"><div class="sheet"><h3>الأقوى</h3>${a.strongest.length ? `<ol class="clean">${a.strongest.map(x => `<li>${pathCell(x.path)} ${gradePill(x.card.grade, x.card.overall)}</li>`).join('')}</ol>` : '<p class="muted">لا ملفات مقيَّمة.</p>'}</div>
       <div class="sheet"><h3>الأضعف</h3>${a.weakest.length ? `<ol class="clean">${a.weakest.map(x => `<li>${pathCell(x.path)} ${gradePill(x.card.grade, x.card.overall)}</li>`).join('')}</ol>` : '<p class="muted">لا ملفات مقيَّمة.</p>'}</div></div>
@@ -590,11 +593,16 @@
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   function download(kind){
     if (kind === 'html') return saveFile('mostabeen-corpus-report.html', '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير المجموعة</title><style>' + ((document.getElementById('app-style') || {}).textContent || '') + '</style></head><body><div class="wrap" dir="rtl"><div class="paper">' + reportHTML() + '</div></div></body></html>', 'text/html');
-    if (kind === 'json'){ const j = { format: 'mostabeen-corpus', version: 1, at: C.at, sample: !!C.sample, notes: C.notes, totals: { ...C.agg, strongest: C.agg.strongest.map(x => x.path), weakest: C.agg.weakest.map(x => x.path) }, corpusCard: C.card || null,
-      summary: C.summary, gaps: C.gaps, duplicates: { exact: C.dup.exact.map(g => g.map(x => ({ path: x.path, sha256: x.hash }))), near: C.dup.near, passages: C.dup.passages, flags: C.dup.flags },
-      items: C.items.map(x => ({ path: x.path, type: x.type, size: x.size, sha256: x.hash, status: x.status, reason: x.reason, stats: x.stats, notes: x.notes, card: x.card, flags: x.flags, checks: x.checks })) };
+    if (kind === 'json'){
+      // Arabic keys throughout this module's own structure; cards and flags from the scoring and integrity modules keep their contract keys.
+      const a = C.agg, tot = { 'عدد_الملفات': a.n, 'المحلَّلة': a.analysed, 'حسب_النوع': Object.fromEntries(Object.entries(a.by).map(([k, v]) => [TYPE_AR[k] || k, v])), 'الصفحات': a.pages, 'الكلمات': a.words, 'الصفوف': a.rows, 'الصور': a.images, 'الحجم_بالبايت': a.bytes,
+        'المتوسط_البسيط': a.overall, 'التقدير': a.grade, 'الدرجة_الكلية': C.card && C.card.overall != null ? C.card.overall : a.overall, 'الأقوى': a.strongest.map(x => x.path), 'الأضعف': a.weakest.map(x => x.path),
+        'المجلدات': a.folders.map(f => ({ 'المسار': f.path, 'العمق': f.depth, 'عدد_الملفات': f.n, 'المتوسط': f.overall, 'التقدير': f.grade })) };
+      const j = { 'الصيغة': 'mostabeen-corpus', 'الإصدار': 2, 'التاريخ': C.at, 'ملفات_تجريبية': !!C.sample, 'تنبيهات': C.notes, 'المجاميع': tot, 'بطاقة_المجموعة': C.card || null,
+        'الملخص': C.summary, 'الفجوات': C.gaps, 'التكرار': { 'نسخ_متطابقة': C.dup.exact.map(g => g.map(x => ({ 'المسار': x.path, 'البصمة_SHA256': x.hash }))), 'شبه_متطابقة': C.dup.near.map(p => ({ 'الأول': p.a, 'الثاني': p.b, 'التشابه': p.j, 'ملاحظة': p.note || '' })), 'مقاطع_مشتركة': C.dup.passages.map(p => ({ 'الأول': p.a, 'الثاني': p.b, 'عدد_المقاطع': p.shared, 'المقطع': p.excerpt })), 'مؤشرات': C.dup.flags },
+        'الملفات': C.items.map(x => ({ 'المسار': x.path, 'النوع': TYPE_AR[x.type] || x.type, 'الحجم_بالبايت': x.size, 'البصمة_SHA256': x.hash, 'الحالة': STATUS_AR[x.status] || x.status, 'السبب': x.reason, 'الإحصاءات': x.stats, 'ملاحظات': x.notes, 'البطاقة': x.card, 'المؤشرات': x.flags, 'الفحوص': x.checks })) };
       return saveFile('mostabeen-corpus.json', JSON.stringify(j, null, 2), 'application/json'); }
-    const rows = [['المسار', 'النوع', 'الحجم (بايت)', 'التقدير', 'الدرجة', 'أبرز مشكلة', 'الشدة', 'الحالة', 'SHA-256']].concat(C.items.map(x => { const t = topIssue(x); return [x.path, TYPE_AR[x.type], x.size, x.card && x.card.grade || '', x.card && x.card.overall != null ? x.card.overall.toFixed(1) : '', t ? t.t : '', t ? t.severity : '', x.reason || x.status, x.hash || '']; }));
+    const rows = [['المسار', 'النوع', 'الحجم (بايت)', 'التقدير', 'الدرجة', 'أبرز مشكلة', 'الشدة', 'الحالة', 'البصمة (SHA-256)']].concat(C.items.map(x => { const t = topIssue(x); return [x.path, TYPE_AR[x.type], x.size, x.card && x.card.grade || '', x.card && x.card.overall != null ? x.card.overall.toFixed(1) : '', t ? t.t : '', t ? t.severity : '', x.reason || STATUS_AR[x.status] || x.status, x.hash || '']; }));
     saveFile('mostabeen-corpus-files.csv', '﻿' + rows.map(r => r.map(cell).join(',')).join('\n'), 'text/csv');
   }
 
