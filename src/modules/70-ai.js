@@ -78,7 +78,7 @@
     push(); return out;
   }
   const DIAC = /[ً-ٰٟـ]/g;
-  const TYPE = { PER: 'PER', ORG: 'ORG', LOC: 'LOC', DATE: 'MISC', MISC: 'MISC' };
+  const TYPE = { PER: 'PER', PERS: 'PER', PERSON: 'PER', ORG: 'ORG', ORGANIZATION: 'ORG', LOC: 'LOC', LOCATION: 'LOC', GPE: 'LOC', DATE: 'MISC', MISC: 'MISC' };
   function findLoose(text, w, from){
     let i = text.indexOf(w, from); if (i >= 0) return [i, i + w.length];
     const pat = [...w.replace(DIAC, '')].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\u064B-\\u065F\\u0670\\u0640]*');
@@ -166,6 +166,9 @@
     return pick.sort((a, b) => a - b);
   }
   const SENT_MAP = { positive: 'pos', negative: 'neg', neutral: 'neu', 'إيجابي': 'pos', 'سلبي': 'neg', 'محايد': 'neu', 'مختلط': 'mix' };
+  // Generated text without Qwen3 'thinking' blocks.
+  const cleanGen = s => String(s || '').replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+  const sentLabel = (l, c) => { const k = String(l || '').toLowerCase(); const m = c && c.labelMap ? c.labelMap[k] : null; return m || SENT_MAP[k] || ({ label_0: 'neg', label_1: 'neu', label_2: 'pos' })[k] || k; };
   function llmLabel(out){ const s = String(out || ''); for (const k of ['مختلط', 'إيجابي', 'سلبي', 'محايد', 'positive', 'negative', 'neutral']) if (s.includes(k)) return SENT_MAP[k]; if (/ايجابي/.test(s)) return 'pos'; return null; }
   // Agreement between two label vectors (nulls dropped): proportion and Cohen's kappa.
   function agreement(a, b){
@@ -193,24 +196,82 @@
     if (R.server && R.server.has(k)) { try { const r = await fetch(PACK_ROOT + '/' + k); if (r.ok) return await r.blob(); } catch (e) {} }
     return null;
   }
-  const CACHE = makeCache(lookup, async (k, b) => { await IDB.put(k, b); R.idbKeys.add(k); });
-  // transformers.js never reaches the network: misses answer 404 here instead of fetching.
-  async function noNetFetch(u){ const k = cacheKey(u); const b = k ? await lookup(k) : null; return b ? new Response(b, { status: 200, headers: { 'content-length': String(b.size) } }) : new Response(null, { status: 404, statusText: 'not in local model store' }); }
-  function addScript(src){ return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('script ' + src)); }; document.head.appendChild(s); }); }
-  async function inflate(b64){
-    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  // All inference runs in a dedicated Worker built from a Blob (works on file://). The worker asks the page for model files
+  // (folder / IndexedDB / local server), which are transferred as ArrayBuffers; it never reaches the network.
+  // The function below is stringified into the worker; it must not reference anything outside itself.
+  function workerMain(){
+    const T = self.Transformers, W = self.MB_AI_WASM; const waits = new Map(); let rseq = 0; const pipes = {};
+    const ask = msg => new Promise(ok => { const rid = ++rseq; waits.set(rid, ok); postMessage({ ...msg, rid }); });
+    const file = async u => { const r = await ask({ type: 'file', url: String(u && u.url != null ? u.url : u) }); return r.buf || null; };
+    const resp = b => new Response(b, { status: 200, headers: { 'content-length': String(b.byteLength) } });
+    const cache = { async match(q){ const b = await file(q); return b ? resp(b) : undefined; }, async put(){}, async delete(){ return false; } };
+    let ready = null;
+    async function init(){
+      if (ready) return ready;
+      return (ready = (async () => {
+        const bin = atob(W.gz), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); W.gz = null;
+        const wasm = await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+        Object.assign(T.env, { allowRemoteModels: false, allowLocalModels: true, localModelPath: 'ai-models/', useBrowserCache: false, useFSCache: false, useCustomCache: true, customCache: cache, useWasmCache: false,
+          fetch: async q => { const b = await file(q); return b ? resp(b) : new Response(null, { status: 404 }); } });
+        const w = T.env.backends.onnx.wasm; w.wasmPaths = undefined; w.wasmBinary = wasm; w.numThreads = 1; w.proxy = false;
+      })());
+    }
+    async function load(id, a){
+      await init(); if (pipes[a.kind]) return { device: pipes[a.kind].device };
+      const prog = p => { if (p && p.status === 'progress' && p.total) postMessage({ type: 'progress', id, loaded: p.loaded, total: p.total }); };
+      let dev = a.device, p;
+      try { p = await T.pipeline(a.task, a.model, { device: dev, dtype: a.dtype, progress_callback: prog }); }
+      catch (e) { if (dev !== 'webgpu' || a.noFallback) throw e; dev = 'wasm'; p = await T.pipeline(a.task, a.model, { device: 'wasm', dtype: a.dtype, progress_callback: prog }); }
+      pipes[a.kind] = { p, device: dev }; return { device: dev };
+    }
+    const ops = {
+      async load(id, a){ return load(id, a); },
+      async tokens(id, a){ const p = pipes[a.kind].p; const out = []; for (const t of a.texts) out.push(await p(t)); return out; },
+      async classify(id, a){ const r = await pipes[a.kind].p(a.texts, { top_k: 1 }); return r.map(x => Array.isArray(x) ? x[0] : x); },
+      async embed(id, a){ const t = await pipes[a.kind].p(a.texts, { pooling: 'mean', normalize: true }); const data = Float32Array.from(t.data); return { data, dims: t.dims, transfer: [data.buffer] }; },
+      async generate(id, a){
+        const p = pipes[a.kind].p; let n = 0, buf = '', last = 0;
+        const streamer = new T.TextStreamer(p.tokenizer, { skip_prompt: true, skip_special_tokens: true, callback_function: s => { n++; buf += s; const now = Date.now(); if (now - last > 120) { last = now; postMessage({ type: 'token', id, text: buf, n }); } } });
+        const o = await p(a.messages, { max_new_tokens: a.max, do_sample: false, repetition_penalty: a.rep || 1.1, streamer, ...(a.chat ? { tokenizer_encode_kwargs: a.chat } : {}) });
+        const g = o[0].generated_text; postMessage({ type: 'token', id, text: buf, n }); return { text: String(Array.isArray(g) ? g[g.length - 1].content : g), n };
+      }
+    };
+    onmessage = async e => {
+      const m = e.data;
+      if (m.type === 'reply') { const f = waits.get(m.rid); waits.delete(m.rid); if (f) f(m); return; }
+      if (m.type !== 'call') return;
+      try { const r = await ops[m.op](m.id, m.args); const tr = r && r.transfer; if (tr) delete r.transfer; postMessage({ type: 'done', id: m.id, result: r }, tr || []); }
+      catch (err) { postMessage({ type: 'done', id: m.id, error: String(err && err.message || err) }); }
+    };
+    postMessage({ type: 'up' });
   }
-  async function runtime(){
-    if (R.lib) return R.lib;
+  function addScript(src){ return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('script ' + src)); }; document.head.appendChild(s); }); }
+  const WK = { w: null, calls: new Map(), seq: 0, up: null, url: null };
+  async function worker(){
+    if (WK.w) return WK.up;
     busy('جارٍ تهيئة محرك الذكاء المحلي…');
-    try { await MB.lib('ai'); } catch (e) { if (!window.Transformers) { if (!window.MB_AI_WASM) await addScript('vendor/ai/ort-wasm.js'); await addScript('vendor/ai/transformers.iife.js'); } }
-    if (!window.MB_AI_WASM) await addScript('vendor/ai/ort-wasm.js');
-    const T = window.Transformers, W = window.MB_AI_WASM; if (!T || !W) throw new Error('runtime missing');
-    const env = T.env, wasm = await inflate(W.gz);
-    Object.assign(env, { allowRemoteModels: false, allowLocalModels: true, localModelPath: PACK_ROOT + '/', useBrowserCache: false, useFSCache: false, useCustomCache: true, customCache: CACHE, useWasmCache: false, fetch: noNetFetch });
-    const w = env.backends.onnx.wasm; w.wasmPaths = undefined; w.wasmBinary = wasm; w.numThreads = 1; w.proxy = false;
-    R.lib = T; return T;
+    if (!window.MB_AI_WORKER_SRC) await addScript('vendor/ai/worker-src.js');
+    if (!WK.url) WK.url = URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', workerMain.toString(), ')();'], { type: 'text/javascript' }));
+    const w = WK.w = new Worker(WK.url);
+    WK.up = new Promise((ok, no) => {
+      w.onerror = e => { no(new Error(e.message || 'worker')); };
+      w.onmessage = async e => {
+        const m = e.data;
+        if (m.type === 'up') return ok(w);
+        if (m.type === 'file') { const k = cacheKey(m.url); let buf = null; try { const b = k ? await lookup(k) : null; if (b) buf = await b.arrayBuffer(); } catch (err) {} if (WK.w === w) w.postMessage({ type: 'reply', rid: m.rid, buf }, buf ? [buf] : []); return; }
+        const c = WK.calls.get(m.id); if (!c) return;
+        if (m.type === 'progress') { if (c.onProgress) c.onProgress(m); return; }
+        if (m.type === 'token') { if (c.onToken) c.onToken(m); return; }
+        if (m.type === 'done') { WK.calls.delete(m.id); m.error ? c.no(Object.assign(new Error(m.error), { ar: /bad_alloc|memory|Out of memory/i.test(m.error) ? 'لا تكفي ذاكرة المتصفح لهذا النموذج على هذا الجهاز.' : undefined })) : c.ok(m.result); }
+      };
+    });
+    WK.up.catch(() => {}); return WK.up;
+  }
+  async function call(op, args, hooks = {}){ const w = await worker(); return new Promise((ok, no) => { const id = ++WK.seq; WK.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }); }); }
+  // Immediate cancel: the worker is terminated (loaded models are dropped and reloaded on next use).
+  function killWorker(){
+    if (!WK.w) return; WK.w.terminate(); WK.w = null; WK.up = null; R.pipes = {};
+    const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); WK.calls.forEach(c => c.no(err)); WK.calls.clear();
   }
   async function gpuOK(){ if (R.gpu != null) return R.gpu; try { R.gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { R.gpu = false; } return R.gpu; }
   async function refreshAvail(){
@@ -226,49 +287,44 @@
   function have(kind){ const c = CATALOG[kind]; return c.files.every(f => { const k = c.id + '/' + f; return R.folder.has(k) || R.idbKeys.has(k) || (R.server && R.server.has(k)); }); }
   function where(kind){ const c = CATALOG[kind], k = c.id + '/' + c.files[c.files.length - 1]; return R.folder.has(k) ? 'المجلد المختار' : R.idbKeys.has(k) ? 'مخزن المتصفح' : R.server && R.server.has(k) ? 'مجلد ai-models' : null; }
   async function pipe(kind0){
-    const kind = KIND_OF(kind0); if (R.pipes[kind]) return R.pipes[kind];
+    const kind = KIND_OF(kind0); if (R.pipes[kind]) return kind;
     if (R.loading[kind]) return R.loading[kind];
     return (R.loading[kind] = (async () => {
-      const T = await runtime(); await refreshAvail();
+      await refreshAvail();
       if (!have(kind)) throw Object.assign(new Error('missing'), { ar: `النموذج «${CATALOG[kind].ar}» غير موجود على هذا الجهاز. نزّله أو اختر مجلد النماذج.` });
       const c = CATALOG[kind], t0 = performance.now();
-      const dev = R.force === 'wasm' ? 'wasm' : (await gpuOK()) ? 'webgpu' : 'wasm';
-      // Measured: the 1.5B model (1.2 GB, q4f16) does not fit the 4 GB memory of WebAssembly (std::bad_alloc); it needs WebGPU.
-      if (kind === 'llmFull' && dev !== 'webgpu') throw Object.assign(new Error('needs webgpu'), { ar: 'النموذج الكامل (1.5 مليار معامل) يحتاج معالج رسوميات عبر WebGPU؛ لا يتسع في ذاكرة WASM. اختر المستوى الخفيف على هذا الجهاز.' });
-      const so = {};
-      const prog = p => { if (p && p.status === 'progress' && p.total) busy(`جارٍ قراءة ${CATALOG[kind].ar}: ${Math.round(100 * p.loaded / p.total)}%`); };
-      let p, used = dev;
-      try { busy(`جارٍ تحميل ${c.ar} في الذاكرة (${dev === 'webgpu' ? 'WebGPU' : 'WASM'})…`); p = await T.pipeline(c.task, c.id, { device: dev, dtype: c.dtype, progress_callback: prog, ...so }); }
-      catch (e) { if (dev !== 'webgpu' || kind === 'llmFull') throw e; console.warn('webgpu failed, falling back to wasm', e); used = 'wasm'; p = await T.pipeline(c.task, c.id, { device: 'wasm', dtype: c.dtype, progress_callback: prog, ...so }); }
-      R.device = used; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0, device: used });
-      R.pipes[kind] = p; return p;
+      const dev = R.force === 'wasm' || c.wasmOnly ? 'wasm' : (await gpuOK()) ? 'webgpu' : 'wasm';
+      if (c.gpuOnly && dev !== 'webgpu') throw Object.assign(new Error('needs webgpu'), { ar: `${c.ar} يحتاج معالج رسوميات عبر WebGPU؛ لا يتسع في ذاكرة WASM. اختر المستوى الخفيف على هذا الجهاز.` });
+      busy(`جارٍ تحميل ${c.ar} (${dev === 'webgpu' ? 'معالج الرسوميات' : 'المعالج المركزي'})…`);
+      const r = await call('load', { kind, task: c.task, model: c.id, dtype: c.dtype, device: dev, noFallback: !!c.gpuOnly }, { onProgress: p => busy(`جارٍ قراءة ${c.ar}: ${Math.round(100 * p.loaded / p.total)}%`) });
+      R.device = r.device; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0, device: r.device });
+      R.pipes[kind] = true; return kind;
     })().finally(() => { delete R.loading[kind]; }));
   }
   function timed(kind, ms, n, toks){ const s = R.speed[KIND_OF(kind)] = R.speed[KIND_OF(kind)] || {}; s.calls = (s.calls || 0) + n; s.ms = (s.ms || 0) + ms; if (toks) { s.toks = (s.toks || 0) + toks; s.genMs = (s.genMs || 0) + ms; } }
-  const yieldUI = () => new Promise(r => setTimeout(r, 0));
   function guard(){ if (R.cancel) { R.cancel = false; throw Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); } }
 
   async function ner(text){
-    const p = await pipe('ner'), out = [], chunks = chunkText(String(text || ''), 500), t0 = performance.now();
-    for (let i = 0; i < chunks.length; i++) { guard(); if (i % 5 === 0) { busy(`استخراج الأسماء: ${i + 1} من ${chunks.length}`); await yieldUI(); }
-      const toks = await p(chunks[i].text); out.push(...groupEntities(toks, chunks[i].text, chunks[i].start)); }
+    const kind = await pipe('ner'), out = [], chunks = chunkText(String(text || ''), 500), t0 = performance.now(), B = 8;
+    for (let i = 0; i < chunks.length; i += B) { guard(); if (chunks.length > B) busy(`استخراج الأسماء: ${Math.min(i + B, chunks.length)} من ${chunks.length}`);
+      const part = chunks.slice(i, i + B), res = await call('tokens', { kind, texts: part.map(c => c.text) });
+      res.forEach((toks, j) => out.push(...groupEntities(toks, part[j].text, part[j].start, CATALOG[kind].labels))); }
     timed('ner', performance.now() - t0, chunks.length); return dedupeEntities(out);
   }
   async function embed(texts, opts = {}){
-    const p = await pipe('embed'), pre = opts.kind === 'passage' ? 'passage: ' : 'query: ', out = [], B = 16, t0 = performance.now();
-    for (let i = 0; i < texts.length; i += B) { guard(); if (texts.length > B) { busy(`حساب التضمينات: ${Math.min(i + B, texts.length)} من ${texts.length}`); await yieldUI(); }
-      const t = await p(texts.slice(i, i + B).map(x => pre + String(x || '').slice(0, 1500)), { pooling: 'mean', normalize: true });
-      const d = t.dims[1]; for (let r = 0; r < t.dims[0]; r++) out.push(Float32Array.from(t.data.subarray(r * d, (r + 1) * d))); }
+    const kind = await pipe('embed'), pre = opts.kind === 'passage' ? 'passage: ' : 'query: ', out = [], B = 16, t0 = performance.now();
+    for (let i = 0; i < texts.length; i += B) { guard(); if (texts.length > B) busy(`حساب التضمينات: ${Math.min(i + B, texts.length)} من ${texts.length}`);
+      const t = await call('embed', { kind, texts: texts.slice(i, i + B).map(x => pre + String(x || '').slice(0, 1500)) });
+      const d = t.dims[1]; for (let r = 0; r < t.dims[0]; r++) out.push(t.data.slice(r * d, (r + 1) * d)); }
     timed('embed', performance.now() - t0, texts.length); return out;
   }
   async function similar(A, B, threshold = 0.9){ const ea = await embed(A), eb = B ? await embed(B) : null; return similarPairs(ea, eb, threshold).map(x => ({ ...x, a: A[x.i], b: (B || A)[x.j] })); }
-  async function generate(messages, max = 200){
-    const p = await pipe('llm'), T = R.lib, t0 = performance.now(); guard();
-    const stop = T.InterruptableStoppingCriteria ? new T.InterruptableStoppingCriteria() : null; R.stop = stop;
-    let n = 0; const streamer = T.TextStreamer ? new T.TextStreamer(p.tokenizer, { skip_prompt: true, callback_function: () => { n++; if (n % 8 === 0) busy(`النموذج اللغوي يكتب… ${n} وحدة نصية`); } }) : undefined;
-    try { const o = await p(messages, { max_new_tokens: max, do_sample: false, repetition_penalty: 1.2, ...(stop ? { stopping_criteria: [stop] } : {}), ...(streamer ? { streamer } : {}) });
-      const g = o[0].generated_text; timed('llm', performance.now() - t0, 1, n || max); return String(Array.isArray(g) ? g[g.length - 1].content : g).trim(); }
-    finally { R.stop = null; if (R.cancel) { R.cancel = false; throw Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); } }
+  // onToken(text so far) streams partial output to the page.
+  async function generate(messages, max = 200, onToken){
+    const kind = await pipe('llm'), c = CATALOG[kind], t0 = performance.now(); guard();
+    const msgs = c.noThink ? messages.map((m, i) => i === messages.length - 1 && m.role === 'user' ? { ...m, content: m.content + ' /no_think' } : m) : messages;
+    const r = await call('generate', { kind, messages: msgs, max, rep: c.rep || 1.1 }, { onToken: m => { busy(`النموذج اللغوي يكتب… ${m.n} وحدة نصية`); const f = onToken || R.onToken; if (f) f(cleanGen(m.text)); } });
+    timed('llm', performance.now() - t0, 1, r.n || max); return cleanGen(r.text);
   }
   async function sentiment(texts, opts = {}){
     texts = Array.isArray(texts) ? texts : [texts]; const out = [], t0 = performance.now();
@@ -278,10 +334,10 @@
         const l = llmLabel(r); out.push({ label: l, score: null, raw: r }); }
       return out;
     }
-    const p = await pipe('sentiment');
-    for (let i = 0; i < texts.length; i += 16) { guard(); busy(`تصنيف المشاعر: ${Math.min(i + 16, texts.length)} من ${texts.length}`); await yieldUI();
-      const r = await p(texts.slice(i, i + 16).map(t => String(t || '').slice(0, 1000)), { top_k: 1 });
-      r.forEach(x => { const y = Array.isArray(x) ? x[0] : x; out.push({ label: SENT_MAP[y.label] || y.label, score: y.score }); }); }
+    const kind = await pipe('sentiment');
+    for (let i = 0; i < texts.length; i += 16) { guard(); busy(`تصنيف المشاعر: ${Math.min(i + 16, texts.length)} من ${texts.length}`);
+      const r = await call('classify', { kind, texts: texts.slice(i, i + 16).map(t => String(t || '').slice(0, 1000)) });
+      r.forEach(y => out.push({ label: sentLabel(y.label, CATALOG[kind]), score: y.score })); }
     timed('sentiment', performance.now() - t0, texts.length); return out;
   }
   const normPassages = ps => (ps || []).map((p, i) => typeof p === 'string' ? { id: 'P' + (i + 1), text: p } : { ...p, id: String(p.id || 'P' + (i + 1)).toUpperCase() });
@@ -310,10 +366,10 @@
   }
   function status(){
     const kinds = Object.keys(CATALOG).map(k => ({ kind: k, id: CATALOG[k].id, available: have(k), where: where(k), loaded: !!R.pipes[k], bytes: SIZES[k], speed: R.speed[k] || null }));
-    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!R.lib, models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
+    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!WK.w, models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
   }
   const ready = kind => have(KIND_OF(kind));
-  const cancel = () => { R.cancel = true; if (R.stop && R.stop.interrupt) R.stop.interrupt(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
+  const cancel = () => { R.cancel = true; killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
 
   /* ---- getting models: explicit online download (opt-in) and folder loading ---- */
   async function download(kinds){
@@ -343,8 +399,9 @@
   async function run(P, what, fn){
     if (running) { toast('عملية ذكاء أخرى قيد التنفيذ'); return; }
     running = true; R.cancel = false; U[P].err = ''; U[P].busy = what; rerender();
+    R.onToken = t => { const el = document.getElementById(P + '-live'); if (el) el.textContent = t ? 'مسودة جارية: ' + t : ''; };
     try { await fn(); } catch (e) { console.warn(e); U[P].err = errAr(e); }
-    finally { running = false; U[P].busy = ''; busy(); rerender(); }
+    finally { running = false; R.onToken = null; U[P].busy = ''; busy(); rerender(); }
   }
   function rerender(){ if (typeof render === 'function' && !MB.quiet) render(); }
   function speedLine(k){ const s = R.speed[k]; if (!s) return '<span class="muted">لم يُقس بعد</span>';
@@ -375,6 +432,7 @@
       ${R.packIdx && !st.models.some(m => m.available) ? `<p class="small"><span class="pill ok">وُجد مجلد ai-models بجوار التطبيق</span> المتصفح لا يسمح بقراءته تلقائياً عند الفتح من ملف؛ اضغط «حمّل مجلد النماذج» واختر المجلد ai-models.</p>` : ''}
       <p class="muted small">ثلاث طرق: (1) التنزيل مرة واحدة من Hugging Face بعد موافقتك ثم يعمل دون إنترنت في هذا المتصفح؛ (2) حزمة جاهزة mostabeen-ai-light.zip (و mostabeen-ai-full.zip للنموذج الكامل) من صفحة الإصدارات، تُفك بجوار التطبيق باسم ai-models؛ (3) زر «حمّل مجلد النماذج» يقرأ المجلد مباشرة دون أي اتصال. الخفيف يكفي للأسماء والتشابه والمشاعر والتلخيص المبدئي.</p>
       ${U[PFX[S.mode]] && U[PFX[S.mode]].busy ? `<p class="small"><span class="pill warn">جارٍ: ${esc(U[PFX[S.mode]].busy)}</span></p>` : ''}
+      <p id="${P}-live" class="small muted" aria-live="polite"></p>
       ${U[P].err ? `<p class="small"><span class="pill bad">${U[P].err}</span></p>` : ''}</div>`;
   }
   const page = x => x.page ? ` · ص ${x.page}` : '';

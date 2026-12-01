@@ -281,9 +281,9 @@
     return workerPs[model]; }
   // Canvas preprocessing: grayscale, denoise when noisy, contrast stretch, upscale small text to ~300 dpi line height,
   // deskew, optional binarisation. Returns a canvas plus what was done.
-  const MAXPIX = 16e6;
-  async function prepare(blob, o){ const bm = await createImageBitmap(blob), c0 = document.createElement('canvas'); c0.width = bm.width; c0.height = bm.height;
-    const x0 = c0.getContext('2d', { willReadFrequently: true }); x0.fillStyle = '#fff'; x0.fillRect(0, 0, bm.width, bm.height); x0.drawImage(bm, 0, 0); if (bm.close) bm.close();
+  const MAXPIX = 6e6; // ~A4 at 250 dpi; bounds memory (Sauvola integral images are 16 bytes per pixel)
+  async function prepare(blob, o){ const bm = await createImageBitmap(blob), k0 = Math.min(1, Math.sqrt(MAXPIX / (bm.width * bm.height))), c0 = document.createElement('canvas'); c0.width = Math.max(1, Math.round(bm.width * k0)); c0.height = Math.max(1, Math.round(bm.height * k0));
+    const x0 = c0.getContext('2d', { willReadFrequently: true }); x0.fillStyle = '#fff'; x0.fillRect(0, 0, c0.width, c0.height); x0.imageSmoothingQuality = 'high'; x0.drawImage(bm, 0, 0, c0.width, c0.height); if (bm.close) bm.close();
     const rgba = x0.getImageData(0, 0, c0.width, c0.height), done = [];
     let g = grayOf(rgba); const sig = noiseSigma(rgba); if (sig != null && sig > 6){ g = median3(g); done.push('إزالة الضجيج'); }
     g = stretch(g); done.push('تطبيع التباين');

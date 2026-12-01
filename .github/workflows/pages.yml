@@ -33,11 +33,17 @@ jobs:
         run: node tools/build-ai-runtime.js "$RUNNER_TEMP/ai-runtime"
       - name: Build pages
         run: |
+          # OCR as plain <script> files (worker+core and Arabic/English data) so OCR works from file:// with no network
+          node tools/build-ocr-pack.js
           node build.js
           mkdir -p _site
           cp -r index.html app.html sw.js manifest.webmanifest icon.svg vendor _site/
           touch _site/.nojekyll
-          (cd _site && zip -qr ../mostabeen-offline.zip index.html app.html manifest.webmanifest icon.svg vendor) && mv mostabeen-offline.zip _site/
+      - name: Build offline package
+        run: |
+          # mostabeen-offline.zip: index.html, app.html, vendor/ (incl. vendor/ocr), launchers, tools/serve.ps1, README-OFFLINE.txt
+          sh tools/make-offline-zip.sh _site/mostabeen-offline.zip
+          unzip -l _site/mostabeen-offline.zip | grep -q 'mostabeen/vendor/ocr/ara.js'
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

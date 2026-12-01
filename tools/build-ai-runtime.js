@@ -18,6 +18,9 @@ const ortVer = require(path.join(ortDir, 'package.json')).version;
 const wasm = fs.readFileSync(path.join(ortDir, 'dist', 'ort-wasm-simd-threaded.asyncify.wasm'));
 const gz = zlib.gzipSync(wasm, { level: 9 });
 fs.writeFileSync(path.join(out, 'ort-wasm.js'), `/* onnxruntime-web ${ortVer} ort-wasm-simd-threaded.asyncify.wasm (MIT, see vendor/LICENSES/onnxruntime-web.txt), gzip+base64 so it loads from file:// with a script tag */\nwindow.MB_AI_WASM={version:${JSON.stringify(ortVer)},bytes:${wasm.length},gz:${JSON.stringify(gz.toString('base64'))}};\n`);
+// worker-src.js: both files above as ONE string, so the page can start a Worker from a Blob on file:// (no fetch, no module worker).
+const workerSrc = fs.readFileSync(path.join(out, 'ort-wasm.js'), 'utf8') + '\n;' + fs.readFileSync(path.join(out, 'transformers.iife.js'), 'utf8') + '\n;self.Transformers=Transformers;\n';
+fs.writeFileSync(path.join(out, 'worker-src.js'), `/* @huggingface/transformers ${TRANSFORMERS} + onnxruntime-web ${ortVer} WASM (MIT / Apache-2.0), as a string for a Blob Worker */\nwindow.MB_AI_WORKER_SRC=${JSON.stringify(workerSrc)};\n`);
 fs.writeFileSync(path.join(out, 'VERSION.json'), JSON.stringify({ transformers: TRANSFORMERS, onnxruntimeWeb: ortVer, wasmBytes: wasm.length, wasmGzBytes: gz.length }, null, 1) + '\n');
 fs.copyFileSync(path.join(nm, '@huggingface/transformers/LICENSE'), path.join(__dirname, '..', 'vendor', 'LICENSES', 'transformers.js.txt'));
 const ortLic = ['LICENSE', 'LICENSE.txt'].map(f => path.join(ortDir, f)).find(fs.existsSync);
