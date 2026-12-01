@@ -1,0 +1,13 @@
+{
+  "name": "مستبين",
+  "short_name": "مستبين",
+  "description": "تحليل الملفات والاستبانات والمستندات والصور على جهازك دون إنترنت",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "app.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f4",
+  "theme_color": "#0a6b6b",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

@@ -1,7 +1,9 @@
 <!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body>
 <title>مستبين</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 /* Layout: an audit file. A plain-spoken hero, then the page's centre of gravity is a numbered register of our own shortcomings, set like findings in a compliance report. */
 :root{
@@ -96,120 +98,100 @@ footer p{max-width:90ch}
 <div dir="rtl" lang="ar">
 <header class="nav"><div class="in">
   <span class="logo">مُستبين</span>
-  <nav><a href="#how">كيف يعمل</a><a href="#weak">نقاط ضعفنا</a><a href="#compare">المقارنة</a><a href="#plan">خطة سد الفجوات</a></nav>
+  <nav><a href="#install">التثبيت دون إنترنت</a><a href="#how">ماذا يحلل</a><a href="#weak">حدودنا</a><a href="#compare">المقارنة</a></nav>
   <a class="btn primary" href="app.html">افتح التطبيق</a>
 </div></header>
 
 <section class="hero"><div class="in">
   <div class="copy">
-    <span class="eyebrow">تحليل الاستبانات · الإحصاء · الامتثال · التقارير</span>
-    <h1>من ملف الاستبانة إلى تقرير <mark>يصمد أمام المراجعة</mark></h1>
-    <p class="lede">ارفع ملف CSV أو Excel بصف عناوين واحد من أداة الجمع. مستبين يفحص جودة البيانات، يختار الاختبار الإحصائي المناسب، يرصد البيانات الشخصية، ويكتب تقريراً عربياً بمنهجيته وحدوده. كل ذلك داخل متصفحك.</p>
-    <div class="cta"><a class="btn primary" href="app.html">جرّبه على بيانات تجريبية</a><a class="btn" href="#weak">اقرأ نقاط ضعفنا أولاً</a></div>
-    <p class="note">نسخة أولى. لسنا بديلاً كاملاً عن Qualtrics أو SPSS، ونشرح أدناه أين ولماذا.</p>
+    <span class="eyebrow">ملفات · مجلدات · استبانات · مستندات · صور · صفحات ويب · قوائم فحص</span>
+    <h1>حلّل كل ملفاتك على جهازك <mark>دون إنترنت</mark></h1>
+    <p class="lede">ارفع ملفاً أو عدة ملفات أو مجلداً كاملاً أو أرشيف ZIP. يقرأ مستبين الجداول والاستبانات وملفات Word و PDF و PowerPoint والصور والصفحات المحفوظة، ثم يعطيك ملخصاً شاملاً، ودرجات لكل معيار، ونقاط القوة والضعف بدرجاتها، والفجوات، ومؤشرات التلاعب، وفحص الامتثال. ملفاتك لا تغادر جهازك.</p>
+    <div class="cta"><a class="btn primary" href="app.html">افتح التطبيق</a><a class="btn" href="#install">ثبّته للعمل دون إنترنت</a></div>
+    <p class="note">نسخة أولى. كل المؤشرات آلية تقيس ما يمكن حسابه، ولا تغني عن حكم مختص. اقرأ حدودنا أدناه.</p>
   </div>
   <div class="spec" aria-label="عيّنة من مخرجات التطبيق على بيانات تجريبية">
-    <div class="cap"><span>عيّنة من المخرجات</span><span>بيانات تجريبية مولّدة · <span class="num">n = 242</span></span></div>
+    <div class="cap"><span>عيّنة من المخرجات</span><span>بيانات تجريبية · <span class="num">n = 242</span></span></div>
     <div class="lk"><span>يتعاون زملائي معي بفاعلية</span><div class="stack"><i style="flex:3;background:var(--neg3)"></i><i style="flex:15;background:var(--neg1)"></i><i style="flex:17;background:var(--mid)"></i><i style="flex:37;background:var(--pos1)"></i><i style="flex:28;background:var(--pos3)"></i></div></div>
-    <div class="lk"><span>أثق بقرارات الإدارة العليا</span><div class="stack"><i style="flex:8;background:var(--neg3)"></i><i style="flex:15;background:var(--neg1)"></i><i style="flex:35;background:var(--mid)"></i><i style="flex:30;background:var(--pos1)"></i><i style="flex:12;background:var(--pos3)"></i></div></div>
     <div class="lk"><span>أرى فرصاً واضحة للتطور المهني</span><div class="stack"><i style="flex:16;background:var(--neg3)"></i><i style="flex:22;background:var(--neg1)"></i><i style="flex:33;background:var(--mid)"></i><i style="flex:21;background:var(--pos1)"></i><i style="flex:8;background:var(--pos3)"></i></div></div>
-    <div class="out">Cronbach α = 0.905, k = 8, n = 195<br>H(4) = 29.38, p &lt; .001, ε² = 0.125<br>BH-adjusted: 9 / 33 significant<br>PII columns: 1 · k-anonymity: 1</div>
+    <div class="out">Cronbach α = 0.905, k = 8, n = 195<br>H(4) = 29.38, p &lt; .001, ε² = 0.125<br>BH-adjusted: 9 / 33 significant<br>Benford · duplicates · PDF revisions</div>
   </div>
 </div></section>
 
-<section class="band" id="how"><div class="in">
-  <h2>خمس مراحل بين الملف والتقرير</h2>
-  <div class="steps">
-    <div><h3>القراءة</h3><p>يقرأ CSV و Excel والنص الملصوق، ويتعرّف على مقاييس ليكرت العربية والإنجليزية وأسئلة التوصية والنصوص المفتوحة.</p></div>
-    <div><h3>الجودة</h3><p>المفقود، الصفوف المكررة، الإجابة النمطية، الإجابات المتعجّلة، وهامش الخطأ مع تصحيح المجتمع المحدود.</p></div>
-    <div><h3>الإحصاء</h3><p>مربع كاي، كروسكال–واليس، ت لويلش، تحليل التباين، سبيرمان وبيرسون، ألفا كرونباخ، مع حجم الأثر لكل نتيجة.</p></div>
-    <div><h3>الامتثال</h3><p>رصد البيانات الشخصية بالأنماط، حساب k لإعادة التعرّف، الخلايا الصغيرة، وقائمة ضوابط مرتبطة بـ GDPR ونظام حماية البيانات الشخصية.</p></div>
-    <div><h3>التقرير</h3><p>ملخص تنفيذي، إفصاح منهجي، نتائج، وحدود التحليل. يُنزَّل HTML للطباعة و Excel للجداول.</p></div>
+<section class="band" id="install"><div class="in">
+  <h2>التثبيت والعمل دون إنترنت</h2>
+  <p>لا يحتاج مستبين خادماً ولا حساباً ولا برنامجاً إضافياً. كل المكتبات والخطوط وبيانات التعرّف الضوئي على الحروف (العربية والإنجليزية) مضمّنة فيه، بحجم إجمالي نحو 17 ميغابايت تُنزَّل مرة واحدة.</p>
+  <ul class="plain">
+    <li><b>الطريقة الموصى بها</b><span>افتح <a href="app.html">التطبيق</a> مرة واحدة وأنت متصل، وانتظر ظهور عبارة «التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال» أسفل الأزرار. بعدها يعمل كاملاً دون إنترنت من المتصفح نفسه، ومنه التعرّف الضوئي على الحروف.</span></li>
+    <li><b>تثبيته كتطبيق</b><span>Chrome أو Edge على الحاسوب: أيقونة التثبيت في شريط العنوان، أو القائمة ثم «تثبيت مستبين». Android: القائمة ثم «إضافة إلى الشاشة الرئيسية». iPhone و iPad: من Safari زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</span></li>
+    <li><b>نسخة مضغوطة للأجهزة المعزولة</b><span><a href="mostabeen-offline.zip">نزّل mostabeen-offline.zip</a>، فك الضغط، وافتح app.html بالنقر المزدوج. كل التحليلات تعمل، عدا التعرّف الضوئي على الحروف لأن المتصفحات تمنع تشغيله من ملف محلي. لتشغيله على جهاز معزول، شغّل خادماً محلياً داخل المجلد (مثلاً <span class="num">python -m http.server</span>) وافتح <span class="num">http://localhost:8000/app.html</span>.</span></li>
+    <li><b>الإعدادات</b><span>لا إعدادات إلزامية. المتصفح المقترح: Chrome أو Edge أو Firefox حديث. للملفات الكبيرة جداً (مئات آلاف الصفوف أو آلاف الملفات) يُفضَّل جهاز بذاكرة 8 غيغابايت فأكثر. الحفظ التلقائي للمشاريع على الجهاز خيار تفعّله من تبويب «التصدير والحفظ».</span></li>
+    <li><b>ما يحتاج إنترنت</b><span>شيء واحد فقط: جلب صفحة موقع من رابط. والبديل دون إنترنت: احفظ الصفحة من المتصفح (Ctrl+S) وارفع ملفها.</span></li>
+  </ul>
+</div></section>
+
+<section class="band" id="how" style="padding-top:0"><div class="in">
+  <h2>ماذا يحلل</h2>
+  <div class="two">
+    <div><h3>الاستبانات وأي جدول</h3><p>CSV و Excel و JSON، مع تهيئة تصدير Qualtrics و SurveyMonkey وفصل أسئلة الاختيار المتعدد. جودة البيانات، الثبات، الاختبارات بحجم الأثر وتصحيح المقارنات، الانحدار الخطي واللوجستي مع الأهمية النسبية، التحليل العاملي، ترجيح العينة، ومواضيع النصوص ونبرتها بما فيها اللهجات.</p></div>
+    <div><h3>أوزان الأهمية والخطورة</h3><p>لكل بند أهمية وخطورة يحددها المختص أو تُشتق من البيانات، ومؤشر أداء موزون بفترة ثقة، ودرجة خطر لكل بند، ومخطط الأهمية والأداء.</p></div>
+    <div><h3>المستندات</h3><p>Word و PDF و PowerPoint و HTML والنص: البنية، المفردات، الأرقام والتواريخ، جمل مفتاحية، البيانات الشخصية، وتعرّف ضوئي على الحروف للملفات المصوّرة. ويحسّن النص ويسد فجواته ويرسم من جداوله ثم يعيد التحليل.</p></div>
+    <div><h3>عدة ملفات أو مجلد كامل</h3><p>حتى 5000 ملف: ملخص شامل مع مصادره، درجات لكل ملف ولكل مجلد، أقوى الملفات وأضعفها، الفجوات والنواقص، والنسخ المتطابقة والمتشابهة والمقاطع المنسوخة بين الملفات.</p></div>
+    <div><h3>الصور</h3><p>البيانات الوصفية ومنها الموقع الجغرافي، الحدة والإضاءة والضوضاء، الصور المكررة، مؤشرات التعديل، واستخراج النص العربي والإنجليزي.</p></div>
+    <div><h3>كشف التلاعب</h3><p>قانون بنفورد والتقريب في الأرقام، الاستجابات المكررة والنمطية، التحديثات اللاحقة في ملفات PDF، التغييرات المتعقبة والنص المخفي والماكرو في Word، المحارف غير المرئية، والمجاميع غير المتسقة. كل مؤشر إشارة للتحقق لا دليل.</p></div>
+    <div><h3>الدرجات والمعايير</h3><p>بطاقة من 100 لكل بُعد مع صيغة الحساب والأدلة، ونقاط قوة وضعف وفجوات بدرجاتها، ومطابقة استرشادية مستوحاة من ISO/IEC 25012 و ISO 20252 و ISO 24495-1 و WCAG 2.2 وغيرها. ليست شهادة مطابقة.</p></div>
+    <div><h3>قوائم الفحص</h3><p>تُولَّد من اللوائح وأدلة الإجراءات والمواصفات، أو من 12 قالباً: مالية، إدارية، حماية البيانات، أمن المعلومات، البنية التحتية، أمن التطبيقات، السلامة، الصيانة، المختبرات، المشتريات الفنية، المشاريع الهندسية. يعبئها المختص أو تُستورد مُعبّأة، فتُحلَّل إلى نسبة امتثال موزونة وسجل عدم مطابقة وخطة تصحيحية.</p></div>
+    <div><h3>توليد الاستبانات وجمع البيانات</h3><p>استبانات تُولَّد من مستنداتك لفئات مختلفة، ومنشئ استبانات بنموذج مستقل يعمل دون إنترنت، وتصدير التقارير إلى Word و PowerPoint و Excel و HTML.</p></div>
+    <div><h3>صفحات الويب</h3><p>الصفحات المحفوظة دون إنترنت، أو رابط مباشر عند الاتصال: الإتاحة، محركات البحث، أدوات التتبع والخصوصية، وأمان الترميز.</p></div>
   </div>
 </div></section>
 
 <section class="band weak" id="weak"><div class="in">
   <span class="eyebrow" style="color:var(--deep-2)">سجل الملاحظات على أنفسنا</span>
   <h2>ما لا نجيده حتى الآن</h2>
-  <p class="sub">عشر فجوات تفصلنا عن المنصات العالمية. اقرأها قبل أن تعتمد علينا في قرار مهم.</p>
+  <p class="sub">أغلقنا معظم فجوات النسخة الأولى. هذه ما بقي، وبعضها لا يُغلق بالبرمجة وحدها.</p>
   <div class="reg">
-    <div class="find"><div class="id">W-01<br><span class="sev h">جوهرية</span></div><div><h3>لا نجمع البيانات</h3><p>لا يوجد منشئ استبانات ولا توزيع ولا روابط ولا لوحات عيّنة. تحتاج أداة أخرى للجمع ثم تصدّر الملف إلينا.</p></div><div class="who"><b>من يتفوق:</b> Qualtrics و SurveyMonkey و Google Forms، وكلها تغطي الدورة كاملة من التصميم إلى النتائج.</div></div>
-    <div class="find"><div class="id">W-02<br><span class="sev h">جوهرية</span></div><div><h3>عمق إحصائي محدود</h3><p>لا انحدار، لا تحليل عاملي، لا نمذجة بنائية، لا مقارنات بعدية بعد تحليل التباين، ولا اختبار لتجانس التباين. الاختبارات ثنائية المتغير فقط.</p></div><div class="who"><b>من يتفوق:</b> IBM SPSS Statistics و R بفارق كبير. Qualtrics يقدّم الانحدار ضمن Stats iQ.</div></div>
-    <div class="find"><div class="id">W-03<br><span class="sev h">جوهرية</span></div><div><h3>لا ترجيح للعينة</h3><p>النتائج تصف من أجاب فقط. لا أوزان ولا تصحيح لعينات طبقية أو عنقودية، فلا تصلح أرقامنا لتقدير مجتمع من عينة غير متوازنة.</p></div><div class="who"><b>من يتفوق:</b> SPSS (Complex Samples) و Qualtrics.</div></div>
-    <div class="find"><div class="id">W-04<br><span class="sev h">جوهرية</span></div><div><h3>لا شهادات أمنية ولا تدقيق مستقل</h3><p>لا ISO 27001 ولا SOC 2. فحص الامتثال عندنا قائمة استرشادية، وليس شهادة ولا رأياً قانونياً. ننشر مع الشيفرة اختبارات تقارن مخرجات المحرك بقيم SciPy، وهذا تحقق داخلي لا تحكيم خارجي.</p></div><div class="who"><b>من يتفوق:</b> المنصات السحابية (Qualtrics و SurveyMonkey و Google) تملك شهادات معتمدة وفرق امتثال.</div></div>
-    <div class="find"><div class="id">W-05<br><span class="sev m">متوسطة</span></div><div><h3>لا حسابات ولا عمل جماعي ولا حفظ</h3><p>تُغلق الصفحة فيضيع التحليل. لا مشاركة ولا صلاحيات ولا سجل تغييرات.</p></div><div class="who"><b>من يتفوق:</b> كل المنصات السحابية.</div></div>
-    <div class="find"><div class="id">W-06<br><span class="sev m">متوسطة</span></div><div><h3>تحليل النصوص عدّ كلمات</h3><p>لا تصنيف مواضيع ولا تحليل مشاعر ولا تلخيص. نعدّ الكلمات المتكررة بعد حذف الشائع منها.</p></div><div class="who"><b>من يتفوق:</b> Qualtrics (Text iQ) بفارق واضح، و SurveyMonkey بتحليل المشاعر والمواضيع في الخطط المدفوعة.</div></div>
-    <div class="find"><div class="id">W-07<br><span class="sev m">متوسطة</span></div><div><h3>حدود الحجم غير مختبرة</h3><p>كل شيء يجري في ذاكرة المتصفح. اختبرنا على مئات الصفوف، ولم نقس الأداء على مئات الآلاف.</p></div><div class="who"><b>من يتفوق:</b> SPSS والمنصات ذات الخوادم.</div></div>
-    <div class="find"><div class="id">W-08<br><span class="sev m">متوسطة</span></div><div><h3>لا تكاملات ولا واجهة برمجية</h3><p>لا ربط مع أنظمة الموارد البشرية أو إدارة العملاء، ولا تحديث آلي للنتائج، ولا تصدير PowerPoint أو Word.</p></div><div class="who"><b>من يتفوق:</b> Qualtrics و SurveyMonkey بمئات التكاملات.</div></div>
-    <div class="find"><div class="id">W-09<br><span class="sev m">متوسطة</span></div><div><h3>رصد البيانات الشخصية بالأنماط فقط</h3><p>نرصد العمود من عنوانه أو من أنماط البريد والهاتف والهوية وعنوان IP. اسم شخص داخل نص مفتوح لا يُرصد، والمعرّفات شبه المباشرة تبقى في الملف المُنزَّل. نقرأ صف عناوين واحداً، فتصدير Qualtrics بثلاثة صفوف يحتاج تنظيفاً، وأسئلة الاختيار المتعدد لا تُفصل.</p></div><div class="who"><b>من يتفوق:</b> Qualtrics بسياسات البيانات الحساسة للمؤسسات، وأدوات إخفاء الهوية المتخصصة.</div></div>
-    <div class="find"><div class="id">W-10<br><span class="sev l">طبيعة المرحلة</span></div><div><h3>منتج جديد بلا سجل</h3><p>لا عملاء مرجعيون ولا دعم فني ولا اتفاقية مستوى خدمة ولا تدريب.</p></div><div class="who"><b>من يتفوق:</b> الجميع. Qualtrics و SPSS في السوق منذ عقود.</div></div>
+    <div class="find"><div class="id">W-01<br><span class="sev h">جوهرية</span></div><div><h3>لا فهم دلالي بالذكاء التوليدي</h3><p>كل التحليل بقواعد وإحصاء قابلَين للتحقق ويعملان دون إنترنت. لذلك لا يفهم المعنى ولا السخرية ولا إعادة الصياغة، ولا يجيب عن أسئلة حرّة. دقة النبرة نحو 82% على مجموعات اختبار صغيرة كتبناها.</p></div><div class="who"><b>من يتفوق:</b> Qualtrics Assist و SurveyMonkey Analyze with AI و Gemini في Google Forms، و AI Assist في MAXQDA و NVivo.</div></div>
+    <div class="find"><div class="id">W-02<br><span class="sev h">جوهرية</span></div><div><h3>لا شهادات أمنية ولا تدقيق مستقل</h3><p>لا ISO 27001 ولا SOC 2، وفحوص الامتثال استرشادية. نعوّض جزئياً بأن البيانات لا تغادر الجهاز، وبنشر اختبارات المحرك (أكثر من 2500 فحص) مع الشيفرة.</p></div><div class="who"><b>من يتفوق:</b> Qualtrics و SurveyMonkey و Google Workspace و Microsoft Purview.</div></div>
+    <div class="find"><div class="id">W-03<br><span class="sev m">متوسطة</span></div><div><h3>لا توزيع عبر الإنترنت ولا عمل جماعي</h3><p>لا خادم، فلا روابط استبانات ولا لوحات عيّنات ولا حسابات مشتركة. البديل: نموذج مستقل يعمل دون إنترنت، وملف مشروع يُتبادل بين الزملاء.</p></div><div class="who"><b>من يتفوق:</b> كل المنصات السحابية.</div></div>
+    <div class="find"><div class="id">W-04<br><span class="sev m">متوسطة</span></div><div><h3>رصد الأسماء داخل النص الحر</h3><p>نرصد البريد والهواتف والهويات وعناوين IP بالأنماط، لكن أسماء الأشخاص داخل النص تحتاج نماذج لغوية مدرّبة.</p></div><div class="who"><b>من يتفوق:</b> Microsoft Purview بمصنِّفاته وأنواع المعلومات الحساسة.</div></div>
+    <div class="find"><div class="id">W-05<br><span class="sev m">متوسطة</span></div><div><h3>التعرّف الضوئي على العربية غير مستقر</h3><p>يتعرّف على الكلمات بثقة جيدة، لكن ترتيب الأسطر يختلط أحياناً، ولا يعمل عند فتح التطبيق كملف محلي.</p></div><div class="who"><b>من يتفوق:</b> Purview و MAXQDA في استخراج النص من المسح الضوئي.</div></div>
+    <div class="find"><div class="id">W-06<br><span class="sev l">محدودة</span></div><div><h3>جلب المواقع المباشر محدود</h3><p>معظم المواقع تمنع قراءتها من متصفح آخر، فالطريق العملي حفظ الصفحة ثم رفعها. لا نفحص التباين اللوني ولا ما تضيفه السكربتات لاحقاً.</p></div><div class="who"><b>من يتفوق:</b> أدوات فحص المواقع المتخصصة التي تعمل من خوادم.</div></div>
+    <div class="find"><div class="id">W-07<br><span class="sev l">طبيعة المرحلة</span></div><div><h3>منتج جديد بلا سجل</h3><p>لا عملاء مرجعيون ولا دعم فني ولا اتفاقية مستوى خدمة.</p></div><div class="who"><b>من يتفوق:</b> الجميع.</div></div>
   </div>
 </div></section>
 
 <section class="band" id="compare"><div class="in">
-  <h2>المقارنة بندًا بندًا</h2>
+  <h2>المقارنة بالسوق العالمي</h2>
   <div class="scroll"><table>
-    <thead><tr><th>القدرة</th><th class="us">مستبين</th><th>Qualtrics</th><th>SurveyMonkey</th><th>IBM SPSS Statistics</th><th>Google Forms</th></tr></thead>
+    <thead><tr><th>القدرة</th><th class="us">مستبين</th><th>Qualtrics</th><th>SurveyMonkey</th><th>SPSS</th><th>NVivo / MAXQDA</th><th>Purview / Acrobat</th></tr></thead>
     <tbody>
-      <tr><th>إنشاء الاستبانة وتوزيعها</th><td class="us"><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c">لا</span></td><td><span class="c y">نعم</span></td></tr>
-      <tr><th>تحليل ملف من مصدر خارجي</th><td class="us"><span class="c y">نعم<small>بصف عناوين واحد</small></span></td><td><span class="c y">نعم<small>مشاريع Imported Data، بحسب الترخيص</small></span></td><td><span class="c">لا<small>إدخال يدوي للإجابات فقط</small></span></td><td><span class="c y">نعم</span></td><td><span class="c">لا<small>عبر Sheets يدوياً</small></span></td></tr>
-      <tr><th>اختبارات الدلالة الأساسية</th><td class="us"><span class="c y">نعم<small>مع حجم الأثر وتصحيح المقارنات</small></span></td><td><span class="c y">نعم<small>Stats iQ</small></span></td><td><span class="c p">جزئي<small>في الخطط المدفوعة</small></span></td><td><span class="c y">نعم<small>الأشمل</small></span></td><td><span class="c">لا</span></td></tr>
-      <tr><th>انحدار وتحليل عاملي ونماذج متقدمة</th><td class="us"><span class="c">لا</span></td><td><span class="c p">جزئي</span></td><td><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c">لا</span></td></tr>
-      <tr><th>واجهة تحليل وتقرير بالعربية</th><td class="us"><span class="c y">نعم</span></td><td><span class="c p">جزئي<small>العربية للمستجيب</small></span></td><td><span class="c p">جزئي<small>العربية للمستجيب</small></span></td><td><span class="c p">جزئي<small>يقرأ النص العربي</small></span></td><td><span class="c y">نعم</span></td></tr>
-      <tr><th>المعالجة على جهازك دون رفع الملف</th><td class="us"><span class="c y">نعم</span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c y">نعم<small>نسخة سطح المكتب</small></span></td><td><span class="c">لا</span></td></tr>
-      <tr><th>رصد البيانات الشخصية قبل التحليل</th><td class="us"><span class="c p">جزئي<small>بريد، هاتف، هوية، IP</small></span></td><td><span class="c p">جزئي<small>سياسات للمؤسسات</small></span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td></tr>
-      <tr><th>شهادات أمنية مستقلة</th><td class="us"><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c p">لا ينطبق<small>برنامج محلي</small></span></td><td><span class="c y">نعم</span></td></tr>
-      <tr><th>عمل جماعي وصلاحيات</th><td class="us"><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c p">جزئي</span></td><td><span class="c y">نعم</span></td></tr>
-      <tr><th>تكاملات وواجهة برمجية</th><td class="us"><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم<small>Syntax و Python</small></span></td><td><span class="c y">نعم</span></td></tr>
-      <tr><th>تحليل النصوص المفتوحة</th><td class="us"><span class="c p">بدائي<small>عدّ كلمات</small></span></td><td><span class="c y">نعم<small>Text iQ</small></span></td><td><span class="c p">جزئي<small>مشاعر ومواضيع في الخطط المدفوعة</small></span></td><td><span class="c p">جزئي<small>إضافة STATS TEXTANALYSIS</small></span></td><td><span class="c p">محدود</span></td></tr>
+      <tr><th>يعمل كاملاً على الجهاز دون رفع البيانات</th><td class="us"><span class="c y">نعم<small>دون إنترنت</small></span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c y">نعم<small>المساعد الذكي سحابي</small></span></td><td><span class="c p">جزئي<small>الذكاء سحابي غالباً</small></span></td><td><span class="c p">جزئي<small>Acrobat محلي، Purview سحابي</small></span></td></tr>
+      <tr><th>واجهة وتقارير عربية من اليمين لليسار</th><td class="us"><span class="c y">نعم</span></td><td><span class="c">غير مؤكد</span></td><td><span class="c">لا<small>واجهة بلا عربية</small></span></td><td><span class="c p">جزئي</span></td><td><span class="c">غير مؤكد</span></td><td><span class="c">غير مؤكد</span></td></tr>
+      <tr><th>ملفات ومجلدات متعددة في تحليل واحد</th><td class="us"><span class="c y">نعم<small>حتى 5000 ملف</small></span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c p">جزئي<small>فحص لا تحليل</small></span></td></tr>
+      <tr><th>انحدار وتحليل عاملي وترجيح</th><td class="us"><span class="c y">نعم</span></td><td><span class="c y">نعم<small>العاملي عبر سكربت R</small></span></td><td><span class="c">لا</span></td><td><span class="c y">نعم<small>الأعمق</small></span></td><td><span class="c">لا ينطبق</span></td><td><span class="c">لا ينطبق</span></td></tr>
+      <tr><th>مواضيع النصوص والنبرة</th><td class="us"><span class="c p">بقواعد<small>نحو 82% للنبرة</small></span></td><td><span class="c y">نعم<small>العربية أضعف</small></span></td><td><span class="c y">نعم</span></td><td><span class="c">غير مؤكد</span></td><td><span class="c y">نعم<small>بلا عربية للنبرة</small></span></td><td><span class="c">لا ينطبق</span></td></tr>
+      <tr><th>ملخصات ورؤى بالذكاء التوليدي</th><td class="us"><span class="c p">استخلاصي<small>بلا ذكاء توليدي</small></span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c p">مساعد مخرجات</span></td><td><span class="c y">نعم</span></td><td><span class="c">لا ينطبق</span></td></tr>
+      <tr><th>كشف التلاعب (بنفورد، تعديلات PDF و Word، تكرار)</th><td class="us"><span class="c y">نعم<small>مؤشرات للتحقق</small></span></td><td><span class="c p">جودة الاستجابات</span></td><td><span class="c">غير مؤكد</span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c p">جزئي<small>تنظيف المخفي</small></span></td></tr>
+      <tr><th>رصد البيانات الشخصية وطمسها</th><td class="us"><span class="c p">جزئي<small>أنماط، بلا أسماء</small></span></td><td><span class="c p">إجابات الاستبانة</span></td><td><span class="c">غير مؤكد</span></td><td><span class="c">غير مؤكد</span></td><td><span class="c">غير مؤكد</span></td><td><span class="c y">نعم<small>الأقوى</small></span></td></tr>
+      <tr><th>تعرّف ضوئي على الحروف العربية</th><td class="us"><span class="c p">نعم<small>جودة متفاوتة</small></span></td><td><span class="c">غير مؤكد</span></td><td><span class="c">لا ينطبق</span></td><td><span class="c">لا ينطبق</span></td><td><span class="c p">جزئي</span></td><td><span class="c p">Purview نعم، Acrobat بلا عربية</span></td></tr>
+      <tr><th>قوائم فحص مالية وإدارية وفنية وتحليلها</th><td class="us"><span class="c y">نعم<small>12 قالباً</small></span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c p">Purview Compliance Manager</span></td></tr>
+      <tr><th>توزيع الاستبانات عبر الإنترنت</th><td class="us"><span class="c">لا<small>نموذج دون إنترنت</small></span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c">لا ينطبق</span></td></tr>
+      <tr><th>شهادات أمنية مستقلة</th><td class="us"><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c">لا ينطبق</span></td><td><span class="c p">SOC 2 لـ NVivo</span></td><td><span class="c y">نعم</span></td></tr>
     </tbody>
   </table></div>
-  <p class="note">الجدول مبني على معرفتنا بالوثائق العامة لهذه المنتجات حتى نوفمبر 2026، ولم يراجعه أي من مالكيها. تختلف القدرات بحسب الخطة والإصدار، فتحقق من صفحة كل منتج قبل القرار.</p>
-</div></section>
-
-<section class="band" style="padding-top:0"><div class="in">
-  <h2>متى تختار غيرنا</h2>
-  <ul class="plain">
-    <li><b>اختر Qualtrics</b><span>إذا كنت تدير برنامجاً مؤسسياً لتجربة العملاء أو الموظفين، بجمع مستمر وصلاحيات وتكاملات.</span></li>
-    <li><b>اختر SPSS أو R</b><span>إذا كان بحثك يحتاج انحداراً أو تحليلاً عاملياً أو أوزاناً، أو سيُحكَّم في مجلة علمية.</span></li>
-    <li><b>اختر SurveyMonkey أو Google Forms</b><span>إذا كانت حاجتك جمع إجابات بسرعة والاكتفاء بنسب ورسوم بسيطة.</span></li>
-    <li><b>اختر مستبين</b><span>إذا كان لديك ملف جاهز وتريد خلال دقائق تحليلاً صحيح المنهج وتقريراً عربياً، دون أن يغادر الملف جهازك.</span></li>
-  </ul>
-</div></section>
-
-<section class="band" style="padding-top:0"><div class="in">
-  <h2>ما نفعله جيداً</h2>
-  <div class="two">
-    <div><h3>الخصوصية من بنية التطبيق</h3><p>يُقرأ الملف ويُحلَّل في المتصفح ولا خادم يستقبله. تُحمَّل الخطوط من Google ومكتبة Excel من cdnjs، فقراءة Excel وتصديره يتطلبان اتصالاً، و CSV يعمل بدونه.</p></div>
-    <div><h3>ضوابط منهجية افتراضية</h3><p>حجم الأثر مع كل قيمة p، تصحيح بنجاميني–هوكبرغ عند تعدد المقارنات، اختبارات لا معلمية للمقاييس الترتيبية، وتنبيه عند ضعف الافتراضات.</p></div>
-    <div><h3>العربية أصلاً لا ترجمة</h3><p>واجهة وتقرير من اليمين إلى اليسار، وتعرّف على صيغ «موافق بشدة» و«راضٍ جداً» و«دائماً» بتنويعات كتابتها.</p></div>
-    <div><h3>الامتثال قبل التقرير</h3><p>يُستبعد آلياً العمود الذي يدل عنوانه أو قيمه على بريد أو هاتف أو هوية، وتُحسب إمكانية إعادة التعرّف، وتُنزَّل نسخة بلا المعرّفات المباشرة المرصودة. راجع أنواع الأعمدة يدوياً قبل المشاركة.</p></div>
-    <div><h3>تقرير يذكر حدوده</h3><p>كل تقرير ينتهي بقسم «حدود التحليل» يُكتب من فحوص الملف (المفقود، التكرار، الثبات) ومن تأكيدك لنوع العينة، ويذكر غياب الترجيح دائماً.</p></div>
-  </div>
-</div></section>
-
-<section class="band" id="plan" style="padding-top:0"><div class="in">
-  <h2>خطة سد الفجوات</h2>
-  <p class="note">مرتبة بالأولوية. لا نعد بتواريخ قبل أن نبدأ التنفيذ.</p>
-  <ul class="plain">
-    <li><b>أولاً: الثقة</b><span>نشر مجموعة اختبارات تقارن كل مخرج بنتائج R و SciPy، ثم تدقيق خارجي للمحرك. يعالج W-04.</span></li>
-    <li><b>ثانياً: الإحصاء</b><span>ترجيح بالتوفيق التناسبي التكراري (raking)، مقارنات بعدية، اختبار ليفين، انحدار خطي ولوجستي، تحليل عاملي استكشافي. يعالج W-02 و W-03.</span></li>
-    <li><b>ثالثاً: الاستمرارية</b><span>حفظ المشاريع، حسابات وصلاحيات، تصدير Word و PowerPoint بقوالب المؤسسة. يعالج W-05 و W-08.</span></li>
-    <li><b>رابعاً: النصوص</b><span>تصنيف مواضيع ومشاعر للعربية مع مراجعة بشرية للتصنيف. يعالج W-06.</span></li>
-    <li><b>خامساً: الشهادات</b><span>ISO 27001 عند وجود خدمة سحابية تستحق التدقيق. يعالج W-04.</span></li>
-    <li><b>خارج الخطة</b><span>بناء منشئ استبانات. الأفضل أن نستورد مباشرة من أدوات الجمع القائمة بدل منافستها. W-01 تبقى اختياراً لا فجوة مؤقتة. وسنضيف قراءة تصدير Qualtrics متعدد الصفوف وفصل أسئلة الاختيار المتعدد ضمن معالجة W-09.</span></li>
-  </ul>
+  <p class="note">بنينا الجدول من مقتطفات بحث في الوثائق العامة للمنتجات حتى نوفمبر 2026، ولم نتمكن من فتح كل الصفحات كاملة، ولم يراجعه أي من مالكيها. «غير مؤكد» تعني أننا لم نجد مصدراً. تختلف القدرات بحسب الخطة والإصدار.</p>
 </div></section>
 
 <section class="band final" style="padding-top:0"><div class="in">
-  <h2>احكم بنفسك على بيانات تجريبية</h2>
-  <p>يفتح التطبيق على استبانة افتراضية من 242 استجابة. تصفّح الأقسام الثمانية ثم حمّل ملفك.</p>
+  <h2>جرّبه على ملفات تجريبية</h2>
+  <p>يفتح التطبيق على استبانة تجريبية. الأزرار في أعلاه تفتح مستنداً تجريبياً ومجموعة ملفات تجريبية، أو ارفع ملفاتك ومجلداتك.</p>
   <a class="btn primary" href="app.html">افتح التطبيق</a>
 </div></section>
 
 <footer><div class="in">
-  <p>مستبين نسخة أولية. مخرجاته لا تغني عن مراجعة مختص إحصائي أو مسؤول حماية بيانات في القرارات المهمة.</p>
-  <p>Qualtrics و SurveyMonkey و IBM SPSS Statistics و Google Forms علامات تجارية لمالكيها، ولا علاقة لهم بهذه الصفحة.</p>
+  <p>مستبين مفتوح المصدر بترخيص MIT. مخرجاته آلية ولا تغني عن مراجعة مختص إحصائي أو قانوني أو مسؤول حماية بيانات في القرارات المهمة.</p>
+  <p>الأسماء التجارية المذكورة ملك لأصحابها، ولا علاقة لهم بهذه الصفحة.</p>
 </div></footer>
 </div>
 <script>document.documentElement.dir='rtl';document.documentElement.lang='ar';</script>
