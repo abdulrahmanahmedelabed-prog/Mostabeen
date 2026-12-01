@@ -75,7 +75,7 @@
       }
       np = shortNP(np); if (words(np) < 2) continue;
       if (!AR) np = np.replace(/^(?:to\s+)/i, '');
-      return { kind: r.kind, np, subj: NORM(subj), lang: AR ? 'ar' : 'en', text: t };
+      return { kind: r.kind, np, subj: trimEnd(subj), lang: AR ? 'ar' : 'en', text: t };
     }
     return null;
   }
@@ -160,7 +160,7 @@
       }
       return null;
     }
-    const empSubj = !c.subj || SUBJ_EMP.test(c.subj), cusSubj = c.subj && SUBJ_CUS.test(c.subj);
+    const ns = NORM(c.subj || ''), empSubj = !ns || SUBJ_EMP.test(ns), cusSubj = !!ns && SUBJ_CUS.test(ns);
     switch (c.kind) {
       case 'oblige': {
         if (aud === 'cus') return cusSubj ? { text: 'أعرف ما عليّ ' + bJoin(np).replace(/^ب/, 'من ') + '.', family: 'agree' } : null;
