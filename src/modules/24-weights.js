@@ -276,7 +276,7 @@
         <button type="button" id="weights-reset">امسح الأوزان المُدخلة</button><button type="button" id="weights-csv">نزّل الجدول CSV</button></div>
       <p class="muted small">الخطورة: لا يوجد مصدر مشتق من البيانات لها، فقيمتها الافتراضية 3 (متوسط) حتى تدخلها في الجدول أو تلصقها أدناه. ${o.hw ? `وُجدت أوزان في عناوين الأعمدة لـ <span class="num">${o.hw}</span> من البنود واستُعملت حيث لم تُدخل قيمة.` : 'لم تُوجد أوزان في عناوين الأعمدة.'} القيم التي تدخلها تُحفظ باسم العمود وتبقى بعد إعادة التحليل في هذه الجلسة.</p>
       ${derivedNote(o)}
-      <details><summary>الصق قائمة أوزان</summary><p class="muted small">سطر لكل بند: اسم البند ثم الأهمية ثم الخطورة (اختيارية)، مفصولة بعلامة جدولة أو فاصلة منقوطة أو فاصلة. القيم من 1 إلى 5، وتطابق الأسماء يتجاهل التشكيل والهمزات.</p>
+      <details${pasteMsg ? " open" : ""}><summary>الصق قائمة أوزان</summary><p class="muted small">سطر لكل بند: اسم البند ثم الأهمية ثم الخطورة (اختيارية)، مفصولة بعلامة جدولة أو فاصلة منقوطة أو فاصلة. القيم من 1 إلى 5، وتطابق الأسماء يتجاهل التشكيل والهمزات.</p>
         <textarea id="weights-paste" rows="4" style="width:100%" dir="auto">${esc(pasteText)}</textarea><div class="row"><button type="button" id="weights-apply">طبّق القائمة</button>${pasteMsg ? `<span class="muted small">${pasteMsg}</span>` : ''}</div></details>
     </div>
     <div class="tiles">

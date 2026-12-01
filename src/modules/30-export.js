@@ -474,27 +474,56 @@
 
   /* ================= browser side ================= */
   const inDoc = () => S.mode === 'doc';
+  const inCorpus = () => S.mode === 'corpus';
   const today = () => new Date().toISOString().slice(0, 10);
-  const model = () => inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain), date: today() });
-  const loading = {};
-  function lib(k){
-    const [url, g] = LIBS[k];
-    if (window[g]) return Promise.resolve(window[g]);
-    return loading[k] || (loading[k] = new Promise((ok, no) => {
-      const s = document.createElement('script'); s.src = url;
-      s.onload = () => window[g] ? ok(window[g]) : no(new Error('lib'));
-      s.onerror = () => { s.remove(); no(new Error('lib')); };
-      document.head.appendChild(s);
-    }).catch(e => { delete loading[k]; throw e; }));
+  let font = 'Arial';
+  // Calls another module defensively: a missing module gives null, a failing one is named in the report.
+  async function ask(name, fn, failed){
+    try { const r = fn(); return r && typeof r.then === 'function' ? await r : (r === undefined ? null : r); }
+    catch (e) { failed.push(name); return null; }
+  }
+  const pick = (o, names) => o && names.map(n => o[n]).find(f => typeof f === 'function');
+  async function gatherExtras(){
+    const api = (typeof MB !== 'undefined' && MB.api) || {}, doc = inDoc(), snap = doc ? { D, DA } : { S, A }, failed = [], raw = { failed };
+    if (api.score && typeof api.score[doc ? 'doc' : 'table'] === 'function') raw.card = await ask('بطاقة التقييم', () => api.score[doc ? 'doc' : 'table'](snap), failed);
+    if (api.integrity && typeof api.integrity[doc ? 'doc' : 'table'] === 'function') raw.integrity = await ask('مؤشرات السلامة', () => api.integrity[doc ? 'doc' : 'table'](snap), failed);
+    if (api.weights && typeof api.weights.current === 'function') raw.weights = await ask('أوزان البنود', () => api.weights.current(), failed);
+    if (api.audit && typeof api.audit.current === 'function') raw.audit = await ask('قائمة التدقيق', () => api.audit.current(), failed);
+    const mf = pick(api.models, ['relativeWeights', 'relWeights', 'relative', 'current']);
+    if (mf) raw.models = await ask('الأوزان النسبية', () => mf.call(api.models), failed);
+    return extrasModel(raw);
+  }
+  async function corpusData(){
+    const api = (typeof MB !== 'undefined' && MB.api) || {}, failed = [];
+    const data = api.corpus && typeof api.corpus.current === 'function' ? await ask('الملفات', () => api.corpus.current(), failed) : null;
+    const integrity = data && api.integrity && typeof api.integrity.corpus === 'function' ? await ask('مؤشرات السلامة', () => api.integrity.corpus(Array.isArray(data.items) ? data.items : []), failed) : null;
+    return { data, integrity, failed };
+  }
+  async function model(){
+    if (inCorpus()) { const c = await corpusData(); return Object.assign(corpusModel({ data: c.data, integrity: c.integrity, failed: c.failed, date: today() }), { font }); }
+    const m = inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain), date: today() });
+    m.extra = await gatherExtras(); m.font = font;
+    return m;
+  }
+  async function lib(k){
+    if (!window[LIBS[k]]) await MB.lib(k);
+    if (!window[LIBS[k]]) throw new Error('lib');
+    return window[LIBS[k]];
   }
   let working = '';
   async function exportFile(kind){
     if (working) return;
     working = kind; refresh();
     try {
-      const m = model(), stem = inDoc() ? 'mostabeen-document-report' : 'mostabeen-report';
+      const stem = inCorpus() ? 'mostabeen-files-report' : inDoc() ? 'mostabeen-document-report' : 'mostabeen-report';
+      if (kind === 'json') {
+        const c = await corpusData();
+        if (!c.data) { toast('لا توجد نتائج ملفات متعددة لتصديرها'); return; }
+        await saveFile(stem + '.json', JSON.stringify(corpusPayload(c.data, c.integrity), null, 1), 'application/json'); return;
+      }
       let L;
-      try { L = await lib(kind); } catch (e) { toast('تعذّر تحميل مكتبة التصدير. تحقق من اتصال الإنترنت ثم أعد المحاولة'); return; }
+      try { L = await lib(kind); } catch (e) { toast('تعذّر تحميل مكتبة التصدير من مجلد التطبيق (vendor). تأكد أن المجلد كامل بجانب الصفحة'); return; }
+      const m = await model();
       if (kind === 'docx') await saveFile(stem + '.docx', await L.Packer.toBlob(buildDocx(L, m)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       else await saveFile(stem + '.pptx', await buildPptx(L, m).write({ outputType: 'blob' }), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
     } catch (e) { console.error('module export', e); toast('تعذّر إنشاء الملف'); }
@@ -599,14 +628,30 @@
   // Re-draws only this module's panel (after an asynchronous step), keeping focus where it was.
   function refresh(){
     if (typeof document === 'undefined') return;
-    const p = document.getElementById(inDoc() ? 'p-dexport' : 'p-export');
+    const p = document.getElementById(inCorpus() ? 'p-cexport' : inDoc() ? 'p-dexport' : 'p-export');
     if (!p || p.dataset.stale) return;
     const act = document.activeElement && document.activeElement.id;
     p.innerHTML = view();
-    if (act && act.startsWith('export-')) { const e = document.getElementById(act); if (e) e.focus({ preventScroll: true }); }
+    if (act && /^c?export-/.test(act)) { const e = document.getElementById(act); if (e) e.focus({ preventScroll: true }); }
   }
   const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const fontSel = id => `<label for="${id}">خط الملفين: <select id="${id}">${FONTS.map(x => `<option value="${x}"${x === font ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`;
+  const extrasNote = () => { const api = (typeof MB !== 'undefined' && MB.api) || {}, have = [['score', 'بطاقة التقييم'], ['integrity', 'مؤشرات السلامة'], ['weights', 'أوزان البنود والخطر'], ['audit', 'نتائج قائمة التدقيق'], ['models', 'الأوزان النسبية']].filter(([k]) => api[k]).map(x => x[1]);
+    return have.length ? `ويضيف الملفان عند توفرها: ${have.join('، ')}.` : 'لا تتوفر في هذه النسخة أقسام إضافية (بطاقة التقييم، مؤشرات السلامة، الأوزان، التدقيق).'; };
+  function cview(){
+    const api = (typeof MB !== 'undefined' && MB.api) || {}, has = !!(api.corpus && typeof api.corpus.current === 'function');
+    const dis = working || !has ? ' disabled' : '', lbl = (k, t) => working === k ? 'جارٍ تجهيز الملف…' : t;
+    return `<div class="sheet"><header><h2>تصدير تقرير الملفات المتعددة</h2><span class="muted small">Word وPowerPoint وJSON</span></header>
+      ${has ? '' : '<p class="muted">تحليل الملفات المتعددة غير متاح في هذه النسخة، فلا يوجد ما يُصدَّر.</p>'}
+      <div class="row"><button id="cexport-docx" class="primary"${dis}>${lbl('docx', 'تنزيل تقرير Word (.docx)')}</button>
+      <button id="cexport-pptx"${dis}>${lbl('pptx', 'تنزيل عرض PowerPoint (.pptx)')}</button>
+      <button id="cexport-json"${dis}>${lbl('json', 'تنزيل النتائج (.json)')}</button></div>
+      <div class="row" style="margin-top:10px">${fontSel('cexport-font')}</div>
+      <p class="small" style="margin-top:10px">يتضمن التقرير: قائمة الملفات بنوعها ودرجتها وتقديرها وأشد نقطة ضعف فيها، والبطاقة الإجمالية، ومؤشرات السلامة عند توفرها، وحدود التحليل.</p>
+      <p class="muted small">يُبنى على جهازك دون إنترنت. ملف JSON يحمل النتائج والبطاقات فقط دون البيانات الخام، لكن أسماء الملفات والأدلة المقتبسة قد تكشف معلومات شخصية: راجعه قبل مشاركته. الخط ${font} يجب أن يكون مثبتاً على جهاز القارئ.</p></div>`;
+  }
   function view(){
+    if (inCorpus()) return cview();
     init();
     const doc = inDoc(), piiCols = doc ? 0 : S.cols.filter(c => c.type === 'pii').length, piiN = doc ? (DA.piiN || 0) : 0;
     const what = doc ? 'نص المستند كاملاً وجداوله' : `الجدول الخام كاملاً (${S.n} صف × ${S.cols.length} عمود)`;
@@ -627,8 +672,9 @@
     return `<div class="sheet"><header><h2>تصدير التقرير</h2><span class="muted small">${doc ? 'تقرير المستند' : 'تقرير الاستبانة'}</span></header>
       <div class="row"><button id="export-docx" class="primary"${working ? ' disabled' : ''}>${working === 'docx' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير Word (.docx)'}</button>
       <button id="export-pptx"${working ? ' disabled' : ''}>${working === 'pptx' ? 'جارٍ تجهيز الملف…' : 'تنزيل عرض PowerPoint (.pptx)'}</button></div>
+      <div class="row" style="margin-top:10px">${fontSel('export-font')}</div>
       <p class="small" style="margin-top:10px">يتضمن ملف Word: ${contents} عرض PowerPoint موجز، وفيه ${doc ? 'رسم بياني لأكثر المفردات تكراراً' : 'رسم بياني لمتوسطات البنود وآخر لصافي نقاط الترويج عند وجودهما'}.</p>
-      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. أول تصدير يحمّل مكتبة التصدير من الإنترنت. ملف Word جداول ونص بلا رسوم، ولا يشمل أقسام التبويبات الإضافية ولا الترجيح. الخط Arial، ويعتمد شكله النهائي على الخطوط المثبتة في جهاز القارئ. راجع الملف قبل إرساله.</p></div>
+      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. يعمل دون إنترنت. ملف Word جداول ونص بلا رسوم، ولا يشمل الترجيح. ${extrasNote()} الخط ${font}، وهو مثبت عادةً في Windows وmacOS، ويعتمد الشكل النهائي على خطوط جهاز القارئ. راجع الملف قبل إرساله.</p></div>
     <div class="sheet"><header><h2>ملف المشروع</h2><span class="muted small">لمتابعة العمل لاحقاً أو على جهاز آخر</span></header>
       <p>يحفظ ملف المشروع ${what}، ومعه ${doc ? 'ما أكّدته في قائمة الامتثال' : 'أنواع الأعمدة التي عدّلتها، وبنود الثبات، والمعرّفات شبه المباشرة، وحجم المجتمع، وعنوان التقرير، وما أكّدته في قائمة الامتثال'}.</p>
       <div class="check"><span class="pill warn">تنبيه</span><div><b>ملف المشروع يحتوي البيانات الخام كما هي، ومنها أي بيانات شخصية.</b><br><small class="muted">${found} عامله كما تعامل الملف الأصلي: لا ترسله لغير المخوّلين، واحذفه عند انتهاء الحاجة.</small></div></div>
@@ -641,8 +687,11 @@
       <p class="muted small" style="margin-top:10px">تُحفظ نسخة واحدة في تخزين هذا المتصفح (IndexedDB) وتحتوي البيانات الخام نفسها. لا تفعّله على جهاز مشترك. قد يمسح المتصفح هذا التخزين دون إنذار، فلا تعتمد عليه بديلاً عن ملف المشروع.</p></div>`;
   }
   function click(t){
-    if (!t || !t.id || !t.id.startsWith('export-')) return false;
-    if (t.id === 'export-docx') exportFile('docx');
+    if (!t || !t.id || !/^c?export-/.test(t.id)) return false;
+    if (t.id === 'cexport-docx') exportFile('docx');
+    else if (t.id === 'cexport-pptx') exportFile('pptx');
+    else if (t.id === 'cexport-json') exportFile('json');
+    else if (t.id === 'export-docx') exportFile('docx');
     else if (t.id === 'export-pptx') exportFile('pptx');
     else if (t.id === 'export-save') saveProject();
     else if (t.id === 'export-open') document.getElementById('export-file').click();
@@ -652,8 +701,9 @@
     return true;
   }
   function change(t){
-    if (!t || !t.id || !t.id.startsWith('export-')) return false;
-    if (t.id === 'export-ack') ack = t.checked;
+    if (!t || !t.id || !/^c?export-/.test(t.id)) return false;
+    if (t.id === 'export-font' || t.id === 'cexport-font') { font = FONTS.includes(t.value) ? t.value : 'Arial'; refresh(); }
+    else if (t.id === 'export-ack') ack = t.checked;
     else if (t.id === 'export-auto') setAuto(t.checked);
     else if (t.id === 'export-file') { const fl = t.files && t.files[0]; t.value = ''; if (fl) openProject(fl); }
     else return false;
@@ -661,6 +711,7 @@
   }
   addModule({ id: 'export', label: 'التصدير والحفظ', mode: 'table', after: 'rep', render: view, click, change, onAnalyze: init });
   addModule({ id: 'dexport', label: 'التصدير والحفظ', mode: 'doc', after: 'drep', render: view });
+  addModule({ id: 'cexport', label: 'التصدير', mode: 'corpus', render: view, click, change });
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { VERSION, LIBS, makePayload, parsePayload, tableRows, tableModel, docModel, buildDocx, buildPptx, plain, clip };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { VERSION, LIBS, FONTS, extrasModel, cardSections, integritySection, genericSection, corpusModel, corpusPayload, makePayload, parsePayload, tableRows, tableModel, docModel, buildDocx, buildPptx, plain, clip };
 })();

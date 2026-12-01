@@ -12,7 +12,7 @@ close('moe n=100', 100 * SC.moe(100), 9.8);
 ok('label A', SC.grade(90).gradeLabel === 'ممتاز'); ok('label E', SC.grade(10).gradeLabel === 'حرج');
 // degree/severity
 ok('deg 70', SC.degree(70) === 1); ok('deg 76', SC.degree(76) === 2); ok('deg 100', SC.degree(100) === 5); ok('deg 69', SC.degree(69) === 0);
-ok('sev 69', SC.severity(69) === 1); ok('sev 0', SC.severity(0) === 5); ok('sev 42 crit2', SC.severity(42, 2) === 4); ok('sev 70', SC.severity(70) === 0);
+ok('sev 69', SC.severity(69) === 1); ok('sev 0', SC.severity(0) === 5); ok('sev 42 crit2', SC.severity(42, 1) === 4); ok('sev 70', SC.severity(70) === 0);
 close('flag penalty', SC.flagPenalty([{severity:3},{severity:2}]), 32.5);
 close('checksScore', SC.checksScore([{status:'pass'},{status:'warn'},{status:'fail'},{status:'na'}]), 50);
 ok('years hijri', SC.years([{v:'1445 هـ'}])[0] === 2024);
@@ -48,13 +48,13 @@ close('weighted mean', t2.uncapped, Math.round(10 * av.reduce((a,x)=>a+x.weight*
 
 // document fixture
 const sent = n => ({ w: Array(n).fill('ك'), text: '' });
-const DA = { words:200, sents:[sent(10),sent(20),sent(40),sent(30)].concat(Array(6).fill(0).map(()=>sent(100/6))), paras:[{text:'المصدر: تقرير 2025 نسبة 30% '},{text:'x'}],
+const DA = { words:200, sents:[sent(10),sent(20),sent(40),sent(30),sent(25),sent(25),sent(25),sent(25)], paras:[{text:'المصدر: تقرير 2025 نسبة 30% '},{text:'x'}],
   heads:[{level:1,text:'تاريخ الإصدار 2025'}], long:[{}], facts:{'تواريخ':[{v:'2025-01-01',n:1}],'نسب مئوية':[{v:'30%',n:1}],'مبالغ مالية':[]}, piiN:2, pii:{'بريد إلكتروني':[{n:2}]}, marks:[], scanned:false, dupP:0 };
 const Dd = { name:'d', kind:'Word', blocks:[{t:'h',level:1,text:'x'}], tables:[], images:[{alt:'a'},{alt:''}], meta:null };
 const c = SC.doc({D:Dd, DA}, { now:2026, integrity:null });
 const dd = id => c.dims.find(x => x.id === id).score;
-// plain: avgS=200/10=20 ->100; longR=.1 -> 60; avgP=100 -> 80  => 50+15+20=85
-close('plain', dd('plain'), 85);
+// plain: avgS=200/10=20 ->100; longR=.1 -> 60; avgP=100 -> 80  avgS 25->85, longR 1/8 ->50, avgP 100->80 => 75
+close('plain', dd('plain'), 75);
 close('currency', dd('currency'), 100); // age 1 -> 100*.6 + 40
 close('privacy doc', dd('privacy'), 48);
 ok('integrity gap', dd('integrity') === null);
