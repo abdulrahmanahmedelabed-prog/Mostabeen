@@ -439,5 +439,5 @@
       report(){ return repSection(dRes || (D ? docSync({ D }) : null)); } });
   }
   if (typeof MB !== 'undefined') MB.api.integrity = { table, doc, docAsync, image, corpus, NOTE };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { digits, benford1, benford2, lastDigit, heaping, holm, modZ, mahal, nearDupClusters, zigzag, tableScan, textScan, numericScan, pdfScan, ooxmlScan, docAsync, doc, image, corpus, parseStamp, pdfStr, B1, B2 };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { table, digits, benford1, benford2, lastDigit, heaping, holm, modZ, mahal, nearDupClusters, zigzag, tableScan, textScan, numericScan, pdfScan, ooxmlScan, docAsync, doc, image, corpus, parseStamp, pdfStr, B1, B2 };
 })();

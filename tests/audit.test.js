@@ -74,4 +74,7 @@ ok('detect neg numeric', A.detectImport([['a', 'b'], ['1', '2'], ['3', '4'], ['5
 // templates
 for (const k of Object.keys(A.TPL)){ const t = A.template(k); ok('tpl size ' + k, t.items.length >= 25 && t.items.length <= 60 && t.items.every(i => i.sev >= 1 && i.sev <= 5 && i.evidence && i.req)); }
 for (const k of Object.keys(A.TECH)){ const t = A.template(k); ok('tech tpl ' + k, t.items.length >= 30 && t.items.every(i => i.crit) && t.domain); }
+// reviewer regression: rates vs an independent Python computation on random statuses/severities
+{ const st = ["c", "c", "n", "u", "n", "u", "na", "p", "n", "n", "n", "n", "n", "p", "c", "c", "p", "u", "c", "u", "p", "u", "u", "c", "u", "u", "n", "na", "u", "c", "na", "c", "c", "p", "na", "na", "c", "n", "p", "u", "na", "p", "c", "na", "u", "c", "u", "u", "p", "c"], sv = [4, 4, 1, 5, 1, 4, 2, 5, 3, 3, 4, 3, 4, 1, 4, 4, 4, 1, 3, 4, 5, 4, 2, 4, 1, 4, 1, 1, 1, 2, 3, 5, 2, 5, 5, 1, 2, 4, 1, 3, 4, 1, 1, 2, 1, 1, 5, 3, 3, 3], r = A.rates(st.map((s, i) => ({ status: s, sev: sv[i] })));
+  close('py rate', r.rate, 0.5666666666666667, 1e-12); close('py weighted rate', r.weightedRate, 0.5852272727272727, 1e-12); close('py coverage', r.coverage, 0.74, 1e-12); }
 done();

@@ -370,7 +370,7 @@
     const agg = aggregate(items); C.agg = agg;
     C.card = sc && sc.corpus ? fixCard(safe(() => sc.corpus(C.cards), null), 'corpus', 'المجموعة') : null;
     S.corpus = C; S.corpus.sample = sample; S.mode = 'corpus'; drill = null;
-    if (typeof MB.goTab === 'function') MB.goTab('cover'); else render();
+    if (typeof MB.goTab === 'function') MB.goTab(MODS.some(m => m.id === 'overview-c') ? 'overview-c' : 'cover'); else render();
     const nSk = items.filter(x => x.type === 'skipped').length;
     toast(`حُلّل ${items.length - nSk} ملف${nSk ? ` وتُخطّي ${nSk}` : ''}`);
   }

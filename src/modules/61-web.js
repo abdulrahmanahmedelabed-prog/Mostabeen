@@ -262,7 +262,8 @@
   function contrastPass(html){
     return new Promise(resolve => {
       const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
-      let src = String(html || '').replace(/<base\b[^>]*>/gi, '').replace(/<meta[^>]+http-equiv=["']?refresh[^>]*>/gi, '');
+      // Scripts are removed as well as blocked by the sandbox, so the browser logs no blocked-script errors.
+      let src = String(html || '').replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<base\b[^>]*>/gi, '').replace(/<meta[^>]+http-equiv=["']?refresh[^>]*>/gi, '');
       src = /<head[^>]*>/i.test(src) ? src.replace(/<head[^>]*>/i, m => m + csp) : csp + src;
       const fr = document.createElement('iframe');
       fr.setAttribute('sandbox', 'allow-same-origin'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;

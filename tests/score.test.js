@@ -66,4 +66,13 @@ ok('corpus dup', corp.duplicates.length >= 1); ok('corpus worst first', corp.wor
 const wb = SC.web({ name:'w', web:{ url:'http://x.com', title:'T', lang:'ar', scripts:['https://a.com/a.js'], trackers:['ga'], a11y:[{t:'x',status:'pass'}], seo:[], privacy:[{t:'p',status:'fail'}], images:[] } }, { snap:{D:Dd, DA}, integrity:null, now:2026 });
 ok('web schema', schema(wb)); ok('web cap', wb.overall <= 69);
 const html = SC.render(t); ok('render svg', html.includes('<svg') && !/NaN|undefined/.test(html));
+// reviewer regressions: shared 1-5 severity labels; corpus cap line refers to the size-weighted mean; plain-language with no paragraphs
+{ const good = { width: 4000, height: 3000, metrics: { sharpness: 300, brightness: 128, contrast: 55, noise: 2 }, exif: {} };
+  const a = SC.image({ ...good, name: 'a' }, { integrity: { flags: [] } }), b = SC.image({ ...good, name: 'b', gps: { lat: 1, lon: 1 } }, { integrity: { flags: [] } });
+  ok('gps cap', b.overall === 69 && b.caps.length === 1);
+  const c = SC.corpus([a, b]); ok('corpus capped', c.overall === 69 && c.uncapped === 84.5);
+  ok('corpus cap line uses file mean', c.summary.some(x => /كانت 85/.test(x)) && c.summary.filter(x => /^سُقّفت/.test(x)).length === 1);
+  const h = SC.render({ ...t, weaknesses: [{ t: 'x', e: '', severity: 2 }] }); ok('severity 2 label', h.includes('خطورة 2/5 · منخفض'));
+  const d = SC.doc({ D: { name: 'd', blocks: [] }, DA: { words: 40, sents: [{ w: new Array(20).fill('a') }, { w: new Array(20).fill('a') }], paras: [], heads: [], facts: {} } }, { integrity: { flags: [] } });
+  const pl = d.dims.find(x => x.id === 'plain'); ok('plain with no paragraphs is finite', isFinite(pl.score) && pl.score === 100); }
 done();
