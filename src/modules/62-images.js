@@ -139,7 +139,67 @@
   function ocrDoc(pages, base){ const blocks = []; pages.forEach((t, i) => { (t || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(s => s.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).forEach(s => blocks.push({ t: 'p', text: s, page: i + 1 })); });
     return { name: (base && base.name) || 'مستند', kind: 'PDF (نص ضوئي)', blocks, tables: [], pages: pages.length, meta: base && base.meta || null, ocr: true }; }
 
-  const pure = { lumaOf, laplacianVar, noiseSigma, colorfulness, metrics, dominantColors, boxResizeLuma, phash, hamming, elaStats, parseTiff, readMeta, sniff, issuesFor, duplicates, ocrDoc, pctl, ELA_T, T };
+  /* ---------- OCR preprocessing and layout (pure; gray images are {data:Uint8Array|Uint8ClampedArray,width,height}) ---------- */
+  const grayOf = img => { const n = img.width * img.height, d = img.data, g = new Uint8ClampedArray(n); for (let i = 0; i < n; i++) g[i] = .299 * d[4*i] + .587 * d[4*i+1] + .114 * d[4*i+2]; return { data: g, width: img.width, height: img.height }; };
+  // Linear stretch so the 1st..99th luma percentiles span 0..255 (fixes washed-out, low-contrast scans).
+  function stretch(g){ const h = new Uint32Array(256), d = g.data, n = d.length; for (let i = 0; i < n; i++) h[d[i]]++;
+    let lo = 0, hi = 255, c = 0; for (; lo < 255; lo++){ c += h[lo]; if (c > n * .01) break; } c = 0; for (; hi > 0; hi--){ c += h[hi]; if (c > n * .01) break; }
+    if (hi - lo < 8) return g; const o = new Uint8ClampedArray(n), k = 255 / (hi - lo); for (let i = 0; i < n; i++) o[i] = (d[i] - lo) * k; return { data: o, width: g.width, height: g.height }; }
+  // Otsu (1979) global threshold.
+  function otsu(g){ const h = new Float64Array(256), d = g.data, n = d.length; for (let i = 0; i < n; i++) h[d[i]]++;
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * h[i]; let sB = 0, wB = 0, best = -1, t = 127;
+    for (let i = 0; i < 256; i++){ wB += h[i]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += i * h[i]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best){ best = v; t = i; } } return t; }
+  // Sauvola (2000) adaptive threshold with integral images: T = m * (1 + k (s/R - 1)). Output 0 (ink) / 255 (paper).
+  function sauvola(g, win = 25, k = .2, R = 128){ const w = g.width, h = g.height, d = g.data, W = w + 1, I = new Float64Array(W * (h + 1)), I2 = new Float64Array(W * (h + 1));
+    for (let y = 0; y < h; y++){ let r = 0, r2 = 0; for (let x = 0; x < w; x++){ const v = d[y * w + x]; r += v; r2 += v * v; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + r; I2[(y + 1) * W + x + 1] = I2[y * W + x + 1] + r2; } }
+    const o = new Uint8ClampedArray(w * h), hw = win >> 1;
+    for (let y = 0; y < h; y++){ const y0 = Math.max(0, y - hw), y1 = Math.min(h, y + hw + 1); for (let x = 0; x < w; x++){ const x0 = Math.max(0, x - hw), x1 = Math.min(w, x + hw + 1), a = (x1 - x0) * (y1 - y0);
+      const s = I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0], s2 = I2[y1 * W + x1] - I2[y0 * W + x1] - I2[y1 * W + x0] + I2[y0 * W + x0], m = s / a, sd = Math.sqrt(Math.max(0, s2 / a - m * m));
+      o[y * w + x] = d[y * w + x] > m * (1 + k * (sd / R - 1)) ? 255 : 0; } }
+    return { data: o, width: w, height: h }; }
+  // 3x3 median (removes salt-and-pepper noise, keeps stroke edges).
+  function median3(g){ const w = g.width, h = g.height, d = g.data, o = new Uint8ClampedArray(d), a = new Array(9);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++){ let k = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) a[k++] = d[(y + j) * w + x + i]; a.sort((p, q) => p - q); o[y * w + x] = a[4]; }
+    return { data: o, width: w, height: h }; }
+  // Median height of text lines from the row-ink profile of a binarised image (px); null when no lines are found.
+  function lineHeight(g, t){ const w = g.width, h = g.height, d = g.data, rows = new Float64Array(h); t = t == null ? otsu(g) : t;
+    for (let y = 0; y < h; y++){ let c = 0; for (let x = 0; x < w; x++) if (d[y * w + x] < t) c++; rows[y] = c; }
+    const mx = Math.max(...rows), runs = []; let s = -1; for (let y = 0; y <= h; y++){ const on = y < h && rows[y] > mx * .03; if (on && s < 0) s = y; if (!on && s >= 0){ if (y - s >= 3) runs.push(y - s); s = -1; } }
+    if (!runs.length) return null; runs.sort((a, b) => a - b); return runs[runs.length >> 1]; }
+  // Skew angle (degrees) maximising the variance of the row-ink projection (Postl 1986), searched in [-max, max].
+  function skewAngle(g, max = 6, step = .25){ const w = g.width, h = g.height, d = g.data, t = otsu(g), pts = [];
+    const sub = Math.max(1, Math.round(Math.sqrt(w * h / 3e5))); for (let y = 0; y < h; y += sub) for (let x = 0; x < w; x += sub) if (d[y * w + x] < t) pts.push(x, y);
+    if (pts.length < 40) return 0; const cx = w / 2, cy = h / 2, score = a => { const r = a * Math.PI / 180, s = Math.sin(r), c = Math.cos(r), bins = new Map();
+      for (let i = 0; i < pts.length; i += 2){ const b = Math.round(((pts[i + 1] - cy) * c - (pts[i] - cx) * s) / sub); bins.set(b, (bins.get(b) || 0) + 1); } let v = 0; bins.forEach(n => v += n * n); return v; };
+    let best = 0, bs = score(0); for (let a = -max; a <= max + 1e-9; a += step){ const v = score(a); if (v > bs * 1.0001){ bs = v; best = a; } }
+    for (let a = best - step; a <= best + step + 1e-9; a += step / 5){ const v = score(a); if (v > bs){ bs = v; best = a; } } return Math.round(best * 100) / 100; }
+  // Reading order from Tesseract line boxes: columns found from gaps in the x-projection of line boxes, ordered
+  // right-to-left when the text is mostly Arabic; top-to-bottom inside a column; repeated fragments dropped.
+  function readingOrder(lines, rtl = true){ const L = lines.filter(l => l && l.text && l.text.trim() && l.bbox).map(l => ({ ...l, text: l.text.replace(/[‎‏‪-‮]/g, '').replace(/\s+/g, ' ').trim() })).filter(l => l.text);
+    if (!L.length) return { text: '', columns: 0 };
+    const x0 = Math.min(...L.map(l => l.bbox.x0)), x1 = Math.max(...L.map(l => l.bbox.x1)), W = x1 - x0 + 1, cover = new Uint16Array(W);
+    L.forEach(l => { for (let x = l.bbox.x0; x < l.bbox.x1; x++) cover[x - x0]++; });
+    const hgt = L.map(l => l.bbox.y1 - l.bbox.y0).sort((a, b) => a - b)[L.length >> 1], minGap = Math.max(8, hgt * 1.2), cols = []; let s = -1, gap = 0;
+    for (let x = 0; x <= W; x++){ const on = x < W && cover[x] > 0; if (on){ if (s < 0) s = x; gap = 0; } else if (s >= 0){ gap++; if (gap >= minGap || x === W){ cols.push([s + x0, x - gap + x0]); s = -1; gap = 0; } } }
+    // A line spanning several columns (heading, full-width row) is its own band; keep simple: assign each line to the column holding its centre.
+    const colOf = l => { const c = (l.bbox.x0 + l.bbox.x1) / 2; let k = cols.findIndex(([a, b]) => c >= a && c <= b + 1); return k < 0 ? 0 : k; };
+    const multi = cols.length > 1 && L.every(l => cols.some(([a, b]) => l.bbox.x0 >= a - 2 && l.bbox.x1 <= b + 2));
+    const order = multi ? cols.map((_, i) => i).sort((a, b) => rtl ? cols[b][0] - cols[a][0] : cols[a][0] - cols[b][0]) : [0];
+    const groups = order.map(k => L.filter(l => !multi || colOf(l) === k).sort((a, b) => a.bbox.y0 - b.bbox.y0 || (rtl ? b.bbox.x0 - a.bbox.x0 : a.bbox.x0 - b.bbox.x0)));
+    // Merge pieces that lie on the same visual line (overlapping vertically) into one line, ordered by direction.
+    const out = []; groups.forEach(g => { const rows = []; g.forEach(l => { const r = rows.find(r => Math.min(r.y1, l.bbox.y1) - Math.max(r.y0, l.bbox.y0) > .5 * Math.min(r.y1 - r.y0, l.bbox.y1 - l.bbox.y0));
+      if (r){ r.parts.push(l); r.y0 = Math.min(r.y0, l.bbox.y0); r.y1 = Math.max(r.y1, l.bbox.y1); } else rows.push({ y0: l.bbox.y0, y1: l.bbox.y1, parts: [l] }); });
+      rows.forEach(r => { r.parts.sort((a, b) => rtl ? b.bbox.x1 - a.bbox.x1 : a.bbox.x0 - b.bbox.x0); out.push(r.parts.map(p => p.text).join(' ')); }); out.push(''); });
+    // Drop exact repeats of a line already emitted and lines wholly contained in the previous line.
+    const res = []; const seen = new Set(); out.forEach(t => { if (!t){ if (res.length && res[res.length - 1] !== '') res.push(''); return; } const k = t.replace(/\s+/g, ''); if (seen.has(k) && k.length > 3) return;
+      const prev = res.length ? res[res.length - 1] : ''; if (prev && k.length > 3 && prev.replace(/\s+/g, '').includes(k)) return; seen.add(k); res.push(t); });
+    return { text: res.join('\n').trim(), columns: multi ? cols.length : 1 }; }
+  // Character error rate: Levenshtein distance / reference length, after collapsing whitespace.
+  function cer(hyp, ref){ const nz = s => (s || '').replace(/[‎‏‪-‮ـ]/g, '').replace(/\s+/g, ' ').trim(); const a = [...nz(hyp)], b = [...nz(ref)];
+    if (!b.length) return a.length ? 1 : 0; let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++){ const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length] / b.length; }
+
+  const pure = { lumaOf, laplacianVar, noiseSigma, colorfulness, metrics, dominantColors, boxResizeLuma, phash, hamming, elaStats, parseTiff, readMeta, sniff, issuesFor, duplicates, ocrDoc, pctl, ELA_T, T, grayOf, stretch, otsu, sauvola, median3, lineHeight, skewAngle, readingOrder, cer };
   if (typeof module !== 'undefined' && module.exports){ module.exports = pure; return; }
 
   /* ================= browser ================= */
@@ -179,30 +239,67 @@
     info.issues = issuesFor(info, opts.ctx); return info; }
 
   /* ---------- OCR (Tesseract, offline from vendor/) ---------- */
-  let worker = null, workerP = null;
+  const workers = {}, workerPs = {};
   const FILE_MSG = 'ملفات التعرّف الضوئي غير موجودة في مجلد التطبيق (vendor/ocr). نزّل الحزمة الكاملة للعمل دون إنترنت وافتح app.html منها.';
   // Packed OCR files (built by tools/build-ocr-pack.js) are plain scripts, so they load from file:// with no fetch.
-  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('missing ' + src)); document.head.appendChild(s); });
+  const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('missing ' + src)); }; document.head.appendChild(s); });
   // tesseract.js 5.1.1 cannot initialise from in-memory language objects, so the Blob worker gets a tiny fetch shim
   // that answers the (never-sent) language URL from the embedded bytes. No request leaves the browser.
   const PACK_LANG = 'https://offline.mostabeen.invalid/tessdata';
-  async function packed(){ const P = () => window.MB_OCR || {};
-    for (const k of ['worker', 'ara', 'eng']) if (!P()[k]) await addScript(new URL(`vendor/ocr/${k}.js`, location.href).href);
-    const shim = `self.__MBL=${JSON.stringify({ ara: P().ara, eng: P().eng })};(function(){var f=self.fetch,q=${JSON.stringify(PACK_LANG + '/')};self.fetch=function(u,o){var s=String(u);if(s.indexOf(q)===0){var k=s.slice(q.length).split('.')[0];if(self.__MBL[k]){var b=atob(self.__MBL[k]),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return Promise.resolve(new Response(a));}}return f?f(u,o):Promise.reject(new Error('offline'));};})();\n`;
+  // Arabic model: 'best' = tessdata_best float (vendor/ocr/ara-best.js, larger, more accurate) when present, else 'int' (best_int).
+  let araModel = null;
+  async function packed(model){ const P = () => window.MB_OCR || {}, araKey = model === 'best' ? 'ara-best' : 'ara';
+    for (const k of ['worker', araKey, 'eng']) if (!P()[k]) await addScript(new URL(`vendor/ocr/${k}.js`, location.href).href);
+    const shim = `self.__MBL=${JSON.stringify({ ara: P()[araKey], eng: P().eng })};(function(){var f=self.fetch,q=${JSON.stringify(PACK_LANG + '/')};self.fetch=function(u,o){var s=String(u);if(s.indexOf(q)===0){var k=s.slice(q.length).split('.')[0];if(self.__MBL[k]){var b=atob(self.__MBL[k]),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return Promise.resolve(new Response(a));}}return f?f(u,o):Promise.reject(new Error('offline'));};})();\n`;
     return { workerPath: URL.createObjectURL(new Blob([shim, P().worker], { type: 'text/javascript' })) }; }
-  async function getWorker(){ if (worker) return worker; if (workerP) return workerP;
-    workerP = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
-      let pk = null; try { pk = await packed(); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
+  async function pickModel(){ if (araModel) return araModel; try { if (!(window.MB_OCR || {})['ara-best']) await addScript(new URL('vendor/ocr/ara-best.js', location.href).href); araModel = 'best'; } catch (_) { araModel = 'int'; } return araModel; }
+  async function getWorker(model){ model = model || await pickModel(); if (workers[model]) return workers[model]; if (workerPs[model]) return workerPs[model];
+    workerPs[model] = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
+      let pk = null; try { pk = await packed(model); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
       const opt = { logger: () => {}, errorHandler: () => {} };
       const mk = pk ? T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: pk.workerPath, workerBlobURL: false, cacheMethod: 'none', langPath: PACK_LANG, gzip: true })
         : T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true });
-      const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 120000))]);
-      worker = w; return w; })().catch(e => { workerP = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
-    return workerP; }
-  async function ocrBlob(blob){ const w = await getWorker(), r = await w.recognize(blob), d = r.data || {}, text = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim(), words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
+      const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 180000))]);
+      workers[model] = w; return w; })().catch(e => { workerPs[model] = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
+    return workerPs[model]; }
+  // Canvas preprocessing: grayscale, denoise when noisy, contrast stretch, upscale small text to ~300 dpi line height,
+  // deskew, optional binarisation. Returns a canvas plus what was done.
+  const MAXPIX = 16e6;
+  async function prepare(blob, o){ const bm = await createImageBitmap(blob), c0 = document.createElement('canvas'); c0.width = bm.width; c0.height = bm.height;
+    const x0 = c0.getContext('2d', { willReadFrequently: true }); x0.fillStyle = '#fff'; x0.fillRect(0, 0, bm.width, bm.height); x0.drawImage(bm, 0, 0); if (bm.close) bm.close();
+    const rgba = x0.getImageData(0, 0, c0.width, c0.height), done = [];
+    let g = grayOf(rgba); const sig = noiseSigma(rgba); if (sig != null && sig > 6){ g = median3(g); done.push('إزالة الضجيج'); }
+    g = stretch(g); done.push('تطبيع التباين');
+    const lh = lineHeight(g), target = 40, sc = Math.max(1, Math.min(4, lh ? target / lh : 1), 1), scale = Math.min(sc, Math.sqrt(MAXPIX / (g.width * g.height)));
+    const ang = o.deskew === false ? 0 : skewAngle(g);
+    const id = new ImageData(g.width, g.height); for (let i = 0; i < g.data.length; i++){ const v = g.data[i]; id.data[4*i] = id.data[4*i+1] = id.data[4*i+2] = v; id.data[4*i+3] = 255; }
+    x0.putImageData(id, 0, 0);
+    const r = ang * Math.PI / 180, W = Math.round((g.width * Math.abs(Math.cos(r)) + g.height * Math.abs(Math.sin(r))) * scale), H = Math.round((g.width * Math.abs(Math.sin(r)) + g.height * Math.abs(Math.cos(r))) * scale);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.translate(W / 2, H / 2); x.rotate(-r); x.scale(scale, scale); x.drawImage(c0, -g.width / 2, -g.height / 2); c0.width = c0.height = 0;
+    if (scale > 1.05) done.push('تكبير ×' + scale.toFixed(1)); if (Math.abs(ang) >= .25) done.push('تصحيح الميل ' + ang + '°');
+    if (o.bin){ const d = x.getImageData(0, 0, W, H), gg = grayOf(d), b = o.bin === 'otsu' ? (() => { const t = otsu(gg); return { data: gg.data.map(v => v > t ? 255 : 0) }; })() : sauvola(gg, Math.max(15, Math.round((lh || 20) * scale * 1.5) | 1));
+      for (let i = 0; i < b.data.length; i++){ d.data[4*i] = d.data[4*i+1] = d.data[4*i+2] = b.data[i]; } x.putImageData(d, 0, 0); done.push(o.bin === 'otsu' ? 'تحويل ثنائي (أوتسو)' : 'تحويل ثنائي تكيّفي (ساوفولا)'); }
+    return { canvas: c, done, angle: ang, scale, lineHeight: lh }; }
+  const linesOf = d => (d.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || [])).map(l => ({ text: l.text, bbox: l.bbox, confidence: l.confidence }));
+  // opts: {pre:true, layout:true, bin:false|'sauvola'|'otsu', psm:'auto'|'3'|'6', model:'best'|'int'}
+  async function ocrBlob(blob, opts){ const o = { pre: true, layout: true, psm: 'auto', ...(opts || {}) }, w = await getWorker(o.model);
+    let src = blob, prep = null; if (o.pre){ try { prep = await prepare(blob, o); src = prep.canvas; } catch (_) { prep = null; src = blob; } }
+    const run = async psm => { await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); return (await w.recognize(src, {}, { text: true, blocks: true })).data || {}; };
+    let d = await run(o.psm === 'auto' ? '3' : o.psm), psm = o.psm === 'auto' ? '3' : o.psm;
+    if (o.psm === 'auto' && (d.confidence || 0) < 70){ const d6 = await run('6'); if ((d6.confidence || 0) > (d.confidence || 0) + 3){ d = d6; psm = '6'; } }
+    if (prep) prep.canvas.width = prep.canvas.height = 0;
+    const raw = (d.text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
+    const rtlGuess = ((raw.match(/[\u0600-\u06ff]/g) || []).length) >= ((raw.match(/[A-Za-z]/g) || []).length);
+    const lay = o.layout ? readingOrder(linesOf(d), rtlGuess) : null, text = lay && lay.text ? lay.text : raw, words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
     const ar = (text.match(/[؀-ۿ]/g) || []).length, la = (text.match(/[A-Za-z]/g) || []).length;
     let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
-    return { text, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text }; }
+    return { text, raw, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text,
+      steps: prep ? prep.done : [], psm, columns: lay ? lay.columns : null, model: o.model || araModel }; }
+  // Optional AI post-correction (when the AI layer is present). Keeps the raw text; the result is labelled as AI-corrected.
+  async function aiCorrect(text){ const ai = MB.api && MB.api.ai; if (!ai || typeof ai.rewrite !== 'function' || !text) return null;
+    try { const r = await ai.rewrite(text, { task: 'ocr-correct', instruction: 'صحّح أخطاء التعرّف الضوئي الإملائية فقط دون تغيير المعنى أو إضافة كلمات.' }); const t = typeof r === 'string' ? r : r && (r.text || r.output);
+      return t && typeof t === 'string' && t.trim() ? t.trim() : null; } catch (_) { return null; } }
 
   /* ---------- rendering ---------- */
   const SEV = ['', 'طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'], sevPill = s => `<span class="pill ${s >= 4 ? 'bad' : s >= 3 ? 'warn' : ''}">${s} · ${SEV[s]}</span>`;
@@ -237,7 +334,7 @@
       ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
       <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}`; }
 
-  MB.api.image = { analyze, render, ocrBlob, readMeta, phash, hamming, issuesFor, duplicates };
+  MB.api.image = { analyze, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
 
   /* ---------- shared list view ---------- */
   function listHTML(list, prefix, sel){ if (!list.length) return '';
