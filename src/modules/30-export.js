@@ -49,7 +49,7 @@
   // Accepts the text of a project file or an already parsed object; returns a cleaned payload or throws an Error with an Arabic message.
   function parsePayload(input){
     let p = input;
-    if (typeof input === 'string') { try { p = JSON.parse(input.replace(/^\uFEFF/, '')); } catch (e) { throw new Error('الملف ليس بصيغة JSON سليمة'); } }
+    if (typeof input === 'string') { try { p = JSON.parse(input.replace(/^\uFEFF/, '')); } catch (e) { throw new Error('الملف ليس ملف بيانات سليماً'); } }
     if (!isObj(p) || p.app !== 'mostabeen' || p.kind !== 'project') throw new Error('هذا ليس ملف مشروع من مستبين');
     if (!(p.version >= 1) || p.version > VERSION) throw new Error('ملف المشروع من إصدار أحدث لا يقرؤه هذا الإصدار');
     const out = { app: 'mostabeen', kind: 'project', version: VERSION, savedAt: str(p.savedAt, 40), mode: p.mode === 'doc' ? 'doc' : 'table' };
@@ -152,7 +152,7 @@
       sub: `تقرير تحليل مستند · ${ctx.date}${D.sample ? ' · مستند تجريبي' : ''}`,
       findings: [], ins: insOf(a.ins), dfTitle: 'الخلل في المستند',
       card: [
-        ['النوع', D.kind + (D.pages ? ' · ' + D.pages + ' صفحة' : '')],
+        ['النوع', ({ Word: 'وورد', PowerPoint: 'باوربوينت', Text: 'نص', HTML: 'صفحة ويب', Excel: 'إكسل' }[D.kind] || D.kind) + (D.pages ? ' · ' + D.pages + ' صفحة' : '')],
         ['الحجم', `${a.words} كلمة · ${a.sents.length} جملة · ${a.paras.length} فقرة`],
         ['البنية', `${a.heads.length} عنوان · ${(D.tables || []).length} جدول`],
         ['وسيط طول الجملة', `${num(a.medS, 0)} كلمة`],
@@ -497,7 +497,7 @@
       if (sec.pairs.length) { none(s, sec.pairs.slice(0, 6).map(([k, v]) => k + ': ' + v).join(' · '), { x: X0, y, w: CW, h: .5, fontSize: 14, color: INK }); y += .6; }
       const t = sec.tables[0];
       if (t) { const rows = t.table.rows.slice(0, MAX_SLIDE_ROWS); table(s, Object.assign({}, t.table, { rows }), { clip: 70, fontSize: 10.5, pos: { y } });
-        const more = t.table.rows.length > rows.length ? `يعرض الجدول ${rows.length} من ${t.table.rows.length} صفاً؛ التفاصيل كاملة في تقرير Word.` : sec.intro;
+        const more = t.table.rows.length > rows.length ? `يعرض الجدول ${rows.length} من ${t.table.rows.length} صفاً؛ التفاصيل كاملة في تقرير وورد.` : sec.intro;
         if (more) none(s, more, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 11 }); }
       else if (sec.bullets.length) bullets(s, sec.bullets.slice(0, 7), { x: X0, y, w: CW, h: 6.6 - y, fontSize: 15 });
       else if (sec.intro) none(s, sec.intro, { x: X0, y, w: CW, h: .5 }); };
@@ -505,7 +505,7 @@
       const k = slide('أبرز النتائج'); bullets(k, m.findings.slice(0, 6), { x: X0, y: 1.35, w: CW, h: 5.4, fontSize: 16 });
       const f = slide('الملفات'), rows = m.files.rows.slice(0, MAX_SLIDE_ROWS);
       if (rows.length) { table(f, Object.assign({}, m.files, { rows }), { clip: 60, fontSize: 11 });
-        if (m.files.rows.length > rows.length) none(f, `يعرض الجدول ${rows.length} من ${m.files.rows.length} ملفاً؛ القائمة كاملة في تقرير Word.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
+        if (m.files.rows.length > rows.length) none(f, `يعرض الجدول ${rows.length} من ${m.files.rows.length} ملفاً؛ القائمة كاملة في تقرير وورد.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
       else none(f, 'لا توجد ملفات محلّلة.', { x: X0, y: 1.4, w: CW, h: .6 });
       (m.extra || []).forEach(extraSlide);
       bullets(slide('حدود التحليل'), m.limits.slice(0, 8), { x: X0, y: 1.35, w: CW, h: 5.2, fontSize: 15 });
@@ -528,7 +528,7 @@
       if (m.items) { const c = m.items.chart, s = slide(c.title + (c.partial ? ' · أعلى ستة وأدنى ستة' : ''));
         s.addChart(pres.ChartType.bar, [{ name: 'المتوسط', labels: c.labels, values: c.values }], { x: X0, y: 1.3, w: CW, h: 5.5, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [ACC], showLegend: false, showValue: true, dataLabelFormatCode: '0.00', dataLabelFontSize: 10, catAxisLabelFontFace: FF, catAxisLabelFontSize: 11, valAxisLabelFontSize: 10, valAxisMinVal: 0, valAxisMaxVal: c.max }); }
       if (m.nps) { const n = m.nps, s = slide('صافي نقاط الترويج');
-        s.addChart(pres.ChartType.doughnut, [{ name: 'NPS', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: FF, legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
+        s.addChart(pres.ChartType.doughnut, [{ name: 'صافي نقاط الترويج', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: FF, legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
         s.addText(num(n.score, 0), Object.assign({}, T, { x: X0 + CW * .58, y: 2.2, w: CW * .42, h: 1.3, fontSize: 66, bold: true, color: ACC, align: 'center', rtlMode: false }));
         s.addText(`فترة الثقة 95%: من ${num(n.lo, 0)} إلى ${num(n.hi, 0)} · n = ${n.n}`, Object.assign({}, T, { x: X0 + CW * .58, y: 3.6, w: CW * .42, h: .5, fontSize: 14, color: SOFT, align: 'center' }));
         s.addText(clip(n.name, 120), Object.assign({}, T, { x: X0 + CW * .58, y: 4.2, w: CW * .42, h: 1, fontSize: 13, color: SOFT, align: 'center', valign: 'top' })); }
@@ -618,7 +618,7 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
   }
   async function model(){
     if (inCorpus()) { const c = await corpusData(); return applyBrand(Object.assign(corpusModel({ data: c.data, integrity: c.integrity, failed: c.failed, date: today() }), { font }), brand); }
-    const m = inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain), date: today() });
+    const m = inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain).map(x => x.replace(/\bNPS\b/g, 'صافي نقاط الترويج')), date: today() });
     m.extra = await gatherExtras(); m.font = font;
     return applyBrand(m, brand);
   }
@@ -761,7 +761,7 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
   // Branding form. px is the id prefix of the panel ('export' or 'cexport'); values live in `brand` and are saved with the project.
   function brandView(px){
     const b = brand, inp = (k, lbl, ph, type) => `<label for="${px}-b-${k}" class="small" style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 200px">${lbl}<input type="${type || 'text'}" id="${px}-b-${k}" value="${esc(b[k])}" placeholder="${esc(ph || '')}" maxlength="200" style="width:100%;box-sizing:border-box"></label>`;
-    return `<div class="sheet"><header><h2>هوية التقرير</h2><span class="muted small">تظهر في Word وPowerPoint وHTML وتُحفظ في ملف المشروع</span></header>
+    return `<div class="sheet"><header><h2>هوية التقرير</h2><span class="muted small">تظهر في تقرير وورد وعرض باوربوينت وتقرير صفحة الويب وتُحفظ في ملف المشروع</span></header>
       <div class="row" style="gap:10px;align-items:flex-end">${inp('org', 'اسم الجهة', 'مثال: إدارة الموارد البشرية')}${inp('title', 'عنوان التقرير', (inCorpus() ? 'تقرير الملفات المتعددة' : inDoc() ? String(D && D.name || '') : S.title || 'تقرير الاستبانة'))}</div>
       <div class="row" style="gap:10px;align-items:flex-end;margin-top:8px">${inp('author', 'إعداد', 'اسم المعدّ أو الفريق')}${inp('date', 'تاريخ التقرير', '', 'date')}
         <label for="${px}-b-conf" class="small" style="display:flex;flex-direction:column;gap:4px;flex:1 1 160px">درجة السرية<select id="${px}-b-conf">${CONF.map(c => `<option value="${c}"${c === b.conf ? ' selected' : ''}>${c || 'بلا تصنيف'}</option>`).join('')}</select></label></div>
@@ -787,15 +787,15 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
   function cview(){
     const api = (typeof MB !== 'undefined' && MB.api) || {}, has = !!(api.corpus && typeof api.corpus.current === 'function');
     const dis = working || !has ? ' disabled' : '', lbl = (k, t) => working === k ? 'جارٍ تجهيز الملف…' : t;
-    return `<div class="sheet"><header><h2>تصدير تقرير الملفات المتعددة</h2><span class="muted small">Word وPowerPoint وJSON</span></header>
+    return `<div class="sheet"><header><h2>تصدير تقرير الملفات المتعددة</h2><span class="muted small">تقرير وورد وعرض باوربوينت وتقرير صفحة ويب وملف بيانات</span></header>
       ${has ? '' : '<p class="muted">تحليل الملفات المتعددة غير متاح في هذه النسخة، فلا يوجد ما يُصدَّر.</p>'}
-      <div class="row"><button id="cexport-docx" class="primary"${dis}>${lbl('docx', 'تنزيل تقرير Word (.docx)')}</button>
-      <button id="cexport-pptx"${dis}>${lbl('pptx', 'تنزيل عرض PowerPoint (.pptx)')}</button>
-      <button id="cexport-html"${dis}>${lbl('html', 'تنزيل تقرير HTML')}</button>
-      <button id="cexport-json"${dis}>${lbl('json', 'تنزيل النتائج (.json)')}</button></div>
+      <div class="row"><button id="cexport-docx" class="primary"${dis}>${lbl('docx', 'تنزيل تقرير وورد')}</button>
+      <button id="cexport-pptx"${dis}>${lbl('pptx', 'تنزيل عرض باوربوينت')}</button>
+      <button id="cexport-html"${dis}>${lbl('html', 'تنزيل تقرير صفحة ويب')}</button>
+      <button id="cexport-json"${dis}>${lbl('json', 'تنزيل النتائج (ملف بيانات)')}</button></div>
       <div class="row" style="margin-top:10px">${fontSel('cexport-font')}</div>
       <p class="small" style="margin-top:10px">يتضمن التقرير: قائمة الملفات بنوعها ودرجتها وتقديرها وأشد نقطة ضعف فيها، والبطاقة الإجمالية، ومؤشرات السلامة عند توفرها، وحدود التحليل.</p>
-      <p class="muted small">يُبنى على جهازك دون إنترنت. ملف JSON يحمل النتائج والبطاقات فقط دون البيانات الخام، لكن أسماء الملفات والأدلة المقتبسة قد تكشف معلومات شخصية: راجعه قبل مشاركته. الخط ${font} يجب أن يكون مثبتاً على جهاز القارئ.</p></div>${brandView('cexport')}`;
+      <p class="muted small">يُبنى على جهازك دون إنترنت. ملف البيانات يحمل النتائج والبطاقات فقط دون البيانات الخام، لكن أسماء الملفات والأدلة المقتبسة قد تكشف معلومات شخصية: راجعه قبل مشاركته. الخط ${font} يجب أن يكون مثبتاً على جهاز القارئ.</p></div>${brandView('cexport')}`;
   }
   function view(){
     if (inCorpus()) return cview();
@@ -817,12 +817,12 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
           <div class="row" style="margin-top:10px"><button id="export-restore" class="primary">استعادة الجلسة المحفوظة</button><button id="export-forget">حذف الجلسة المحفوظة</button></div>`
           : '<p class="small muted">لا توجد جلسة محفوظة على هذا الجهاز.</p>'}`;
     return `<div class="sheet"><header><h2>تصدير التقرير</h2><span class="muted small">${doc ? 'تقرير المستند' : 'تقرير الاستبانة'}</span></header>
-      <div class="row"><button id="export-docx" class="primary"${working ? ' disabled' : ''}>${working === 'docx' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير Word (.docx)'}</button>
-      <button id="export-pptx"${working ? ' disabled' : ''}>${working === 'pptx' ? 'جارٍ تجهيز الملف…' : 'تنزيل عرض PowerPoint (.pptx)'}</button>
-      <button id="export-html"${working ? ' disabled' : ''}>${working === 'html' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير HTML'}</button></div>
+      <div class="row"><button id="export-docx" class="primary"${working ? ' disabled' : ''}>${working === 'docx' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير وورد'}</button>
+      <button id="export-pptx"${working ? ' disabled' : ''}>${working === 'pptx' ? 'جارٍ تجهيز الملف…' : 'تنزيل عرض باوربوينت'}</button>
+      <button id="export-html"${working ? ' disabled' : ''}>${working === 'html' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير صفحة ويب'}</button></div>
       <div class="row" style="margin-top:10px">${fontSel('export-font')}</div>
-      <p class="small" style="margin-top:10px">يتضمن ملف Word: ${contents} عرض PowerPoint موجز، وفيه ${doc ? 'رسم بياني لأكثر المفردات تكراراً' : 'رسم بياني لمتوسطات البنود وآخر لصافي نقاط الترويج عند وجودهما'}.</p>
-      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. يعمل دون إنترنت. ملف Word جداول ونص بلا رسوم، ولا يشمل الترجيح. ${extrasNote()} الخط ${font}، وهو مثبت عادةً في Windows وmacOS، ويعتمد الشكل النهائي على خطوط جهاز القارئ. راجع الملف قبل إرساله. تقرير HTML ملف واحد يُفتح في أي متصفح دون إنترنت، بالمحتوى نفسه لملف Word.</p></div>
+      <p class="small" style="margin-top:10px">يتضمن تقرير وورد: ${contents} عرض باوربوينت موجز، وفيه ${doc ? 'رسم بياني لأكثر المفردات تكراراً' : 'رسم بياني لمتوسطات البنود وآخر لصافي نقاط الترويج عند وجودهما'}.</p>
+      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. يعمل دون إنترنت. تقرير وورد جداول ونص بلا رسوم، ولا يشمل الترجيح. ${extrasNote()} الخط ${font}، وهو مثبت عادةً في نظامَي ويندوز وماك، ويعتمد الشكل النهائي على خطوط جهاز القارئ. راجع الملف قبل إرساله. تقرير صفحة الويب ملف واحد يُفتح في أي متصفح دون إنترنت، بالمحتوى نفسه لتقرير وورد.</p></div>
     ${brandView('export')}
     <div class="sheet"><header><h2>ملف المشروع</h2><span class="muted small">لمتابعة العمل لاحقاً أو على جهاز آخر</span></header>
       <p>يحفظ ملف المشروع ${what}، ومعه هوية التقرير، و${doc ? 'ما أكّدته في قائمة الامتثال' : 'أنواع الأعمدة التي عدّلتها، وبنود الثبات، والمعرّفات شبه المباشرة، وحجم المجتمع، وعنوان التقرير، وما أكّدته في قائمة الامتثال'}.</p>
@@ -833,7 +833,7 @@ th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{f
       <p class="muted small" style="margin-top:10px">فتح مشروع يستبدل ما في الصفحة الآن. يُعاد التحليل من البيانات عند الفتح، فلا تُحفظ النتائج نفسها. لا يُحفظ ما ضُبط داخل التبويبات الإضافية (مثل النماذج أو الترجيح)، ولا أوراق ملف Excel الأخرى.</p></div>
     <div class="sheet"><header><h2>الحفظ التلقائي على هذا الجهاز</h2><span class="muted small">اختياري، ومتوقف ما لم تفعّله</span></header>
       ${auto}
-      <p class="muted small" style="margin-top:10px">تُحفظ نسخة واحدة في تخزين هذا المتصفح (IndexedDB) وتحتوي البيانات الخام نفسها. لا تفعّله على جهاز مشترك. قد يمسح المتصفح هذا التخزين دون إنذار، فلا تعتمد عليه بديلاً عن ملف المشروع.</p></div>`;
+      <p class="muted small" style="margin-top:10px">تُحفظ نسخة واحدة في قاعدة التخزين الداخلية لهذا المتصفح وتحتوي البيانات الخام نفسها. لا تفعّله على جهاز مشترك. قد يمسح المتصفح هذا التخزين دون إنذار، فلا تعتمد عليه بديلاً عن ملف المشروع.</p></div>`;
   }
   function click(t){
     if (!t || !t.id || !/^c?export-/.test(t.id)) return false;

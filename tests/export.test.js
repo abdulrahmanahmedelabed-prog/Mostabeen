@@ -226,6 +226,12 @@ const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
     ok('html: no stray tokens', !/undefined|NaN|Infinity|\[object/.test(html.replace(/<[^>]+>/g, ' ')));
     const hd = E.buildHtml(DM), hc = E.buildHtml(CM);
     ok('html: document and corpus reports', hd.includes('بطاقة المستند') && hc.includes('الملفات') && !hc.includes('<img src=x'));
+    // Product rule: exported text is Arabic; only proper names / standards (and file-derived text) may be Latin.
+    const latin = x => (x.replace(/<[^>]+>/g, ' ').replace(/&lt;img src=x onerror=alert\(1\)&gt;|<img src=x onerror=alert\(1\)>/g, ' ').match(/\b[A-Za-z]{3,}\b/g) || []).filter(w => !/^(ISO|GDPR|AAPOR|APA|Arial|Tahoma|ltr|rtl|utf|data|image|png|base|none|self|unsafe|inline|src|img|width|device|initial|scale|default|style|logo|org|conf|cover|band|muted|small|class|dir|charset|viewport|content|http|equiv|Security|Policy|Content|lang|html|head|meta|title|body|table|thead|tbody|tr|th|td|section|alt|var|Rubik|serif|sans)$/i.test(w));
+    const allowed = { table: [], doc: ['Word'], corpus: ['xlsx', 'pdf'] };   // doc: fixture compliance text «خصائص Word»; corpus: file names
+    for (const [nm, mm] of [['table', BM], ['doc', E.applyBrand(JSON.parse(JSON.stringify(DM)), BR)], ['corpus', CM]]) {
+      const w = [...new Set(latin(E.buildHtml(mm).split('<body>')[1]))].filter(x => !allowed[nm].includes(x)); ok('arabic only: html ' + nm, !w.length, w); }
+    ok('doc kind shown in Arabic', DM.card[0][1].startsWith('وورد'));
   }
   done();
 })().catch(e => { console.error(e); process.exit(1); });
