@@ -560,7 +560,7 @@ function insightsHTML(I,doc){ return `
   <p class="muted small">هذا التقييم يُشتق بقواعد ثابتة من الأرقام المحسوبة، وكل سطر يذكر دليله. ${doc?'يقيس بنية النص وخصائصه القابلة للعدّ، ولا يحكم على صحة الأفكار أو جودة المحتوى.':'العتبات: بند قوي عند 68 من 100 فأكثر مع 55% في أعلى خيارين، وضعيف دون 50 أو عند 30% في أدنى خيارين.'} ليس بديلاً عن حكم مختص.</p>`; }
 
 /* ============ documents: Word, PDF, plain text ============ */
-// Every library ships with the app in vendor/ so analysis works offline. A CDN copy is tried only if the local file is missing.
+// Every library ships with the app in vendor/ so analysis works offline. Nothing is ever loaded from another host.
 const CDN='https://cdn.jsdelivr.net/npm/';
 const LIB={mammoth:[['vendor/mammoth.browser.min.js','mammoth@1.6.0/mammoth.browser.min.js']],
   pdf:[['vendor/pdf.worker.min.js','pdfjs-dist@3.11.174/build/pdf.worker.min.js'],['vendor/pdf.min.js','pdfjs-dist@3.11.174/build/pdf.min.js']],
@@ -570,9 +570,9 @@ const LIB={mammoth:[['vendor/mammoth.browser.min.js','mammoth@1.6.0/mammoth.brow
 const GLOBAL={mammoth:'mammoth',pdf:'pdfjsLib',jszip:'JSZip',docx:'docx',pptx:'PptxGenJS',tesseract:'Tesseract',xlsx:'XLSX'};
 const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
-function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local).catch(()=>navigator.onLine===false?Promise.reject(new Error('lib')):addScript(CDN+cdn))),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
+function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
 let D=null,DA=null;
-const busy=m=>{ const b=$('#banner'); b.hidden=false; b.textContent=m; };
+const busy=m=>{ const b=$('#banner'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
 async function readDocx(buf,name){ if(!(buf instanceof ArrayBuffer)) buf=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength); await loadLib('mammoth'); const r=await window.mammoth.convertToHtml({arrayBuffer:buf}); const dom=new DOMParser().parseFromString(r.value,'text/html'),blocks=[],tables=[];
   const walk=el=>{ for(const n of el.children){ const tag=n.tagName,tx=n.textContent.replace(/\s+/g,' ').trim(); if(/^H[1-6]$/.test(tag)){ if(tx) blocks.push({t:'h',level:+tag[1],text:tx}); } else if(tag==='TABLE'){ const rows=[...n.rows].map(tr=>[...tr.cells].map(c=>c.textContent.replace(/\s+/g,' ').trim())); if(rows.length) tables.push({rows,at:blocks.length}); } else if(tag==='P'){ if(tx) blocks.push({t:'p',text:tx}); } else if(tag==='LI'&&!n.querySelector('ul,ol,p')){ if(tx) blocks.push({t:'p',text:tx,li:true}); } else walk(n); } };
   walk(dom.body); const bytes=new Uint8Array(buf.slice(0)); const images=[...dom.querySelectorAll('img')].map(im=>({alt:(im.getAttribute('alt')||'').trim(),src:im.getAttribute('src')||''})); return {name,kind:'Word',blocks,tables,images,pages:null,meta:null,bytes}; }

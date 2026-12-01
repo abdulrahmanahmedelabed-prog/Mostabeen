@@ -1,0 +1,322 @@
+// الصور: offline image analysis (metadata EXIF/TIFF/GPS/PNG text, sharpness, exposure, colour, noise, dominant colours,
+// perceptual hash, JPEG error-level analysis) and offline OCR with Tesseract for images and scanned PDFs.
+// Pure metric functions work on raw RGBA arrays {data,width,height} and are exported for Node tests.
+(function(){
+  /* ================= pure functions (exported for tests) ================= */
+  const lumaOf = img => { const n = img.width * img.height, d = img.data, Y = new Float64Array(n); for (let i = 0; i < n; i++) Y[i] = .299 * d[4*i] + .587 * d[4*i+1] + .114 * d[4*i+2]; return Y; };
+  const meanSd = a => { let m = 0; for (let i = 0; i < a.length; i++) m += a[i]; m /= a.length || 1; let v = 0; for (let i = 0; i < a.length; i++) v += (a[i] - m) ** 2; return { m, sd: Math.sqrt(v / (a.length || 1)) }; };
+  // numpy-style percentile (linear interpolation) of an array
+  function pctl(arr, p){ const s = Float64Array.from(arr).sort(); if (!s.length) return 0; const h = (s.length - 1) * p / 100, lo = Math.floor(h); return s[lo] + (h - lo) * ((s[Math.min(lo + 1, s.length - 1)]) - s[lo]); }
+
+  // Variance of the 4-neighbour Laplacian of luma over interior pixels (Pech-Pacheco et al. 2000). Higher = sharper.
+  function laplacianVar(img, Y){ Y = Y || lumaOf(img); const w = img.width, h = img.height; if (w < 3 || h < 3) return null; let s = 0, s2 = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++){ const i = y * w + x, l = Y[i-1] + Y[i+1] + Y[i-w] + Y[i+w] - 4 * Y[i]; s += l; s2 += l * l; n++; }
+    const m = s / n; return s2 / n - m * m; }
+  // Immerkær (1996) fast noise sigma estimate on luma.
+  function noiseSigma(img, Y){ Y = Y || lumaOf(img); const w = img.width, h = img.height; if (w < 3 || h < 3) return null; let s = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++){ const i = y * w + x;
+      s += Math.abs(Y[i-w-1] - 2*Y[i-w] + Y[i-w+1] - 2*Y[i-1] + 4*Y[i] - 2*Y[i+1] + Y[i+w-1] - 2*Y[i+w] + Y[i+w+1]); }
+    return s * Math.sqrt(Math.PI / 2) / (6 * (w - 2) * (h - 2)); }
+  // Hasler & Süsstrunk (2003) colourfulness.
+  function colorfulness(img){ const n = img.width * img.height, d = img.data, rg = new Float64Array(n), yb = new Float64Array(n);
+    for (let i = 0; i < n; i++){ const R = d[4*i], G = d[4*i+1], B = d[4*i+2]; rg[i] = R - G; yb[i] = .5 * (R + G) - B; }
+    const a = meanSd(rg), b = meanSd(yb); return Math.hypot(a.sd, b.sd) + .3 * Math.hypot(a.m, b.m); }
+  function metrics(img){ const Y = lumaOf(img), ms = meanSd(Y); let hi = 0, lo = 0; for (let i = 0; i < Y.length; i++){ if (Y[i] >= 250) hi++; if (Y[i] <= 5) lo++; }
+    return { sharpness: laplacianVar(img, Y), brightness: ms.m, contrast: ms.sd, highlights: hi / Y.length, shadows: lo / Y.length, colorfulness: colorfulness(img), noise: noiseSigma(img, Y) }; }
+
+  // Seeded k-means (k-means++ init with mulberry32) on up to 4000 sampled pixels. Returns [{rgb:[r,g,b], hex, share}] by share.
+  function dominantColors(img, k = 5, seed = 12345){ const d = img.data, n = img.width * img.height, step = Math.max(1, Math.floor(n / 4000)), P = [];
+    for (let i = 0; i < n; i += step) if (d[4*i+3] > 16) P.push([d[4*i], d[4*i+1], d[4*i+2]]);
+    if (!P.length) return []; let a = seed >>> 0; const u = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const d2 = (p, c) => (p[0]-c[0])**2 + (p[1]-c[1])**2 + (p[2]-c[2])**2, C = [P[Math.floor(u() * P.length)].slice()];
+    while (C.length < Math.min(k, P.length)){ const ds = P.map(p => Math.min(...C.map(c => d2(p, c)))), tot = ds.reduce((x, y) => x + y, 0); if (!tot) break; let r = u() * tot, j = 0; while (r > ds[j] && j < P.length - 1){ r -= ds[j]; j++; } C.push(P[j].slice()); }
+    const lab = new Int32Array(P.length);
+    for (let it = 0; it < 25; it++){ let moved = 0; P.forEach((p, i) => { let b = 0, bd = Infinity; C.forEach((c, j) => { const x = d2(p, c); if (x < bd){ bd = x; b = j; } }); if (lab[i] !== b){ lab[i] = b; moved++; } });
+      const S = C.map(() => [0, 0, 0, 0]); P.forEach((p, i) => { const s = S[lab[i]]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++; }); S.forEach((s, j) => { if (s[3]) C[j] = [s[0]/s[3], s[1]/s[3], s[2]/s[3]]; }); if (!moved && it) break; }
+    const cnt = C.map(() => 0); lab.forEach(l => cnt[l]++);
+    return C.map((c, j) => { const rgb = c.map(Math.round); return { rgb, hex: '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join(''), share: cnt[j] / P.length }; }).filter(x => x.share > 0).sort((x, y) => y.share - x.share); }
+
+  // Perceptual hash: luma box-resized to 32×32, orthonormal 2-D DCT-II, low 8×8 block (DC included) compared with its median. 16 hex digits.
+  function boxResizeLuma(img, N = 32){ const Y = lumaOf(img), w = img.width, h = img.height, s = new Float64Array(N*N), c = new Float64Array(N*N);
+    for (let y = 0; y < h; y++){ const ty = Math.floor(y * N / h); for (let x = 0; x < w; x++){ const k = ty * N + Math.floor(x * N / w); s[k] += Y[y*w+x]; c[k]++; } }
+    for (let i = 0; i < N*N; i++) s[i] = c[i] ? s[i] / c[i] : 0; return s; }
+  function dct8of32(s){ const N = 32, out = [], cos = []; for (let k = 0; k < 8; k++){ cos.push([]); for (let n = 0; n < N; n++) cos[k].push(Math.cos(Math.PI * (2*n + 1) * k / (2*N)) * Math.sqrt((k ? 2 : 1) / N)); }
+    for (let u = 0; u < 8; u++) for (let v = 0; v < 8; v++){ let t = 0; for (let y = 0; y < N; y++){ let r = 0; for (let x = 0; x < N; x++) r += s[y*N+x] * cos[v][x]; t += r * cos[u][y]; } out.push(t); } return out; }
+  function phash(img){ if (!img.width || !img.height) return null; const D = dct8of32(boxResizeLuma(img)), med = pctl(D, 50); let hex = '';
+    for (let i = 0; i < 64; i += 4){ let v = 0; for (let j = 0; j < 4; j++) v = v * 2 + (D[i+j] > med ? 1 : 0); hex += v.toString(16); } return hex; }
+  function hamming(a, b){ if (!a || !b || a.length !== b.length) return null; let d = 0; for (let i = 0; i < a.length; i++){ let x = parseInt(a[i], 16) ^ parseInt(b[i], 16); while (x){ d += x & 1; x >>= 1; } } return d; }
+
+  // Error level analysis: per-pixel max-channel |original − re-encoded|; 16-px block means; score = p99(block) / (median(block) + 0.5).
+  // Threshold calibrated on Pillow fixtures (untouched ≤ 1.0, spliced ≥ 3.5); real photos with hard edges reach higher, so it is weak evidence.
+  const ELA_T = 3;
+  function elaStats(o, r, B = 16){ const w = o.width, h = o.height, n = w * h, d = new Float64Array(n); let s = 0;
+    for (let i = 0; i < n; i++){ const v = Math.max(Math.abs(o.data[4*i] - r.data[4*i]), Math.abs(o.data[4*i+1] - r.data[4*i+1]), Math.abs(o.data[4*i+2] - r.data[4*i+2])); d[i] = v; s += v; }
+    const bw = Math.floor(w / B), bh = Math.floor(h / B), bm = new Float64Array(Math.max(0, bw * bh));
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++){ let t = 0; for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) t += d[(by*B+y)*w + bx*B+x]; bm[by*bw+bx] = t / (B*B); }
+    const score = bm.length ? pctl(bm, 99) / (pctl(bm, 50) + .5) : null;
+    return { mean: s / n, p99: pctl(d, 99), score, suspicious: score != null && score > ELA_T, blocks: bm, bw, bh }; }
+
+  /* ---------- metadata: EXIF/TIFF/GPS, PNG text chunks, XMP ---------- */
+  const TAGS = { 0x010F: 'Make', 0x0110: 'Model', 0x0131: 'Software', 0x0132: 'DateTime', 0x0112: 'Orientation', 0x013B: 'Artist', 0x8298: 'Copyright', 0x010E: 'ImageDescription',
+    0x9003: 'DateTimeOriginal', 0x9004: 'DateTimeDigitized', 0x829A: 'ExposureTime', 0x829D: 'FNumber', 0x8827: 'ISO', 0x920A: 'FocalLength', 0xA002: 'PixelXDimension', 0xA003: 'PixelYDimension', 0xA434: 'LensModel', 0xA430: 'CameraOwnerName', 0xA431: 'BodySerialNumber',
+    0x011A: 'XResolution', 0x011B: 'YResolution', 0x0128: 'ResolutionUnit', 0x0100: 'ImageWidth', 0x0101: 'ImageLength' };
+  const GPST = { 1: 'GPSLatitudeRef', 2: 'GPSLatitude', 3: 'GPSLongitudeRef', 4: 'GPSLongitude', 6: 'GPSAltitude', 29: 'GPSDateStamp' };
+  const SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 11: 4, 12: 8 };
+  // Parses a TIFF structure (bytes starting at "II*\0" / "MM\0*"). Returns {tags, gps} or null.
+  function parseTiff(b, off = 0){ const len = b.length; if (off + 8 > len) return null; const le = b[off] === 0x49 && b[off+1] === 0x49; if (!le && !(b[off] === 0x4D && b[off+1] === 0x4D)) return null;
+    const u16 = p => le ? b[p] | b[p+1] << 8 : b[p] << 8 | b[p+1], u32 = p => (le ? (b[p] | b[p+1] << 8 | b[p+2] << 16 | b[p+3] << 24) : (b[p] << 24 | b[p+1] << 16 | b[p+2] << 8 | b[p+3])) >>> 0, s32 = p => u32(p) | 0;
+    if (u16(off + 2) !== 42) return null; const tags = {}, seen = new Set();
+    function val(type, cnt, p){ const sz = (SIZES[type] || 1) * cnt, at = sz > 4 ? off + u32(p) : p; if (at + sz > len || cnt > 1e5) return undefined; const out = [];
+      if (type === 2){ let s = ''; for (let i = 0; i < cnt && b[at+i]; i++) s += String.fromCharCode(b[at+i]); try { s = decodeURIComponent(escape(s)); } catch (_) {} return s.trim(); }
+      for (let i = 0; i < Math.min(cnt, 64); i++){ const q = at + i * (SIZES[type] || 1);
+        out.push(type === 3 ? u16(q) : type === 4 ? u32(q) : type === 9 ? s32(q) : type === 5 ? (u32(q+4) ? u32(q) / u32(q+4) : 0) : type === 10 ? (s32(q+4) ? s32(q) / s32(q+4) : 0) : b[q]); }
+      return type === 7 ? (cnt > 64 ? '[' + cnt + ' bytes]' : out) : out.length === 1 ? out[0] : out; }
+    function ifd(p, names, sub){ if (!p || seen.has(p) || off + p + 2 > len) return; seen.add(p); const at = off + p, n = u16(at); if (n > 1000) return;
+      for (let i = 0; i < n; i++){ const e = at + 2 + i * 12; if (e + 12 > len) break; const tag = u16(e), type = u16(e+2), cnt = u32(e+4);
+        if (sub && (tag === 0x8769 || tag === 0x8825)){ ifd(u32(e+8), tag === 0x8825 ? GPST : TAGS, false); continue; }
+        const nm = names[tag]; if (nm){ const v = val(type, cnt, e + 8); if (v !== undefined && v !== '') tags[nm] = v; } } }
+    ifd(u32(off + 4), TAGS, true);
+    let gps = null; const dms = v => Array.isArray(v) ? v[0] + (v[1] || 0) / 60 + (v[2] || 0) / 3600 : typeof v === 'number' ? v : null;
+    if (tags.GPSLatitude != null && tags.GPSLongitude != null){ let lat = dms(tags.GPSLatitude), lon = dms(tags.GPSLongitude);
+      if (/S/i.test(tags.GPSLatitudeRef || '')) lat = -lat; if (/W/i.test(tags.GPSLongitudeRef || '')) lon = -lon;
+      if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0)) gps = { lat, lon }; }
+    return { tags, gps }; }
+  const str = (b, p, n) => { let s = ''; for (let i = 0; i < n && p + i < b.length; i++) s += String.fromCharCode(b[p+i]); return s; };
+  function xmpInfo(s){ const o = {}, g = (re) => { const m = s.match(re); return m ? m[1].trim() : null; };
+    o.CreatorTool = g(/CreatorTool(?:="|>)([^"<]+)/); const hist = s.match(/stEvt:softwareAgent(?:="|>)([^"<]+)/g); if (hist) o.History = [...new Set(hist.map(h => h.replace(/^.*?(?:="|>)/, '')))].join('، ');
+    Object.keys(o).forEach(k => o[k] == null && delete o[k]); return o; }
+  function sniff(b){ if (b[0] === 0xFF && b[1] === 0xD8) return 'jpeg'; if (b[0] === 0x89 && str(b, 1, 3) === 'PNG') return 'png'; if (str(b, 0, 3) === 'GIF') return 'gif';
+    if (str(b, 0, 4) === 'RIFF' && str(b, 8, 4) === 'WEBP') return 'webp'; if ((b[0] === 0x49 && b[1] === 0x49 && b[2] === 42) || (b[0] === 0x4D && b[1] === 0x4D && b[3] === 42)) return 'tiff'; if (str(b, 0, 2) === 'BM') return 'bmp';
+    if (str(b, 4, 8) === 'ftypheic' || str(b, 4, 8) === 'ftypheix' || str(b, 4, 8) === 'ftypmif1') return 'heic'; if (/<svg[\s>]/i.test(str(b, 0, 600))) return 'svg'; return 'unknown'; }
+  // Reads metadata from JPEG (APP1 Exif + XMP), PNG (tEXt, iTXt, eXIf, zTXt noted), TIFF headers. Returns {format, exif:{}, gps, text:{}, xmp:{}, notes:[]}.
+  function readMeta(b){ const out = { format: sniff(b), exif: {}, gps: null, text: {}, xmp: {}, notes: [] }, take = t => { if (t){ Object.assign(out.exif, t.tags); if (t.gps) out.gps = t.gps; } };
+    if (out.format === 'jpeg'){ let p = 2; while (p + 4 < b.length){ if (b[p] !== 0xFF){ p++; continue; } const m = b[p+1]; if (m === 0xD9 || m === 0xDA) break; if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01 || m === 0xFF){ p += m === 0xFF ? 1 : 2; continue; }
+        const L = b[p+2] << 8 | b[p+3]; if (m === 0xE1){ if (str(b, p+4, 6) === 'Exif\0\0') take(parseTiff(b, p + 10)); else if (str(b, p+4, 28) === 'http://ns.adobe.com/xap/1.0/') Object.assign(out.xmp, xmpInfo(str(b, p + 33, L - 31))); }
+        if (m === 0xED && str(b, p+4, 13) === 'Photoshop 3.0') out.notes.push('مقطع Photoshop (IPTC) موجود');
+        if (m === 0xC0 || m === 0xC1 || m === 0xC2){ out.height = b[p+5] << 8 | b[p+6]; out.width = b[p+7] << 8 | b[p+8]; out.progressive = m === 0xC2; }
+        p += 2 + L; } }
+    else if (out.format === 'png'){ let p = 8; while (p + 12 <= b.length){ const L = (b[p] << 24 | b[p+1] << 16 | b[p+2] << 8 | b[p+3]) >>> 0, t = str(b, p+4, 4), d = p + 8; if (d + L > b.length) break;
+        if (t === 'IHDR'){ out.width = (b[d] << 24 | b[d+1] << 16 | b[d+2] << 8 | b[d+3]) >>> 0; out.height = (b[d+4] << 24 | b[d+5] << 16 | b[d+6] << 8 | b[d+7]) >>> 0; out.bitDepth = b[d+8]; }
+        else if (t === 'tEXt'){ const z = b.indexOf(0, d); if (z > d && z < d + L) out.text[str(b, d, z - d)] = latin1(b.subarray(z + 1, d + L)); }
+        else if (t === 'iTXt'){ const z = b.indexOf(0, d); if (z > d && z < d + L){ const key = str(b, d, z - d), comp = b[z+1]; let q = b.indexOf(0, z + 3); q = b.indexOf(0, q + 1);
+            if (comp) out.notes.push('نص مضغوط في المقطع ' + key + ' لم يُفك'); else { const v = utf8(b.subarray(q + 1, d + L)); if (key === 'XML:com.adobe.xmp') Object.assign(out.xmp, xmpInfo(v)); else out.text[key] = v; } } }
+        else if (t === 'zTXt'){ const z = b.indexOf(0, d); out.notes.push('نص مضغوط (zTXt) «' + str(b, d, Math.max(0, z - d)) + '» لم يُفك'); }
+        else if (t === 'eXIf') take(parseTiff(b, d));
+        else if (t === 'IEND') break; p = d + L + 4; } }
+    else if (out.format === 'tiff') take(parseTiff(b, 0));
+    else if (out.format === 'webp'){ let p = 12; while (p + 8 <= b.length){ const t = str(b, p, 4), L = b[p+4] | b[p+5] << 8 | b[p+6] << 16 | b[p+7] << 24; if (t === 'EXIF') take(parseTiff(b, str(b, p+8, 4) === 'Exif' ? p + 14 : p + 8)); if (t === 'XMP ') Object.assign(out.xmp, xmpInfo(str(b, p + 8, L))); p += 8 + L + (L & 1); if (L < 0) break; } }
+    return out; }
+  function latin1(a){ let s = ''; for (const c of a) s += String.fromCharCode(c); return s; }
+  function utf8(a){ try { return new TextDecoder('utf-8').decode(a); } catch (_) { return latin1(a); } }
+
+  const EDITORS = /photoshop|lightroom|gimp|affinity|pixelmator|snapseed|picsart|facetune|canva|paint\.net|corel|capture one|luminar|fotor|meitu|photopea|krita|darktable|rawtherapee|faceapp|remini|midjourney|dall|stable diffusion|firefly/i;
+  // Rule-based issues for an ImageInfo-like object. Thresholds: sharpness calibrated on fixtures (see tests): sharp text/photo > 300,
+  // Gaussian σ≈2 blur < 60, σ≈1 ≈ 100–250.
+  const T = { blur: 60, soft: 150, darkMean: 50, brightMean: 205, clip: .05, noise: 6, noiseHi: 12, screenMP: .3, printPx: 1800 };
+  function issuesFor(info, ctx = {}){ const out = [], add = (t, e, severity, id) => out.push({ id, t, e, severity }), m = info.metrics || {};
+    if (info.width && info.height){ const mp = info.width * info.height / 1e6, long = Math.max(info.width, info.height);
+      if (mp < T.screenMP) add('دقة منخفضة حتى للشاشة', `${info.width}×${info.height} (${mp.toFixed(2)} ميغابكسل). أقل من 640×480 تقريباً؛ يظهر التحسّن ضعيفاً على الشاشات الحديثة.`, 3, 'lowres-screen');
+      else if (long < T.printPx) add('دقة غير كافية للطباعة الجيدة', `الضلع الأطول ${long} بكسل يكفي نحو ${(long / 300 * 2.54).toFixed(1)} سم بكثافة 300 نقطة في البوصة.`, 2, 'lowres-print'); }
+    if (m.sharpness != null && !info.flat){ if (m.sharpness < T.blur) add('الصورة ضبابية', `تباين لابلاس ${m.sharpness.toFixed(1)} (أقل من ${T.blur}).`, 3, 'blur'); else if (m.sharpness < T.soft) add('حدّة منخفضة', `تباين لابلاس ${m.sharpness.toFixed(1)} (أقل من ${T.soft}).`, 2, 'soft'); }
+    if (m.brightness != null){ if (m.brightness < T.darkMean) add('تعريض ناقص (الصورة معتمة)', `متوسط الإضاءة ${m.brightness.toFixed(0)} من 255؛ ${(100 * m.shadows).toFixed(1)}% من البكسلات سوداء تماماً.`, 2, 'dark');
+      else if (m.brightness > T.brightMean && !info.flat) add('تعريض زائد', `متوسط الإضاءة ${m.brightness.toFixed(0)} من 255.`, 2, 'bright');
+      if (m.highlights > T.clip && !info.flat) add('مناطق ساطعة محترقة', `${(100 * m.highlights).toFixed(1)}% من البكسلات عند حد البياض فتضيع تفاصيلها.`, 2, 'clip-hi');
+      if (m.shadows > T.clip && m.brightness >= T.darkMean && !info.flat) add('ظلال مطموسة', `${(100 * m.shadows).toFixed(1)}% من البكسلات عند حد السواد.`, 1, 'clip-lo'); }
+    if (m.noise != null){ if (m.noise > T.noiseHi) add('ضوضاء عالية', `انحراف الضوضاء المقدّر ${m.noise.toFixed(1)} (طريقة Immerkær).`, 3, 'noise'); else if (m.noise > T.noise) add('ضوضاء ملحوظة', `انحراف الضوضاء المقدّر ${m.noise.toFixed(1)}.`, 2, 'noise'); }
+    if (info.gps) add('الصورة تحمل موقعاً جغرافياً (بيانات شخصية)', `خط العرض ${info.gps.lat.toFixed(5)}، خط الطول ${info.gps.lon.toFixed(5)}. قد يكشف منزل المصوِّر أو مكانه؛ احذف بيانات الموقع قبل النشر.`, 4, 'gps');
+    const sw = [info.exif && info.exif.Software, info.xmp && info.xmp.CreatorTool, info.xmp && info.xmp.History, info.text && info.text.Software].filter(Boolean).join(' · ');
+    if (sw && EDITORS.test(sw)) add('مرّت الصورة ببرنامج تحرير', `«${sw}». التحرير ليس تزويراً بالضرورة، لكنه يعني أن الصورة ليست كما التقطتها الكاميرا.`, 2, 'editor');
+    const who = [info.exif && info.exif.Artist, info.exif && info.exif.CameraOwnerName, info.exif && info.exif.BodySerialNumber, info.text && (info.text.Author || info.text.Author)].filter(Boolean);
+    if (who.length) add('بيانات وصفية تعرّف بأشخاص أو أجهزة', who.join('، '), 2, 'who');
+    if (info.ela && info.ela.suspicious) add('تحليل مستوى الخطأ يُظهر منطقة مختلفة', `المؤشر ${info.ela.score.toFixed(2)} (العتبة ${ELA_T}). دليل ضعيف: الحواف الحادة والنصوص وإعادة الحفظ تعطي النتيجة نفسها؛ افحص الخريطة الحرارية بعين خبير.`, 2, 'ela');
+    if (info.ocr && ctx.inDoc && !ctx.alt && (info.ocr.words || 0) >= 15) add('صورة مليئة بالنص بلا نص بديل', `استُخرجت ${info.ocr.words} كلمة من الصورة ولا يوجد وصف بديل (alt)، فلا يصل النص إلى قارئات الشاشة ولا إلى البحث.`, 3, 'text-noalt');
+    if (info.ocr && info.ocr.pii) add('النص المستخرج من الصورة يحتوي بيانات شخصية', 'رُصد بريد أو رقم هاتف أو هوية بالأنماط المعروفة. اطمسه قبل المشاركة.', 4, 'ocr-pii');
+    if (ctx.dupOf) add('صورة مكررة أو شبه مكررة', `تشبه «${ctx.dupOf}» (مسافة البصمة ${ctx.dupDist} من 64).`, 2, 'dup');
+    return out.sort((a, b) => b.severity - a.severity); }
+  // Groups near-duplicates by pHash Hamming distance ≤ maxD. Returns Map index → {of, dist}.
+  function duplicates(list, maxD = 6){ const res = new Map(); for (let i = 0; i < list.length; i++){ if (!list[i].phash) continue; for (let j = 0; j < i; j++){ const d = hamming(list[i].phash, list[j].phash); if (d != null && d <= maxD && !res.has(i)){ res.set(i, { of: j, dist: d }); } } } return res; }
+  // Splits OCR page texts into a document object (one block group per page).
+  function ocrDoc(pages, base){ const blocks = []; pages.forEach((t, i) => { (t || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(s => s.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).forEach(s => blocks.push({ t: 'p', text: s, page: i + 1 })); });
+    return { name: (base && base.name) || 'مستند', kind: 'PDF (نص ضوئي)', blocks, tables: [], pages: pages.length, meta: base && base.meta || null, ocr: true }; }
+
+  const pure = { lumaOf, laplacianVar, noiseSigma, colorfulness, metrics, dominantColors, boxResizeLuma, phash, hamming, elaStats, parseTiff, readMeta, sniff, issuesFor, duplicates, ocrDoc, pctl, ELA_T, T };
+  if (typeof module !== 'undefined' && module.exports){ module.exports = pure; return; }
+
+  /* ================= browser ================= */
+  const MAXM = 2048, MAXELA = 2048;
+  const tick = () => new Promise(z => setTimeout(z, 0));
+  const fmtB = n => n == null ? '—' : n < 1024 ? n + ' بايت' : n < 1048576 ? (n / 1024).toFixed(1) + ' ك.ب' : (n / 1048576).toFixed(2) + ' م.ب';
+  const MIME = { jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', tiff: 'image/tiff', heic: 'image/heic' };
+  async function decode(blob){ try { return await createImageBitmap(blob); } catch (_) {}
+    return await new Promise((ok, no) => { const u = URL.createObjectURL(blob), im = new Image(); im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(u), 0); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error('decode')); }; im.src = u; }); }
+  function canvasOf(src, w, h, sx = 0, sy = 0, sw, sh){ const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    if (sw) g.drawImage(src, sx, sy, sw, sh, 0, 0, w, h); else g.drawImage(src, 0, 0, w, h); return c; }
+  const imgData = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { data: d.data, width: d.width, height: d.height }; };
+  const toBlob = (c, type, q) => new Promise(ok => c.toBlob(ok, type, q));
+  function heat(e){ if (!e.bw || !e.bh) return null; const c = document.createElement('canvas'); c.width = e.bw; c.height = e.bh; const g = c.getContext('2d'), id = g.createImageData(e.bw, e.bh), mx = pctl(e.blocks, 99) || 1;
+    e.blocks.forEach((v, i) => { const t = Math.min(1, v / mx); id.data[4*i] = 255 * Math.min(1, 2 * t); id.data[4*i+1] = 255 * Math.max(0, 2 * t - 1); id.data[4*i+2] = 255 * (1 - t) * .5; id.data[4*i+3] = 255; }); g.putImageData(id, 0, 0); return c.toDataURL('image/png'); }
+
+  async function analyze(file, opts = {}){
+    const name = opts.name || file.name || 'صورة', buf = new Uint8Array(await file.arrayBuffer()), meta = readMeta(buf), type = file.type || MIME[meta.format] || 'unknown';
+    const info = { name, type, format: meta.format, bytes: buf.length, width: meta.width || null, height: meta.height || null, exif: meta.exif, gps: meta.gps, text: meta.text, xmp: meta.xmp, notes: meta.notes,
+      metrics: null, colors: [], phash: null, ela: null, ocr: null, issues: [], thumb: null, error: null };
+    let bmp = null; try { bmp = await decode(new Blob([buf], { type: MIME[meta.format] || type })); } catch (_) {}
+    if (!bmp){ info.error = meta.format === 'heic' ? 'صيغة HEIC لا يفكّها المتصفح؛ قُرئت البيانات الوصفية فقط إن وُجدت.' : meta.format === 'tiff' ? 'المتصفح لا يعرض TIFF؛ قُرئت البيانات الوصفية فقط.' : 'تعذّر فك الصورة؛ قد تكون تالفة أو بصيغة غير مدعومة.'; info.issues = issuesFor(info, opts.ctx); return info; }
+    const W = bmp.width, H = bmp.height; info.width = W; info.height = H;
+    info.mp = W * H / 1e6; info.bpp = W && H ? buf.length * 8 / (W * H) : null;
+    const s = Math.min(1, MAXM / Math.max(W, H)), mc = canvasOf(bmp, Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))), id = imgData(mc);
+    info.analysedAt = [mc.width, mc.height]; await tick();
+    const m = metrics(id); info.metrics = m; info.flat = m.contrast < 8;
+    info.sharpScaled = s < 1; info.colors = dominantColors(id, 5); info.phash = phash(id);
+    const ts = Math.min(1, 240 / Math.max(W, H)); info.thumb = canvasOf(bmp, Math.max(1, Math.round(W * ts)), Math.max(1, Math.round(H * ts))).toDataURL('image/jpeg', .8);
+    await tick();
+    if (meta.format === 'jpeg') try {
+      const cw = Math.min(W, MAXELA), ch = Math.min(H, MAXELA), sx = Math.floor((W - cw) / 2), sy = Math.floor((H - ch) / 2), oc = canvasOf(bmp, cw, ch, sx, sy, cw, ch);
+      const rb = await toBlob(oc, 'image/jpeg', .9), rc = canvasOf(await decode(rb), cw, ch), e = elaStats(imgData(oc), imgData(rc));
+      info.ela = { score: e.score, mean: e.mean, p99: e.p99, suspicious: e.suspicious, heat: heat(e), crop: cw < W || ch < H }; } catch (_) {}
+    if (bmp.close) try { bmp.close(); } catch (_) {}
+    if (opts.ocr){ try { info.ocr = await ocrBlob(new Blob([buf], { type: MIME[meta.format] || type })); } catch (e) { info.ocrError = e.message; } }
+    info.issues = issuesFor(info, opts.ctx); return info; }
+
+  /* ---------- OCR (Tesseract, offline from vendor/) ---------- */
+  let worker = null, workerP = null;
+  const FILE_MSG = 'التعرّف الضوئي على الحروف لا يعمل حين يُفتح التطبيق من ملف على الجهاز (file://) لأن المتصفح يمنع تشغيل العاملات وقراءة ملفات اللغة. افتح التطبيق من موقعه أو من نسخته المثبَّتة ثم أعد المحاولة.';
+  async function getWorker(){ if (worker) return worker; if (workerP) return workerP;
+    workerP = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
+      const mk = T.createWorker(['ara', 'eng'], 1, { workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true, logger: () => {}, errorHandler: () => {} });
+      const limit = location.protocol === 'file:' ? 20000 : 120000;
+      const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), limit))]);
+      worker = w; return w; })().catch(e => { workerP = null; throw new Error(location.protocol === 'file:' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
+    return workerP; }
+  async function ocrBlob(blob){ const w = await getWorker(), r = await w.recognize(blob), d = r.data || {}, text = (d.text || '').trim(), words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
+    const ar = (text.match(/[؀-ۿ]/g) || []).length, la = (text.match(/[A-Za-z]/g) || []).length;
+    let pii = false; try { pii = typeof textPII === 'function' && textPII(text); } catch (_) {}
+    return { text, confidence: typeof d.confidence === 'number' ? d.confidence : null, lang: ar && la ? 'ara+eng' : ar ? 'ara' : la ? 'eng' : '', words, pii, scrubbed: typeof scrub === 'function' ? scrub(text) : text }; }
+
+  /* ---------- rendering ---------- */
+  const SEV = ['', 'طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'], sevPill = s => `<span class="pill ${s >= 4 ? 'bad' : s >= 3 ? 'warn' : ''}">${s} · ${SEV[s]}</span>`;
+  const n = (x, d = 1) => `<span class="num">${f(x, d)}</span>`;
+  const issuesHTML = arr => arr.length ? `<ul class="clean">${arr.map(x => `<li>${sevPill(x.severity)} <b>${esc(x.t)}</b><br><span class="small muted">${esc(x.e)}</span></li>`).join('')}</ul>` : '<p class="muted">لم تُرصد مشكلة بالفحوص الآلية.</p>';
+  const EXL = { Make: 'الشركة المصنّعة', Model: 'الطراز', Software: 'البرنامج', DateTime: 'تاريخ التعديل', DateTimeOriginal: 'تاريخ الالتقاط', Orientation: 'الاتجاه', Artist: 'المصوِّر', Copyright: 'حقوق النشر', LensModel: 'العدسة', ExposureTime: 'زمن التعريض', FNumber: 'فتحة العدسة', ISO: 'ISO', FocalLength: 'البعد البؤري', ImageDescription: 'الوصف', CameraOwnerName: 'مالك الكاميرا', BodySerialNumber: 'الرقم التسلسلي' };
+  function render(info){ if (!info) return ''; const m = info.metrics, ex = info.exif || {};
+    const metaRows = Object.entries(EXL).filter(([k]) => ex[k] != null).map(([k, l]) => [l, k === 'ExposureTime' && ex[k] < 1 ? '1/' + Math.round(1 / ex[k]) + ' ث' : Array.isArray(ex[k]) ? ex[k].join(', ') : String(typeof ex[k] === 'number' ? +ex[k].toFixed(3) : ex[k])])
+      .concat(Object.entries(info.text || {}).map(([k, v]) => ['نص PNG: ' + k, v])).concat(Object.entries(info.xmp || {}).map(([k, v]) => ['XMP: ' + k, v]));
+    const card = MB.api.score && MB.api.score.image ? (() => { try { return MB.api.score.render(MB.api.score.image(info)); } catch (_) { return ''; } })() : '';
+    return `<div class="sheet"><h2>${esc(info.name)}</h2>
+      ${info.error ? `<p class="pill warn">${esc(info.error)}</p>` : ''}
+      <div class="grid2"><div>${info.thumb ? `<img src="${info.thumb}" alt="${esc('معاينة ' + info.name)}" style="max-width:100%;max-height:240px;border-radius:6px">` : ''}
+        ${info.colors && info.colors.length ? `<div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">${info.colors.map(c => `<span title="${c.hex}" style="display:inline-block;width:34px;height:20px;border-radius:4px;border:1px solid #8884;background:${c.hex}"></span><span class="small num">${Math.round(100 * c.share)}%</span>`).join('')}</div><p class="muted small">الألوان الغالبة (عنقدة k-means بخمس مجموعات وبذرة ثابتة).</p>` : ''}</div>
+      <div class="scroll"><table><tbody>
+        <tr><td>الصيغة</td><td>${esc(info.format || info.type)}</td></tr>
+        <tr><td>الأبعاد</td><td>${info.width ? `<span class="num">${info.width}×${info.height}</span> · ${n(info.mp || info.width * info.height / 1e6, 2)} ميغابكسل · النسبة ${n(info.width / info.height, 3)}` : '—'}</td></tr>
+        <tr><td>حجم الملف</td><td>${fmtB(info.bytes)}${info.bpp != null ? ` · ${n(info.bpp, 2)} بت لكل بكسل` : ''}</td></tr>
+        ${m ? `<tr><td>الحدة (تباين لابلاس)</td><td>${n(m.sharpness, 1)}${info.sharpScaled ? ' <span class="muted small">على نسخة مصغّرة إلى 2048 بكسل</span>' : ''}</td></tr>
+        <tr><td>الإضاءة / التباين</td><td>${n(m.brightness, 0)} / ${n(m.contrast, 1)} من 255</td></tr>
+        <tr><td>محترق / مطموس</td><td>${n(100 * m.highlights, 1)}% / ${n(100 * m.shadows, 1)}%</td></tr>
+        <tr><td>غنى الألوان</td><td>${n(m.colorfulness, 1)}</td></tr><tr><td>الضوضاء (σ)</td><td>${n(m.noise, 2)}</td></tr>` : ''}
+        <tr><td>البصمة الإدراكية</td><td><code class="num">${esc(info.phash || '—')}</code></td></tr>
+        ${info.gps ? `<tr><td>الموقع الجغرافي</td><td><span class="pill bad">بيانات شخصية</span> <span class="num">${f(info.gps.lat, 5)}, ${f(info.gps.lon, 5)}</span></td></tr>` : ''}
+        ${metaRows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v).slice(0, 200))}</td></tr>`).join('')}
+      </tbody></table></div></div>
+      ${info.notes && info.notes.length ? `<p class="small muted">${info.notes.map(esc).join(' · ')}</p>` : ''}
+      <h3>المشكلات</h3>${issuesHTML(info.issues || [])}
+      ${info.ela ? `<h3>تحليل مستوى الخطأ (ELA)</h3><p>المؤشر ${n(info.ela.score, 2)} · متوسط الفرق ${n(info.ela.mean, 2)} · المئين 99 ${n(info.ela.p99, 0)} · ${info.ela.suspicious ? '<span class="pill warn">منطقة مختلفة تستحق الفحص</span>' : '<span class="pill ok">لا منطقة بارزة</span>'}</p>
+        ${info.ela.heat ? `<img src="${info.ela.heat}" alt="خريطة حرارية لفرق إعادة الضغط" style="width:min(100%,360px);image-rendering:pixelated;border-radius:4px">` : ''}
+        <p class="muted small">يعيد الضغط بجودة 90 ويقارن كل كتلة 16×16 بالوسيط${info.ela.crop ? '، على مقطع مركزي بالدقة الأصلية' : ''}. دليل ضعيف: النصوص والحواف الحادة وإعادة الحفظ ترفع المؤشر، وغيابه لا يثبت أصالة الصورة.</p>` : ''}
+      ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
+      <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}`; }
+
+  MB.api.image = { analyze, render, ocrBlob, readMeta, phash, hamming, issuesFor, duplicates };
+
+  /* ---------- shared list view ---------- */
+  function listHTML(list, prefix, sel){ if (!list.length) return '';
+    return `<div class="scroll"><table><thead><tr><th>الصورة</th><th>الاسم</th><th class="n">الأبعاد</th><th class="n">الحجم</th><th class="n">الحدة</th><th>أشد مشكلة</th><th></th></tr></thead><tbody>${list.map((x, i) => { const top = (x.issues || [])[0];
+      return `<tr><td>${x.thumb ? `<img src="${x.thumb}" alt="" style="width:64px;max-height:48px;object-fit:contain">` : ''}</td><td>${esc(x.name)}</td><td class="n">${x.width ? x.width + '×' + x.height : '—'}</td><td class="n">${fmtB(x.bytes)}</td><td class="n">${x.metrics ? f(x.metrics.sharpness, 0) : '—'}</td>
+      <td>${top ? sevPill(top.severity) + ' ' + esc(top.t) : '<span class="pill ok">لا شيء</span>'}</td><td><button class="btn" id="${prefix}-show-${i}" data-image-show="${i}">${sel === i ? 'إخفاء' : 'التفاصيل'}</button></td></tr>`; }).join('')}</tbody></table></div>`; }
+  function sumHTML(list){ if (!list.length) return ''; const all = list.flatMap(x => x.issues || []), c = id => list.filter(x => (x.issues || []).some(i => i.id === id)).length;
+    return `<div class="tiles"><div class="tile"><b class="num">${list.length}</b><span>صورة</span></div><div class="tile"><b class="num">${c('gps')}</b><span>بموقع جغرافي</span></div><div class="tile"><b class="num">${c('blur') + c('soft')}</b><span>ضبابية أو منخفضة الحدة</span></div><div class="tile"><b class="num">${c('dup')}</b><span>مكررة</span></div><div class="tile"><b class="num">${all.filter(i => i.severity >= 4).length}</b><span>مشكلة مرتفعة أو حرجة</span></div></div>`; }
+  function withDups(list){ const d = duplicates(list); list.forEach((x, i) => { const r = d.get(i); x.issues = (x.issues || []).filter(z => z.id !== 'dup'); if (r) x.issues = issuesFor(x, { ...(x.ctx || {}), dupOf: list[r.of].name, dupDist: r.dist }); }); return list; }
+  const jsonOf = list => JSON.stringify(list.map(x => { const { thumb, ela, ...r } = x; return { ...r, ela: ela ? { score: ela.score, mean: ela.mean, p99: ela.p99, suspicious: ela.suspicious } : null, ocr: x.ocr ? { ...x.ocr, text: x.ocr.scrubbed } : null }; }), null, 1);
+
+  /* ---------- corpus tab ---------- */
+  let C = { key: null, list: [], running: false, cancel: false, sel: -1, ocr: false, prog: '' };
+  function corpusImages(){ let cur = null; try { cur = MB.api.corpus && MB.api.corpus.current && MB.api.corpus.current(); } catch (_) {}
+    const items = Array.isArray(cur) ? cur : cur && (cur.items || cur.files) || []; return items.filter(it => it && (it.type === 'image' || (it.file && /^image\//.test(it.file.type || ''))) && (it.file || it.blob)); }
+  async function runCorpus(){ const imgs = corpusImages(); C.running = true; C.cancel = false; C.list = []; rerender();
+    for (let i = 0; i < imgs.length && !C.cancel; i++){ C.prog = `جارٍ تحليل الصورة ${i + 1} من ${imgs.length}…`; setProg('image-prog', C.prog); busy(C.prog);
+      try { C.list.push(await analyze(imgs[i].file || imgs[i].blob, { name: imgs[i].name || (imgs[i].file && (imgs[i].file.relPath || imgs[i].file.name)), ocr: C.ocr })); } catch (e) { C.list.push({ name: imgs[i].name || 'صورة', error: 'تعذّر التحليل', issues: [] }); }
+      await tick(); }
+    withDups(C.list); C.running = false; C.prog = C.cancel ? 'أُوقف التحليل.' : ''; rerender(); }
+  const setProg = (id, t) => { const e = typeof document !== 'undefined' && document.getElementById(id); if (e) e.textContent = t; };
+  const rerender = () => { if (!MB.quiet && typeof window.render === 'function') window.render(); };
+
+  addModule({ id: 'image', label: 'الصور', mode: 'corpus', after: '',
+    render(){ const imgs = corpusImages(), key = imgs.map(x => x.name).join('|');
+      if (key !== C.key && !C.running){ C.key = key; C.list = []; C.sel = -1; if (imgs.length) setTimeout(runCorpus, 30); }
+      return `<div class="sheet"><h2>صور المجموعة</h2><p class="muted small">يقرأ البيانات الوصفية (EXIF وGPS وXMP ونصوص PNG)، ويقيس الحدة والإضاءة والتباين والضوضاء والألوان، ويحسب بصمة إدراكية لكشف التكرار وتحليل مستوى الخطأ لصور JPEG. لا يحكم على المحتوى ولا يثبت التزوير أو الأصالة. كل شيء على جهازك.</p>
+        ${!imgs.length ? '<p class="muted">لا صور في الملفات المحمّلة.</p>' : `<div class="row" style="gap:8px;flex-wrap:wrap"><label class="check"><input type="checkbox" id="image-ocr-toggle" ${C.ocr ? 'checked' : ''}> استخراج النص ضوئياً (أبطأ)</label>
+          <button class="btn" id="image-rerun" ${C.running ? 'disabled' : ''}>أعد التحليل</button>${C.running ? '<button class="btn" id="image-cancel">إيقاف</button>' : ''}${C.list.length && !C.running ? '<button class="btn" id="image-json">تنزيل النتائج JSON</button>' : ''}</div>
+          <p class="small" id="image-prog" aria-live="polite">${esc(C.running ? C.prog : C.prog)}</p>`}
+        ${sumHTML(C.list)}${listHTML(C.list, 'image', C.sel)}</div>${C.sel >= 0 && C.list[C.sel] ? render(C.list[C.sel]) : ''}`; },
+    click(t){ if (!t.id || !t.id.startsWith('image')) return false;
+      if (t.dataset.imageShow != null){ const i = +t.dataset.imageShow; (S.mode === 'corpus' ? C : Dd).sel = (S.mode === 'corpus' ? C : Dd).sel === i ? -1 : i; rerender(); return true; }
+      if (t.id === 'image-cancel'){ C.cancel = true; return true; } if (t.id === 'image-rerun'){ if (!C.running) runCorpus(); return true; }
+      if (t.id === 'image-json'){ saveFile('mostabeen-images.json', jsonOf(C.list), 'application/json'); return true; }
+      return docClick(t); },
+    change(t){ if (t.id === 'image-ocr-toggle'){ C.ocr = t.checked; return true; } if (t.id === 'imagedoc-ocr-toggle'){ Dd.ocr = t.checked; return true; } return false; },
+    report(){ return C.list.length ? `<section><h2>الصور</h2>${sumHTML(C.list)}<ul class="clean">${C.list.filter(x => (x.issues || []).length).slice(0, 30).map(x => `<li><b>${esc(x.name)}</b>: ${x.issues.map(i => esc(i.t)).join('، ')}</li>`).join('')}</ul></section>` : ''; } });
+
+  /* ---------- document tab: scanned PDF OCR + embedded images ---------- */
+  let Dd = { doc: null, list: [], running: false, cancel: false, sel: -1, ocr: true, prog: '', pages: null, auto: false, err: '' };
+  const docOf = () => (typeof D !== 'undefined' ? D : null);
+  async function runPdfOcr(){ const d = docOf(); if (!d || !d.pdf || Dd.running) return; Dd.running = true; Dd.cancel = false; Dd.err = ''; Dd.pages = []; rerender();
+    try { await getWorker(); } catch (e) { Dd.err = e.message; Dd.running = false; rerender(); return; }
+    const N = d.pdf.numPages;
+    for (let p = 1; p <= N && !Dd.cancel; p++){ Dd.prog = `جارٍ التعرّف الضوئي على الصفحة ${p} من ${N}…`; setProg('imagedoc-prog', Dd.prog); busy(Dd.prog);
+      try { const page = await d.pdf.getPage(p), vp = page.getViewport({ scale: 2 }), c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise;
+        const r = await ocrBlob(await toBlob(c, 'image/png')); Dd.pages.push({ page: p, ...r }); c.width = c.height = 0; }
+      catch (e) { Dd.pages.push({ page: p, text: '', confidence: null, words: 0, error: true }); } }
+    Dd.running = false; Dd.prog = Dd.cancel ? `أُوقف بعد ${Dd.pages.length} صفحة.` : ''; rerender(); }
+  async function runDocImages(){ const d = docOf(); if (!d || !d.bytes || Dd.running) return; Dd.running = true; Dd.cancel = false; Dd.list = []; Dd.err = ''; rerender();
+    try { await MB.lib('jszip'); const z = await JSZip.loadAsync(d.bytes), files = Object.keys(z.files).filter(n => /^(word|ppt|xl)\/media\/[^/]+$/i.test(n) && !/\.(emf|wmf)$/i.test(n)).sort();
+      const alts = (d.images || []).map(im => ({ alt: im.alt || '', key: im.src && im.src.startsWith('data:') ? im.src.length : null, src: im.src || '' }));
+      for (let i = 0; i < files.length && !Dd.cancel; i++){ Dd.prog = `جارٍ تحليل صورة ${i + 1} من ${files.length}…`; setProg('imagedoc-prog', Dd.prog); busy(Dd.prog);
+        const bytes = await z.file(files[i]).async('uint8array'), b64 = btoa(Array.from(bytes.subarray(0, 48), c => String.fromCharCode(c)).join('')).slice(0, 60);
+        const m = alts.find(a => a.src && a.src.includes(b64.slice(0, 40))), alt = m ? m.alt : (d.kind === 'PowerPoint' && alts.length && alts.every(a => a.alt) ? 'present' : '');
+        const info = await analyze(new Blob([bytes]), { name: files[i].split('/').pop(), ocr: Dd.ocr, ctx: { inDoc: true, alt } }); info.ctx = { inDoc: true, alt }; info.alt = m ? m.alt : null; Dd.list.push(info); await tick(); }
+      withDups(Dd.list); } catch (e) { Dd.err = 'تعذّر فتح محتوى الملف: ' + (e.message || e); }
+    Dd.running = false; Dd.prog = Dd.cancel ? 'أُوقف التحليل.' : ''; rerender(); }
+  function docClick(t){ if (t.id === 'imagedoc-ocr'){ runPdfOcr(); return true; } if (t.id === 'imagedoc-scan'){ runDocImages(); return true; } if (t.id === 'imagedoc-cancel'){ Dd.cancel = true; return true; }
+    if (t.id === 'imagedoc-load'){ const d = docOf(), nd = ocrDoc(Dd.pages.map(p => p.text), d); nd.pdf = d.pdf; nd.bytes = d.bytes; nd.ocrConfidence = mean(Dd.pages.map(p => p.confidence).filter(x => x != null)); const keep = Dd.pages; loadDoc(nd); Dd.doc = nd; Dd.pages = keep; toast('حُلّل النص المستخرج ضوئياً'); return true; }
+    if (t.id === 'imagedoc-txt'){ saveFile('mostabeen-ocr.txt', Dd.pages.map(p => `--- صفحة ${p.page} (ثقة ${p.confidence == null ? '—' : Math.round(p.confidence)}%) ---\n${p.text}`).join('\n\n'), 'text/plain'); return true; }
+    if (t.id === 'imagedoc-json'){ saveFile('mostabeen-document-images.json', jsonOf(Dd.list), 'application/json'); return true; }
+    return false; }
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  addModule({ id: 'imagedoc', label: 'الصور والنص الضوئي', mode: 'doc', after: 'dstruct',
+    onAnalyzeDoc(){ const d = docOf(); if (d !== Dd.doc){ Dd = { ...Dd, doc: d, list: [], sel: -1, pages: d && d.kind === 'PDF (نص ضوئي)' ? Dd.pages : null, auto: false, err: '', prog: '', cancel: true, running: false }; } },
+    render(){ const d = docOf(); if (!d) return '<div class="sheet"><p class="muted">لا مستند.</p></div>';
+      const isPdf = !!d.pdf, scanned = typeof DA !== 'undefined' && DA && DA.scanned, media = d.bytes && /Word|PowerPoint/.test(d.kind);
+      if (isPdf && scanned && !Dd.auto && !Dd.pages && location.protocol !== 'file:'){ Dd.auto = true; setTimeout(runPdfOcr, 50); }
+      const pg = Dd.pages || [], conf = mean(pg.map(p => p.confidence).filter(x => x != null)), words = pg.reduce((a, p) => a + (p.words || 0), 0), piiP = pg.filter(p => p.pii).map(p => p.page);
+      return `<div class="sheet"><h2>التعرّف الضوئي على الحروف</h2><p class="muted small">يعمل دون إنترنت بمحرك Tesseract ولغتي العربية والإنجليزية. يفترض نصاً مطبوعاً واضحاً؛ لا يقرأ خط اليد جيداً، ويخطئ في الجداول والأعمدة والتشكيل، فراجع النص قبل الاعتماد عليه.</p>
+        ${d.kind === 'PDF (نص ضوئي)' ? `<p><span class="pill ok">هذا المستند مستخرج ضوئياً</span> متوسط الثقة ${n(d.ocrConfidence, 0)}%.</p>` : ''}
+        ${isPdf ? `${scanned ? '<p><span class="pill warn">المستند يبدو مصوّراً بلا طبقة نصية</span></p>' : ''}
+          <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="imagedoc-ocr" ${Dd.running ? 'disabled' : ''}>تعرّف ضوئي على صفحات PDF (${d.pdf.numPages})</button>${Dd.running ? '<button class="btn" id="imagedoc-cancel">إيقاف</button>' : ''}
+          ${pg.length && !Dd.running && d.kind !== 'PDF (نص ضوئي)' ? '<button class="btn primary" id="imagedoc-load">حلّل النص المستخرج</button>' : ''}${pg.length && !Dd.running ? '<button class="btn" id="imagedoc-txt">تنزيل النص</button>' : ''}</div>` : '<p class="muted">التعرّف الضوئي على الصفحات متاح لملفات PDF. للصور المنفردة استخدم عرض الملفات المتعددة.</p>'}
+        <p class="small" id="imagedoc-prog" aria-live="polite">${esc(Dd.prog)}</p>${Dd.err ? `<p class="pill bad" style="white-space:normal">${esc(Dd.err)}</p>` : ''}
+        ${pg.length ? `<div class="tiles"><div class="tile"><b class="num">${pg.length}</b><span>صفحة</span></div><div class="tile"><b class="num">${words}</b><span>كلمة</span></div><div class="tile"><b class="num">${conf == null ? '—' : Math.round(conf) + '%'}</b><span>متوسط الثقة</span></div><div class="tile"><b class="num">${piiP.length}</b><span>صفحة فيها بيانات شخصية</span></div></div>
+          ${conf != null && conf < 60 ? '<p class="pill warn">الثقة منخفضة: النص المستخرج كثير الأخطاء على الأرجح.</p>' : ''}
+          <div class="scroll"><table><thead><tr><th class="n">الصفحة</th><th class="n">الثقة</th><th class="n">الكلمات</th><th>بداية النص (بعد الطمس)</th></tr></thead><tbody>${pg.slice(0, 300).map(p => `<tr><td class="n">${p.page}</td><td class="n">${p.confidence == null ? '—' : Math.round(p.confidence) + '%'}</td><td class="n">${p.words || 0}</td><td dir="auto" class="small">${p.pii ? '<span class="pill bad">بيانات شخصية</span> ' : ''}${esc((p.scrubbed || p.text || '').slice(0, 160)) || '<span class="muted">لا نص</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>
+        <div class="sheet"><h2>الصور داخل المستند</h2>${media ? `<p class="muted small">يقرأ الصور المضمّنة في ملف Word أو PowerPoint (مجلد media) ويحللها كما تُحلَّل الملفات. صور EMF/WMF المتجهية لا تُحلَّل، ومطابقة الصورة بنصها البديل تقريبية في PowerPoint.</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><label class="check"><input type="checkbox" id="imagedoc-ocr-toggle" ${Dd.ocr ? 'checked' : ''}> استخراج النص من الصور</label><button class="btn" id="imagedoc-scan" ${Dd.running ? 'disabled' : ''}>حلّل صور المستند</button>${Dd.list.length && !Dd.running ? '<button class="btn" id="imagedoc-json">تنزيل النتائج JSON</button>' : ''}</div>
+          ${Dd.list.length || Dd.running ? '' : `<p class="muted">${(d.images || []).length ? `في المستند ${(d.images || []).length} صورة؛ منها ${(d.images || []).filter(i => !i.alt).length} بلا نص بديل.` : 'اضغط الزر لتحليل الصور.'}</p>`}
+          ${sumHTML(Dd.list)}${listHTML(Dd.list, 'image', Dd.sel)}` : '<p class="muted">تحليل الصور المضمّنة متاح لملفات Word وPowerPoint.</p>'}</div>
+        ${Dd.sel >= 0 && Dd.list[Dd.sel] ? render(Dd.list[Dd.sel]) : ''}`; },
+    click(t){ if (!t.id || !t.id.startsWith('image')) return false; if (t.dataset.imageShow != null){ const i = +t.dataset.imageShow; Dd.sel = Dd.sel === i ? -1 : i; rerender(); return true; } return docClick(t); },
+    change(t){ if (t.id === 'imagedoc-ocr-toggle'){ Dd.ocr = t.checked; return true; } return false; },
+    report(){ const pg = Dd.pages || [], parts = [];
+      if (pg.length) parts.push(`<p>استُخرج النص ضوئياً من ${pg.length} صفحة بمتوسط ثقة ${f(mean(pg.map(p => p.confidence).filter(x => x != null)), 0)}%.</p>`);
+      if (Dd.list.length) parts.push(sumHTML(Dd.list) + `<ul class="clean">${Dd.list.filter(x => (x.issues || []).length).slice(0, 30).map(x => `<li><b>${esc(x.name)}</b>: ${x.issues.map(i => esc(i.t)).join('، ')}</li>`).join('')}</ul>`);
+      return parts.length ? `<section><h2>الصور والنص الضوئي</h2>${parts.join('')}</section>` : ''; } });
+})();
