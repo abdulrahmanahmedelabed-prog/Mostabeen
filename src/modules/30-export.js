@@ -181,7 +181,9 @@
   const KEY_ORDER = ['name', 'item', 't', 'label', 'title', 'status', 's', 'severity', 'degree', 'weight', 'w', 'rel', 'relative', 'raw', 'share', 'score', 'risk', 'importance', 'mean', 'n', 'p', 'category', 'standard', 'clause', 'e', 'd', 'evidence', 'note'];
   const scalar = v => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v));
   const cellish = v => scalar(v) || (Array.isArray(v) && v.length > 0 && v.every(scalar));
-  const txt = (x, n = 400) => clip(plain(Array.isArray(x) ? x.filter(scalar).join('؛ ') : scalar(x) ? String(x) : '').replace(/\s+/g, ' ').trim(), n);
+  // Other modules may send light formatting markup; only those tags are removed, so text such as "<img …>" from a file name stays visible.
+  const unfmt = h => String(h).replace(/<\/?(b|i|u|em|strong|small|span|code|sup|sub|mark|br|a)(\s[^<>]*)?\/?>/gi, '').replace(/&(amp|lt|gt|quot|#39);/g, (_, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[k]));
+  const txt = (x, n = 400) => clip(unfmt(Array.isArray(x) ? x.filter(scalar).join('؛ ') : scalar(x) ? String(x) : '').replace(/\s+/g, ' ').trim(), n);
   const lab = k => LABEL[k] || clip(String(k), 24);
   function cellOf(k, v){
     if (v == null) return '—';

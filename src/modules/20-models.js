@@ -317,7 +317,7 @@
   }
   function rwHTML(r){
     if (!r.rw) return r.cols.length > 2 ? '<p class="muted small">تعذّر حساب الأهمية النسبية: المتنبئات مترابطة ترابطاً شبه تام.</p>' : '';
-    const t = r.rw.rsq, rows = r.rw.items.map(e => { const v = Math.max(0, Math.min(100, 100 * e.w / t)); return `<div class="brow"><div class="blab">${esc(e.name)}${e.k > 1 ? ` <span class="muted small">(${e.k} متغيرات وهمية)</span>` : ''}</div><div class="btrack"><div class="bfill" style="width:${v.toFixed(1)}%"></div></div><div class="bval"><span class="num">${f(v, 1)}%</span></div></div>`; }).join('');
+    const t = r.rw.rsq, mx = Math.max(...r.rw.items.map(e => e.w), 1e-12), rows = r.rw.items.map(e => { const v = Math.max(0, Math.min(100, 100 * e.w / t)); return `<div class="brow"><div class="blab">${esc(e.name)}${e.k > 1 ? ` <span class="muted small">(${e.k} متغيرات وهمية)</span>` : ''}</div><div class="btrack"><div class="bfill" style="width:${Math.max(0, 100 * e.w / mx).toFixed(1)}%"></div></div><div class="bval"><span class="num">${f(v, 1)}%</span></div></div>`; }).join('');
     return `<div><h3>الأهمية النسبية للمتنبئات</h3>
      <p class="muted small">أوزان جونسون النسبية (Johnson, 2000): تقسّم R² = <span class="stat">${f(t, 3)}</span> على المتنبئات مع مراعاة ترابطها، ومجموعها 100%. تصف نصيب كل متنبئ من التباين المفسَّر في هذه البيانات، لا أثره السببي، وهي تقريب عند الترابط الشديد. وزن المتغير الفئوي مجموع أوزان متغيراته الوهمية، وهذا تقريب شائع.</p>
      <div class="bars">${rows}</div></div>`;
