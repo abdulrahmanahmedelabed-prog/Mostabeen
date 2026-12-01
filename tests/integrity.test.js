@@ -1,5 +1,5 @@
 // Integrity module (src/modules/63-integrity.js). Reference values: scipy.stats.chisquare (Benford first/second digit,
-// last-digit uniformity), numpy MAD, statsmodels multipletests(method='holm'); samples from numpy default_rng(7):
+// last-digit uniformity on integers >= 100), numpy MAD, statsmodels multipletests(method='holm'); samples from numpy default_rng(7):
 // 'ben' = round(10**U(1,5), 2) (Benford-like), 'uni' = integers U[100,1000) (not Benford). Fixtures: PDFs made with pdf-lib
 // (a hand-written incremental update that changes the Info dictionary; a document with JavaScript, saved with object streams),
 // DOCX built by writing XML into a zip with JSZip. Run: node tests/integrity.test.js

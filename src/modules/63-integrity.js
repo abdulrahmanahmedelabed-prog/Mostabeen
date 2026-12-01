@@ -32,7 +32,7 @@
   }
   function benford1(xs){ const c = new Array(9).fill(0); for (const x of xs){ const d = digits(x); if (d) c[d[0] - 1]++; } const r = digitTest(c, B1); r.band = conform1(r.mad); return r; }
   function benford2(xs){ const c = new Array(10).fill(0); for (const x of xs){ if (Math.abs(x) < 10) continue; const d = digits(x); if (d) c[d[1]]++; } const r = digitTest(c, B2); r.band = conform2(r.mad); return r; }
-  function lastDigit(xs){ const c = new Array(10).fill(0); for (const x of xs) if (Number.isInteger(x) && Math.abs(x) >= 10) c[Math.abs(x) % 10]++; return digitTest(c, new Array(10).fill(.1)); }
+  function lastDigit(xs){ const c = new Array(10).fill(0); for (const x of xs) if (Number.isInteger(x) && Math.abs(x) >= 100) c[Math.abs(x) % 10]++; return digitTest(c, new Array(10).fill(.1)); }
   // Share of integers ending in 0 or 5; Whipple-type index = 100 * share / 0.2; one-sided binomial z test.
   function heaping(xs){ const v = xs.filter(x => Number.isInteger(x) && Math.abs(x) >= 10), n = v.length; if (!n) return null;
     const k = v.filter(x => Math.abs(x) % 5 === 0).length, s = k / n, z = (k - .2 * n) / Math.sqrt(n * .16);
@@ -90,8 +90,8 @@
     const intCols = num.filter(c => c !== dur).map(c => ({ c, xs: c.num.filter(x => x != null && Number.isInteger(x) && Math.abs(x) >= 10) })).filter(o => o.xs.length >= 100);
     if (!intCols.length) checks.push(chk('lastdigit', 'تجانس الخانة الأخيرة والتقريب (التكدّس)', 'na', 'لا يوجد عمود رقمي صحيح فيه 100 قيمة ≥ 10 على الأقل.'));
     else {
-      const ld = intCols.map(o => lastDigit(o.xs)), hp = intCols.map(o => heaping(o.xs)), al = holm(ld.map(t => t.p)), ah = holm(hp.map(t => t.p)); let w = 0;
-      intCols.forEach((o, i) => { if (al[i] < .05){ w++; flags.push(mk('lastdigit-' + i, `الخانة الأخيرة في «${o.c.name}» غير متجانسة`, 2, 'fabrication', { m: `n = ${ld[i].n}، χ² = ${ld[i].chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(al[i])}`, th: 'p مصحح بهولم < 0.05 مقابل توزيع منتظم 10%', b: 'Nigrini 2012 (last-digits test)؛ Beber & Scacco 2012' }, { col: o.c.name })); }
+      const ld = intCols.map(o => lastDigit(o.xs)), ldOk = ld.map(t => t.n >= 100), hp = intCols.map(o => heaping(o.xs)), al = holm(ld.map(t => t.p)), ah = holm(hp.map(t => t.p)); let w = 0;
+      intCols.forEach((o, i) => { if (ldOk[i] && al[i] < .05){ w++; flags.push(mk('lastdigit-' + i, `الخانة الأخيرة في «${o.c.name}» غير متجانسة`, 2, 'fabrication', { m: `n = ${ld[i].n}، χ² = ${ld[i].chi.toFixed(2)} (د.ح 9)، p مصحح = ${pS(al[i])}`, th: 'p مصحح بهولم < 0.05 مقابل توزيع منتظم 10% (أعداد صحيحة ≥ 100)', b: 'Nigrini 2012 (last-digits test)؛ Beber & Scacco 2012' }, { col: o.c.name })); }
         if (ah[i] < .05 && hp[i].whipple > 125){ w++; flags.push(mk('heap-' + i, `تقريب مفرط إلى 0 أو 5 في «${o.c.name}»`, hp[i].whipple > 175 ? 3 : 2, 'fabrication', { m: `${pct(hp[i].share)} من ${hp[i].n} قيمة تنتهي بـ0 أو 5 (المتوقع 20%)، مؤشر ويبل = ${hp[i].whipple.toFixed(0)}، p مصحح = ${pS(ah[i])}`, th: 'مؤشر ويبل > 125 وp مصحح < 0.05', b: 'مؤشر ويبل (الأمم المتحدة، تقييم جودة بيانات العمر)' }, { col: o.c.name })); } });
       checks.push(chk('lastdigit', 'تجانس الخانة الأخيرة والتقريب (التكدّس)', w ? 'warn' : 'pass', `${intCols.length} عمود صحيح القيم.`));
     }
@@ -412,7 +412,7 @@
     return `<div class="sheet"><header><h2>قانون بنفورد</h2></header><p class="muted small">يفترض أن الأعمدة مبالغ أو أعداد طبيعية تمتد على عدة رتب؛ لا ينطبق على المقاييس المحدودة أو القيم المحددة بسقف أو المعيّنة، والانحراف لا يثبت اختلاقاً.</p>
       ${dr.map(d => `<h3>${H(d.col)}</h3><p class="small">الخانة الأولى: n = <span class="stat">${d.first.n}</span>، χ² = <span class="stat">${d.first.chi.toFixed(2)}</span>، p (هولم) = <span class="stat">${pS(d.p1)}</span>، MAD = <span class="stat">${r4(d.first.mad)}</span> — ${d.first.band}. الخانة الثانية: MAD = <span class="stat">${r4(d.second.mad)}</span> — ${d.second.band}، p (هولم) = <span class="stat">${pS(d.p2)}</span>.</p>
       <div class="scroll"><table><thead><tr><th>الخانة</th>${d.first.obs.map((_, i) => `<th class="n">${i + 1}</th>`).join('')}</tr></thead><tbody><tr><td>المرصود</td>${d.first.obs.map(o => `<td class="n">${pct(o)}</td>`).join('')}</tr><tr><td>بنفورد</td>${B1.map(o => `<td class="n">${pct(o)}</td>`).join('')}</tr></tbody></table></div>`).join('')}</div>`; }
-  let tRes = null, tKey = null, dRes = null, dFor = null, dErr = null;
+  let tBusy = false, tRes = null, tKey = null, dRes = null, dFor = null, dErr = null;
   function tableResult(){ const key = (typeof A !== 'undefined' ? A : null); if (tRes && tKey === key) return tRes; tKey = key; tRes = tableScan(S.cols, S.n); return tRes; }
   function startDoc(){ const d = D; dFor = d; dRes = null; dErr = null; if (!d) return; docAsync({ D: d }).then(r => { if (dFor !== d) return; dRes = r; if (!MB.quiet && S.mode === 'doc' && (cur === 'dintegrity' || cur === 'drep')) render(); }).catch(e => { console.error(e); dErr = 'تعذّر فحص بنية الملف'; if (dFor === d) { dRes = docSync({ D: d }); if (!MB.quiet && cur === 'dintegrity') render(); } }); }
   const saveJSON = (name, r) => saveFile(name, JSON.stringify(r, null, 2), 'application/json');
@@ -421,7 +421,9 @@
   if (typeof addModule === 'function'){
     addModule({ id: 'integrity', label: 'النزاهة وكشف التلاعب', mode: 'table', after: 'qual',
       onAnalyze(){ tRes = null; },
-      render(){ let r; try { r = tableResult(); } catch (e) { console.error(e); return '<div class="sheet"><p>تعذّر إجراء الفحوص.</p></div>'; }
+      render(){ if (!(tRes && tKey === A) && S.n > 20000){ if (!tBusy){ tBusy = true; busy('جارٍ فحص النزاهة على ' + S.n + ' صف…'); setTimeout(() => { try { tableResult(); } catch (e) { console.error(e); } tBusy = false; const bn = document.getElementById('banner'); if (bn) bn.hidden = true; if (cur === 'integrity') render(); }, 30); }
+          return '<div class="sheet"><p id="integrity-wait">جارٍ إجراء فحوص النزاهة على جدول كبير…</p></div>'; }
+        let r; try { r = tableResult(); } catch (e) { console.error(e); return '<div class="sheet"><p>تعذّر إجراء الفحوص.</p></div>'; }
         return `<div class="sheet"><header><h2>النزاهة وكشف التلاعب</h2><span class="muted small">${S.n} صف · ${S.cols.length} عمود</span></header><p class="muted small">يفترض أن كل صف استجابة واحدة وأن أنواع الأعمدة صحيحة (غيّرها من تبويب البيانات). لا يستطيع إثبات الاختلاق ولا معرفة النية؛ يرصد أنماطاً إحصائية تستحق التحقق.</p></div>${flagsHTML(r, 'integrity')}${digitsHTML(r.digits)}`; },
       click(t){ if (t.id === 'integrity-json'){ saveJSON('integrity-table.json', tableResult()); return true; } },
       report(){ try { return repSection(tableResult()); } catch (e) { return ''; } } });
