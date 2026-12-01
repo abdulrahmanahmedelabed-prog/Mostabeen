@@ -198,7 +198,7 @@ function textPII(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; le
 function scrub(v){ let s=latin(v); for(const k in RX) s=s.replace(RX[k],m=>piiOk(k,m)?'[محذوف]':m); return s; }
 
 /* ============ data model ============ */
-const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية 0–10 (NPS)',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',ignore:'تجاهل'};
+const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية 0–10 (NPS)',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
 const S={mode:'table',book:null,skipped:0,name:'',sample:false,cols:[],n:0,pop:null,qi:null,rel:null,checks:{},title:''};
 const MISSING=new Set(['','na','n/a','null','-','—']), NA_TOKENS=new Set(['لا يوجد','لا ينطبق','لا أعرف','لا اعرف']);
 const NPS_RX=/\bnps\b|توصي(?!ل|ات)|يوصي|recommend/i;
@@ -207,6 +207,8 @@ function makeCol(name,raw){ const c={name,raw:raw.map(v=>{ const s=v==null?'':St
 function autoType(c){ const all=c.raw.filter(v=>v!==''); c.pii=piiKind(c.name,all);
   if(c.pii) return setType(c,'pii'); if(!all.length) return setType(c,'ignore');
   const vals=all.filter(v=>!NA_TOKENS.has(v)),n=vals.length||1,dist=new Set(vals).size;      // "not applicable" answers do not decide the type
+  const DT=/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}( \d{1,2}:\d{2}(:\d{2})?( ?[AaPp][Mm]|\s?[صم])?)?$/;
+  if(vals.length&&vals.filter(v=>DT.test(latin(v).trim())).length/vals.length>=.9) return setType(c,'date');
   const [best,bs]=bestFam(vals);
   if(bs>=.9&&dist>=2){ c.fam=best; return setType(c,'scale'); }
   const nums=vals.map(toNum).filter(x=>x!=null);
@@ -303,7 +305,7 @@ function sampleData(){ let seed=20261121; const rnd=()=>{ seed|=0; seed=seed+0x6
 /* ============ analysis ============ */
 let A={};
 function analyze(){
-  const scales=byType('scale'), outs=byType('scale','numeric','nps'), cats=byType('categorical'), texts=byType('text'), use=S.cols.filter(c=>!['id','pii','ignore'].includes(c.type));
+  const scales=byType('scale'), outs=byType('scale','numeric','nps'), cats=byType('categorical'), texts=byType('text'), use=S.cols.filter(c=>!['id','pii','ignore','date'].includes(c.type));
   const top={}; scales.forEach(c=>{ if(!c.fam) top[c.lo]=Math.max(top[c.lo]||0,c.obs); }); scales.forEach(c=>{ if(!c.fam) c.hi=Math.max(top[c.lo],c.lo+1); });   // a battery shares its top point
   A={scales,outs,cats,texts,use};
   /* quality */
@@ -650,7 +652,7 @@ function docInsights(){ const st=[],wk=[],df=[],ac=[],cn=[],a=DA,add=(arr,t,e)=>
   const H=a.heads.length,per=a.words/(H||1);
   if(H>=3&&per<=600) add(st,'بنية واضحة بعناوين',`${H} عنواناً، بمعدل ${f(per,0)} كلمة لكل قسم`); else if(!H&&a.words>400) { add(wk,'لا عناوين تقسّم النص',`${a.words} كلمة في كتلة واحدة`); add(ac,'قسّم المستند بعناوين فرعية','قسم لكل 300 إلى 500 كلمة تقريباً'); } else if(H&&per>900){ add(wk,'الأقسام طويلة قياساً بعدد العناوين',`${f(per,0)} كلمة لكل عنوان`); add(ac,'أضف عناوين فرعية داخل الأقسام الطويلة',a.secs.filter(s=>s.words>900).map(s=>`«${s.title}»: ${s.words} كلمة`).slice(0,3).join('، ')||`${f(per,0)} كلمة لكل عنوان`); }
   const ls=a.long.length/(a.sents.length||1);
-  if(a.medS<=22&&ls<.08) add(st,'جمل معتدلة الطول',`وسيط طول الجملة ${f(a.medS,0)} كلمة، و${pc(ls,0)} فقط تتجاوز 35 كلمة`); else if(ls>=.15||a.medS>30){ add(wk,'جمل طويلة تُتعب القارئ',`${a.long.length} جملة (${pc(ls,0)}) تتجاوز 35 كلمة، والوسيط ${f(a.medS,0)}`); add(ac,'اقسم الجمل التي تتجاوز 35 كلمة','أطولها: «'+[...a.long].sort((x,y)=>y.w.length-x.w.length)[0].text.slice(0,90)+'…»'); }
+  if(a.medS<=22&&ls<.08) add(st,'جمل معتدلة الطول',`وسيط طول الجملة ${f(a.medS,0)} كلمة، و${pc(ls,0)} فقط تتجاوز 35 كلمة`); else if(ls>=.15||a.medS>30){ add(wk,'جمل طويلة تُتعب القارئ',`${a.long.length} جملة (${pc(ls,0)}) تتجاوز 35 كلمة، والوسيط ${f(a.medS,0)}`); add(ac,'اقسم الجمل التي تتجاوز 35 كلمة',a.long.length?'أطولها: «'+[...a.long].sort((x,y)=>y.w.length-x.w.length)[0].text.slice(0,90)+'…»':`وسيط طول الجملة ${f(a.medS,0)} كلمة`); }
   const nums=nf('نسب مئوية')+nf('مبالغ مالية'),dates=nf('تواريخ');
   if(nums>=3) add(st,'مدعوم بأرقام',`${nf('نسب مئوية')} نسبة مئوية و${nf('مبالغ مالية')} مبلغ مالي`); else if(a.words>500&&!nums){ add(wk,'لا أرقام تدعم النص',`لا نسب ولا مبالغ في ${a.words} كلمة`); add(ac,'ادعم الادعاءات الرئيسة بأرقام ومصادرها','إن كان المستند وصفياً بطبيعته فتجاهل هذه التوصية'); }
   if(dates) add(st,'محدَّد زمنياً',`${dates} تاريخ مذكور`); else if(a.words>300){ add(wk,'لا تواريخ في المستند','يصعب معرفة متى كُتب أو متى يسري'); add(ac,'أضف تاريخ الإصدار وتاريخ السريان أو المراجعة','لم يُرصد أي تاريخ'); }

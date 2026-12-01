@@ -23,7 +23,7 @@ A module registers itself with `addModule({...})` and must not touch the DOM whi
 
 Core globals a module may read: `S` (state: `S.cols`, `S.n`, `S.mode`), `A` (analysis results), `D`/`DA` (document and its analysis),
 `ST` (statistics engine), `vals(col)`, `byType(...types)`, `esc`, `f`, `pf`, `pstr`, `pc`, `barList`, `pill`, `toast`, `saveFile(name, data, mime)`,
-`loadTable(rows, name)`, `loadDoc(doc)`, `analyze()`, `analyzeDoc()`, `render()`, `loadLib`-style lazy script loading from cdn.jsdelivr.net.
+`loadTable(rows, name)`, `loadDoc(doc)`, `analyze()`, `analyzeDoc()`, `render()`, and `MB.lib(name)` for libraries bundled in vendor/ (never a CDN).
 
 Rules: prefix every element id and data attribute with the module id; keep state inside the closure;
 escape every file-derived string with `esc`; re-rendering replaces the DOM, so keep UI state in variables;
