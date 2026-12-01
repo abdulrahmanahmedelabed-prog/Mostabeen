@@ -183,15 +183,18 @@
   const FILE_MSG = 'ملفات التعرّف الضوئي غير موجودة في مجلد التطبيق (vendor/ocr). نزّل الحزمة الكاملة للعمل دون إنترنت وافتح app.html منها.';
   // Packed OCR files (built by tools/build-ocr-pack.js) are plain scripts, so they load from file:// with no fetch.
   const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('missing ' + src)); document.head.appendChild(s); });
+  // tesseract.js 5.1.1 cannot initialise from in-memory language objects, so the Blob worker gets a tiny fetch shim
+  // that answers the (never-sent) language URL from the embedded bytes. No request leaves the browser.
+  const PACK_LANG = 'https://offline.mostabeen.invalid/tessdata';
   async function packed(){ const P = () => window.MB_OCR || {};
     for (const k of ['worker', 'ara', 'eng']) if (!P()[k]) await addScript(new URL(`vendor/ocr/${k}.js`, location.href).href);
-    const b64 = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
-    return { workerPath: URL.createObjectURL(new Blob([P().worker], { type: 'text/javascript' })), langs: ['ara', 'eng'].map(code => ({ code, data: b64(P()[code]) })) }; }
+    const shim = `self.__MBL=${JSON.stringify({ ara: P().ara, eng: P().eng })};(function(){var f=self.fetch,q=${JSON.stringify(PACK_LANG + '/')};self.fetch=function(u,o){var s=String(u);if(s.indexOf(q)===0){var k=s.slice(q.length).split('.')[0];if(self.__MBL[k]){var b=atob(self.__MBL[k]),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return Promise.resolve(new Response(a));}}return f?f(u,o):Promise.reject(new Error('offline'));};})();\n`;
+    return { workerPath: URL.createObjectURL(new Blob([shim, P().worker], { type: 'text/javascript' })) }; }
   async function getWorker(){ if (worker) return worker; if (workerP) return workerP;
     workerP = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
       let pk = null; try { pk = await packed(); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
       const opt = { logger: () => {}, errorHandler: () => {} };
-      const mk = pk ? T.createWorker(pk.langs, 1, { ...opt, workerPath: pk.workerPath, workerBlobURL: false, cacheMethod: 'none' })
+      const mk = pk ? T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: pk.workerPath, workerBlobURL: false, cacheMethod: 'none', langPath: PACK_LANG, gzip: true })
         : T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true });
       const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 120000))]);
       worker = w; return w; })().catch(e => { workerP = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
