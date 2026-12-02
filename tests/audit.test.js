@@ -41,7 +41,7 @@ close('rate', R.rate, 0.5); close('weighted', R.weightedRate, 0.4444444444444444
 items[0].risk = 1; close('risk override', A.rates(items).weightedRate, (1 + 2 + 1) / (1 + 4 + 3 + 1 + 5)); delete items[0].risk;
 
 // grades
-ok('grades', A.gradeOf(.95) === 'A' && A.gradeOf(.9) === 'A' && A.gradeOf(.85) === 'B' && A.gradeOf(.7) === 'C' && A.gradeOf(.6) === 'D' && A.gradeOf(.59) === 'E' && A.gradeOf(null) === null);
+ok('grades', A.gradeOf(.95) === 'A' && A.gradeOf(.85) === 'A' && A.gradeOf(.84) === 'B' && A.gradeOf(.7) === 'B' && A.gradeOf(.6) === 'C' && A.gradeOf(.45) === 'D' && A.gradeOf(.39) === 'E' && A.gradeOf(null) === null);
 
 // analysis
 const cl = { name: 'x', items: [
