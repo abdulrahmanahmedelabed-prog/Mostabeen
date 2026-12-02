@@ -11,8 +11,8 @@
     ner: { id: 'Xenova/bert-base-multilingual-cased-ner-hrl', task: 'token-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'AFL-3.0 (Davlan/bert-base-multilingual-cased-ner-hrl)', ar: 'نموذج كشف الأسماء والجهات والأماكن (bert متعدد اللغات)' },
     embed: { id: 'Xenova/multilingual-e5-small', task: 'feature-extraction', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'MIT (intfloat/multilingual-e5-small)', ar: 'نموذج تضمين الجمل للبحث الدلالي والتشابه (e5 متعدد اللغات)' },
     sentiment: { id: 'Xenova/distilbert-base-multilingual-cased-sentiments-student', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (lxyuan/distilbert-base-multilingual-cased-sentiments-student)', ar: 'مصنِّف المشاعر السريع (distilbert متعدد اللغات)' },
-    llmLight: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', task: 'text-generation', dtype: 'q8', files: [...BASE, 'generation_config.json', 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-0.5B-Instruct)', ar: 'النموذج اللغوي الخفيف (Qwen2.5، 0.5 مليار معامل)' },
-    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', dtype: 'q4f16', files: [...BASE, 'generation_config.json', 'onnx/model_q4f16.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (Qwen2.5، 1.5 مليار معامل)' },
+    llmLight: { id: 'onnx-community/gemma-3-1b-it-ONNX', task: 'text-generation', dtype: 'q4', rep: 1.1, files: [...BASE, 'generation_config.json', 'onnx/model_q4.onnx', 'onnx/model_q4.onnx_data'], licence: 'Gemma Terms of Use (google/gemma-3-1b-it)', ar: 'النموذج اللغوي الخفيف (Gemma 3، مليار معامل)' },
+    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', gpuOnly: true, dtype: 'q4f16', files: [...BASE, 'generation_config.json', 'onnx/model_q4f16.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (Qwen2.5، 1.5 مليار معامل)' },
   };
   // Measured download sizes in bytes (Hugging Face, 2026-12). Used for the UI before anything is downloaded.
   const SIZES = { ner: 181416484, embed: 135392183, sentiment: 138876347, llmLight: 519137612, llmFull: 1228920126 };
@@ -418,7 +418,7 @@
     return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3>
       <p class="small">كل المعالجة تجري على هذا الجهاز؛ لا يُرسل أي نص إلى أي جهة. النماذج الصغيرة تخطئ، وجودتها في العربية أدنى منها في الإنجليزية، فكل ناتج هنا اقتراح يحتاج مراجعة بشرية ولا يحل محل النتائج القائمة على القواعد.</p>
       <div class="row small">
-        <label style="max-width:100%">المستوى <select id="${P}-tier" style="max-width:100%"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (نموذج 0.5 مليار، أسرع)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>كامل (نموذج 1.5 مليار، أدق، يحتاج معالج رسوميات WebGPU)</option></select></label>
+        <label style="max-width:100%">المستوى <select id="${P}-tier" style="max-width:100%"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (Gemma 3 بمليار معامل، يعمل على المعالج المركزي)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>بديل لمعالج الرسوميات (Qwen2.5 بـ 1.5 مليار معامل، يحتاج WebGPU)</option></select></label>
         <label style="max-width:100%">المعالج <select id="${P}-device" style="max-width:100%"><option value="auto"${R.force === 'auto' ? ' selected' : ''}>تلقائي (WebGPU إن توفّر)</option><option value="wasm"${R.force === 'wasm' ? ' selected' : ''}>WASM فقط</option></select></label>
         <span>الجهاز المستخدم: <b>${esc(dev)}</b></span></div>
       <div class="scroll"><table><thead><tr><th>النموذج</th><th>الحجم</th><th>متوفر في</th><th>السرعة المقيسة هنا</th></tr></thead><tbody>
