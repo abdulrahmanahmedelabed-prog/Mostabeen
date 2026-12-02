@@ -1,0 +1,165 @@
+name: Build apps (Android APK, Windows EXE, Linux AppImage)
+
+on:
+  push:
+    branches: [main, wip/v4]
+    paths: ['src/**', 'apps/**', 'vendor/**', 'tools/**', 'build.js', '.github/workflows/apps.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Unit tests (incl. native bridge and desktop network policy)
+        run: |
+          for f in tests/*.test.js; do node "$f" || exit 1; done
+          node apps/desktop/test-policy.js
+      - name: Build the web app with OCR and AI runtimes (same steps as pages.yml)
+        run: |
+          node tools/build-ai-runtime.js "$RUNNER_TEMP/ai-runtime"
+          node tools/build-ocr-pack.js
+          node build.js
+          node apps/stage.js
+          cd apps && npm ci --no-audit --no-fund && node icons.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-stage
+          path: |
+            apps/www
+            apps/res
+          retention-days: 3
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-stage
+          path: apps
+      - run: cd apps && npm ci --no-audit --no-fund
+      - name: Build and sign the APK (release build, throwaway key generated in this job)
+        run: sh apps/android/build-apk.sh
+      - run: mv apps/android/mostabeen.apk Mostabeen.apk && ls -la Mostabeen.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mostabeen-android-apk
+          path: Mostabeen.apk
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-stage
+          path: apps
+      - name: Build portable EXE and installer
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          cd apps/desktop
+          npm ci --no-audit --no-fund
+          node prepare.js
+          npx electron-builder --win portable nsis --x64 --publish never
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mostabeen-windows-exe
+          path: |
+            apps/desktop/dist/*.exe
+
+  linux:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-stage
+          path: apps
+      - name: Build AppImage
+        run: |
+          cd apps/desktop
+          npm ci --no-audit --no-fund
+          node prepare.js
+          npx electron-builder --linux AppImage --x64 --publish never
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mostabeen-linux-appimage
+          path: apps/desktop/dist/*.AppImage
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [android, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          pattern: mostabeen-*
+          merge-multiple: true
+      - name: Publish the rolling "latest-apps" release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la out
+          SHA=$(git rev-parse --short HEAD)
+          cat > notes.md <<EOF
+          # تطبيقات مُستبين (نسخة ${SHA})
+
+          تعمل التطبيقات دون إنترنت: كل التحليل والتعرّف الضوئي على النصوص يجري على جهازك. لا يتصل التطبيق بالشبكة إلا عند طلبك: تنزيل نموذج الذكاء الاصطناعي الاختياري، أو تحليل رابط تكتبه.
+
+          ## أندرويد (Mostabeen.apk)
+          1. نزّل الملف على الهاتف وافتحه.
+          2. إن ظهر تنبيه، اسمح للمتصفح أو مدير الملفات بـ«تثبيت التطبيقات من مصادر غير معروفة» ثم أكمل التثبيت.
+          3. الملفات التي تصدّرها تُحفظ في مجلد المستندات/Mostabeen وتُفتح نافذة المشاركة لفتحها أو إرسالها.
+
+          ## ويندوز
+          - **Mostabeen-*-portable.exe**: يعمل مباشرة دون تثبيت.
+          - **Mostabeen-*-setup.exe**: مثبّت عادي ينشئ اختصاراً في قائمة ابدأ.
+          - سيظهر تحذير SmartScreen لأن الملف غير موقّع رقمياً: اضغط «مزيد من المعلومات» ثم «تشغيل على أي حال».
+          - تفتح النافذة بالتخطيط العريض، ويمكن التبديل إلى نافذة بحجم الهاتف من قائمة «عرض» (Ctrl+Shift+P) والعودة (Ctrl+Shift+W).
+
+          ## لينكس (AppImage)
+          اجعل الملف قابلاً للتنفيذ (chmod +x) ثم شغّله.
+
+          ## حدود معروفة
+          - الملفات غير موقّعة بشهادة ناشر: نسخة أندرويد موقّعة بمفتاح مؤقت يُولَّد في كل بناء، لذلك يتطلب التحديث إلى نسخة أحدث إزالة النسخة السابقة أولاً (تُحذف بياناتها المحلية).
+          - لا يدعم أندرويد رفع مجلد كامل: اضغط المجلد في ملف ZIP وحمّله.
+          - التعرّف الضوئي والذكاء الاصطناعي أبطأ على الهواتف والأجهزة القديمة، وقد لا يكفي الذاكرة لملفات كبيرة جداً.
+          - لا توجد نسخة لنظام iOS ولا macOS في هذا الإصدار.
+          EOF
+          # Rolling release: replace the previous one (and its tag) so the tag always points at this commit.
+          gh release delete latest-apps --cleanup-tag -y || true
+          gh release create latest-apps out/* --title "تطبيقات مُستبين (${SHA})" --notes-file notes.md --target "$GITHUB_SHA" --latest=false

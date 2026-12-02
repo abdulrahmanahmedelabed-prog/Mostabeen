@@ -1,0 +1,6 @@
+{
+  "name": "mostabeen-apps-tools",
+  "private": true,
+  "description": "Build helpers for the Android (Capacitor) and Windows/Linux (Electron) apps",
+  "devDependencies": { "sharp": "0.34.3" }
+}
