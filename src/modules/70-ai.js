@@ -142,8 +142,14 @@
   const stripCites = t => String(t || '').replace(/[\[(（【]\s*(?:[A-Za-z]+\d+[\s,،;؛و]*)+[\])）】]/g, '').replace(/\s+([.،؛])/g, '$1').trim();
   // Bullet list of the LLM -> [{text, cites, supported}]
   function parseBullets(out, valid){
-    return String(out || '').split(/\n+/).map(l => l.replace(/^\s*(?:[-*•·]|\d+[.)-])\s*/, '').trim()).filter(l => l.length > 3)
+    return String(out || '').split(/\n+/).map(l => l.replace(/\*\*/g, '').replace(/^\s*(?:[-*•·]|\d+[.)-])\s*/, '').replace(/^(?:ال)?نقطة\s*\d*\s*:\s*/, '').trim()).filter(l => l.length > 3 && !/[:：]$/.test(l))
       .map(l => { const cites = parseCitations(l, valid); return { text: stripCites(l), cites, supported: cites.length > 0 }; }).filter(b => b.text);
+  }
+  // A bullet the model left without a citation gets the passage that shares most of its words (>= min), marked as automatic.
+  function autoCite(b, passages, min = 0.5){
+    if (b.cites.length) return b; let best = null, sc = 0;
+    for (const p of passages) { const o = overlap(b.text, [p.text]); if (o > sc) { sc = o; best = p; } }
+    return best && sc >= min ? { ...b, cites: [best.id], supported: true, auto: true } : b;
   }
   const CW = s => new Set(String(s || '').replace(DIAC, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
   // Share of the answer's content words that appear in the cited passages (a crude check that the answer is grounded).
@@ -275,7 +281,7 @@
   }
   async function gpuOK(){ if (R.gpu != null) return R.gpu; try { R.gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { R.gpu = false; } return R.gpu; }
   // probe=true only after the user opened an AI tab: a missing ai-models/index.js logs a console error, so never at boot.
-  async function refreshAvail(probe = true){
+  async function refreshAvail(probe = false){
     try { R.idbKeys = new Set(await IDB.keys()); } catch (e) { R.idbKeys = new Set(); }
     if (probe && !R.checked) { R.checked = true;
       // A pack unzipped next to the app announces itself through ai-models/index.js (a script works even from file://).
@@ -291,7 +297,7 @@
     const kind = KIND_OF(kind0); if (R.pipes[kind]) return kind;
     if (R.loading[kind]) return R.loading[kind];
     return (R.loading[kind] = (async () => {
-      await refreshAvail();
+      await refreshAvail(isHttp());
       if (!have(kind)) throw Object.assign(new Error('missing'), { ar: `النموذج «${CATALOG[kind].ar}» غير موجود على هذا الجهاز. نزّله أو اختر مجلد النماذج.` });
       const c = CATALOG[kind], t0 = performance.now();
       const dev = R.force === 'wasm' || c.wasmOnly ? 'wasm' : (await gpuOK()) ? 'webgpu' : 'wasm';
@@ -345,10 +351,10 @@
   async function summarize(input, opts = {}){
     let ps = Array.isArray(input) ? normPassages(input) : chunkText(String(input || ''), 600);
     if (!ps.length) return { bullets: [], passages: [], used: [] };
-    const budget = opts.budget || (R.tier === 'full' ? 3200 : 2200); let used = ps;
+    const budget = opts.budget || (R.tier === 'full' ? 3200 : 1200); let used = ps;
     if (ps.reduce((a, p) => a + p.text.length, 0) > budget) { const v = await embed(ps.map(p => p.text), { kind: 'passage' }); used = pickCentral(v, null, ps.map(p => p.text.length), budget).map(i => ps[i]); }
     busy('النموذج اللغوي يلخّص…'); const out = await generate(summaryPrompt(used, opts.maxWords || 120, opts.lang), Math.round((opts.maxWords || 120) * 2.6));
-    const bullets = parseBullets(out, used.map(p => p.id)).map(b => ({ ...b, grounded: b.cites.length ? overlap(b.text, b.cites.map(id => (used.find(p => p.id === id) || {}).text)) : 0 }));
+    const bullets = parseBullets(out, used.map(p => p.id)).map(b => autoCite(b, used)).map(b => ({ ...b, grounded: b.cites.length ? overlap(b.text, b.cites.map(id => (used.find(p => p.id === id) || {}).text)) : 0 }));
     return { bullets, raw: out, passages: ps, used: used.map(p => p.id), coverage: used.length / ps.length };
   }
   async function ask(question, passages, opts = {}){
@@ -440,7 +446,7 @@
   function citeList(cs){ return cs.length ? `<ul class="small">${cs.map(c => `<li><b>[${esc(c.id)}]</b> ${c.source ? esc(c.source) : ''}${page(c)} — <span class="muted">${esc(String(c.text).slice(0, 260))}${c.text.length > 260 ? '…' : ''}</span></li>`).join('')}</ul>` : ''; }
   function summaryView(P){ const s = U[P].sum; if (!s) return '';
     const byId = new Map(s.passages.map(p => [p.id, p]));
-    return `${label()}<ul>${s.bullets.map(b => `<li>${esc(b.text)} ${b.cites.map(id => `<b class="small">[${esc(id)}]</b>`).join(' ')}${b.supported ? (b.grounded < 0.35 ? ' <span class="pill warn">الاستشهاد ضعيف الصلة بالنص</span>' : '') : ' <span class="pill bad">بلا استشهاد: لا تعتمد عليها</span>'}</li>`).join('') || '<li class="muted">لم يُنتج النموذج نقاطاً قابلة للقراءة.</li>'}</ul>
+    return `${label()}<ul>${s.bullets.map(b => `<li>${esc(b.text)} ${b.cites.map(id => `<b class="small">[${esc(id)}]</b>`).join(' ')}${b.auto ? ' <span class="pill">استشهاد مقترح آلياً بتطابق الكلمات</span>' : ''}${b.supported ? (b.grounded < 0.35 ? ' <span class="pill warn">الاستشهاد ضعيف الصلة بالنص</span>' : '') : ' <span class="pill bad">بلا استشهاد: لا تعتمد عليها</span>'}</li>`).join('') || '<li class="muted">لم يُنتج النموذج نقاطاً قابلة للقراءة.</li>'}</ul>
       <p class="muted small">لُخّص <span class="stat">${s.used.length}</span> من <span class="stat">${s.passages.length}</span> مقطعاً (الأكثر مركزية بالتضمينات حين يطول النص)؛ ما لم يُرسل إلى النموذج لا يظهر في الملخص.</p>
       <details><summary class="small">المقاطع المستشهد بها</summary>${citeList([...new Set(s.bullets.flatMap(b => b.cites))].map(id => byId.get(id)).filter(Boolean))}</details>`; }
   function askView(P){ const a = U[P].ans; if (!a) return '';
@@ -618,7 +624,8 @@
     const sp = Object.keys(R.speed).map(k => `${CATALOG[k].ar}: ${speedLine(k).replace(/<[^>]+>/g, '')}`).join('؛ ');
     return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
   }
-  function probeOnce(){ if (!R.checked) refreshAvail(true).then(() => { if (R.packIdx) rerender(); }).catch(() => {}); }
+  // Auto-probe only over http(s) (a local server); on file:// a missing folder would log an error, so the user picks it instead.
+  function probeOnce(){ if (!R.checked && isHttp()) refreshAvail(true).then(() => { if (R.packIdx) rerender(); }).catch(() => {}); }
   function onData(){ const k = S.mode + ':' + (S.mode === 'doc' ? (D && D.name) : S.name) + ':' + (S.n || 0); if (k !== ctxKey) { ctxKey = k; const P = PFX[S.mode]; if (P) U[P] = { maxw: U[P].maxw, th: U[P].th }; } }
 
   if (typeof addModule === 'function') {
@@ -629,5 +636,5 @@
   }
   if (typeof MB !== 'undefined' && MB.api) MB.api.ai = { status, ready, ner, embed, similar, summarize, ask, sentiment, rewrite, cancel, refresh: refreshAvail, useFolder, download, label: LBL };
   if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail(false).then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
 })();

@@ -80,6 +80,18 @@ const ag = AI.agreement(a, b);
 close('agreement', ag.agree, 0.7); close('kappa', ag.kappa, 0.5454545454545454, 1e-9);
 ok('agreement drops nulls', AI.agreement(['pos', null], ['pos', 'neg']).n === 1);
 
+/* worker-era helpers */
+const ac = AI.autoCite({ text: 'تصرف الرواتب في اليوم الخامس والعشرين', cites: [], supported: false }, [{ id: 'P1', text: 'يحق للموظف إجازة' }, { id: 'P2', text: 'تصرف الرواتب في اليوم الخامس والعشرين من كل شهر' }]);
+ok('autoCite picks the overlapping passage', ac.cites.join() === 'P2' && ac.auto && ac.supported);
+ok('autoCite leaves weak bullets alone', AI.autoCite({ text: 'كلام آخر تماماً', cites: [], supported: false }, [{ id: 'P1', text: 'الرواتب' }]).cites.length === 0);
+ok('cleanGen strips thinking', AI.cleanGen('<think>x y</think>\nالجواب') === 'الجواب' && AI.cleanGen('<think>بلا نهاية') === '');
+ok('sentLabel', AI.sentLabel('Positive') === 'pos' && AI.sentLabel('negative') === 'neg' && AI.sentLabel('LABEL_1') === 'neu');
+const mb = AI.parseBullets('**ملخص:**\n\n*   النقطة الأولى [P1]\n**نقطة:** الثانية هنا', ['P1']);
+ok('bullets drop markdown headers', mb.length === 2 && mb[0].text === 'النقطة الأولى' && mb[1].text === 'الثانية هنا');
+ok('CAMeL PERS tag maps to PER', AI.groupEntities([{ entity: 'B-PERS', score: 1, index: 1, word: 'أحمد' }], 'قال أحمد')[0].type === 'PER');
+ok('worker bootstrap is self-contained source', (() => { try { new Function('(' + AI.workerMain.toString() + ')'); return !/\b(CATALOG|cacheKey|R\.|U\[)/.test(AI.workerMain.toString()); } catch (e) { return false; } })());
+ok('light pack under 2 GiB with int8 gemma', AI.PACKS.light.reduce((a, k) => a + AI.SIZES[k], 0) < 2 * 1024 ** 3 && AI.CATALOG.llmLight.files.includes('onnx/model_int8.onnx') && AI.CATALOG.llmLight.ext === false);
+
 /* cache adapter (Node 18+ has Response) */
 (async () => {
   const store = new Map([[K, new Blob([new Uint8Array([1, 2, 3])])]]); const put = new Map();
