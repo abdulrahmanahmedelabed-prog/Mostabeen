@@ -122,8 +122,10 @@ jobs:
           path: apps/desktop/dist/*.AppImage
 
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wip/v4'
     needs: [android, windows, linux]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -164,5 +166,7 @@ jobs:
           - لا توجد نسخة لنظام iOS ولا macOS في هذا الإصدار.
           EOF
           # Rolling release: replace the previous one (and its tag) so the tag always points at this commit.
-          gh release delete latest-apps --cleanup-tag -y || true
-          gh release create latest-apps out/* --title "تطبيقات مُستبين (${SHA})" --notes-file notes.md --target "$GITHUB_SHA" --latest=false
+          # main publishes "latest-apps"; the working branch publishes a pre-release "apps-preview" for testing.
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest-apps; PRE=""; else TAG=apps-preview; PRE="--prerelease"; fi
+          gh release delete "$TAG" --cleanup-tag -y || true
+          gh release create "$TAG" out/* --title "تطبيقات مُستبين (${SHA})" --notes-file notes.md --target "$GITHUB_SHA" --latest=false $PRE
