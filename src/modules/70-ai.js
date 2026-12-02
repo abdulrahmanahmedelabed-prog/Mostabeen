@@ -370,7 +370,7 @@
     return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!WK.w, models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
   }
   const ready = kind => { try { if (!kind) return Object.keys(CATALOG).some(have); const k = KIND_OF(kind); return !!CATALOG[k] && have(k); } catch (e) { return false; } };
-  const cancel = () => { R.cancel = true; killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
+  const cancel = () => { killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
 
   /* ---- getting models: explicit online download (opt-in) and folder loading ---- */
   async function download(kinds){
