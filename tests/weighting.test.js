@@ -48,4 +48,16 @@ ok('targets ok', W.checkTargets([50, 30, 20.4]).ok && !W.checkTargets([50, 30, 2
 const nm = W.normalise([2, 1, 1]); close('normalise', nm[0], 50); close('normalise sum', nm.reduce((a, b) => a + b, 0), 100);
 ok('csv injection neutralised', W.csvCell('=SUM(A1)') === "'=SUM(A1)" && W.csvCell('-5') === '-5' && W.csvCell('@x') === "'@x" && W.csvCell('a,"b"') === '"a,""b"""' && W.csvCell('+1 2') === "'+1 2");
 ok('csv has BOM and rows', W.toCSV([['a', 'b'], [1, '=x']]) === '﻿a,b\n1,\'=x');
+/* ---------- independent reviewer checks ---------- */
+{
+  // Regression: default targets (the sample's own shares) must pass checkTargets even with many categories.
+  const bad = [9, 27, 13, 19, 9, 19, 29, 22, 6, 5, 17, 29, 1, 23, 1, 3, 23, 11, 20];
+  ok('prefilled sample shares sum to 100 within 0.5', W.checkTargets(W.prefillShares(bad)).ok);
+  // Fresh reference: numpy raking to convergence (seed 777, n = 5000, three variables, 3% missing on the first).
+  const RV = require('./weighting-review.json'), r = W.rake(RV.codes, RV.T, { tol: 1e-10, maxIter: 1000 }), s = W.weightStats(r.w);
+  close('review deff', s.deff, 3.4641592179094194, 1e-8); close('review n_eff', s.neff, 1443.3516722183003, 1e-5);
+  close('review weighted mean', W.wMean(RV.y, r.w).mean, 3.0563784242418053, 1e-9);
+  close('review max weight', s.max, 21.670491573933006, 1e-7); close('review min weight', s.min, 0.18975322819082194, 1e-7);
+  let md = 0; r.w.forEach((x, i) => { md = Math.max(md, Math.abs(x - RV.w[i])); }); ok('review weights match numpy to 1e-7', md < 1e-7);
+}
 done();

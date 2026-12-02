@@ -60,4 +60,35 @@ const doc = M.ocrDoc(['سطر أول\nتكملة\n\nفقرة ثانية', '', 'P
 ok('ocrDoc', doc.kind === 'PDF (نص ضوئي)' && doc.pages === 3 && doc.blocks.length === 3 && doc.blocks[0].text === 'سطر أول تكملة' && doc.blocks[2].page === 3);
 ok('lowres', M.issuesFor({ width: 320, height: 240 }).some(i => i.id === 'lowres-screen'));
 ok('text-noalt', M.issuesFor({ width: 2000, height: 2000, ocr: { words: 40 } }, { inDoc: true, alt: '' }).some(i => i.id === 'text-noalt'));
+// ---- OCR preprocessing and layout (reference values from scikit-image 0.2x: threshold_otsu, threshold_sauvola(window 15, k .2, r 128)) ----
+{ const g = { data: Uint8Array.from(Buffer.from('mZObHaiYH6igpaEdI7Wqlsiix8RRPLhPMNfG1MbXw2BjVdFO4lvdfhPJk6KlbCOVwaKapyaksEOxx+HKxNjXPdxB0GDVUsOqybBO3b3u9FwCvYEHpqi0lZoYKqqQm72yKZI3OL+11cPHydnD5drW1VftR+TwUvzlLbKchJogGK08sqLSmDqzra2Nwt2Y2Lfzz8VM18PfUbH/0s7jv8VSeAGukCeqiqaRu7GqkbASG7Glysgj1ru8x7dBNzdSUzzUXepP/2XJ/d2PXK4lrQDDo7g4osEalbmwpcBTnKhWpMnTRLLG0eHGvevvWG3nWfPNmAKDoBCXEoeksK/BITi2vTjEqDE2ozotQjjvUee8t17049/gRv/w8J2sCKqGHwmZo7k5K426mqPAssr6zi+xuLG+tb8/vLa54Nrv8djuUf+tIYKjeDYnpS88lbGkG7tL3EHhL8upqMhCr+K9a9hcTVPkX0G9xUTfGY0tlZK7q6SZHz8cqbc6uAyjjrFUs71ZRsbNv9jMvtX8y/J4/E3/6JCTDZ0CuZOPKba/lsO51Zu6spo31bc81ivcu8vjw8RP9sGna8re73SHCQibDtWyk5KfiZ2fwamkm6C4t9W02MrGoLHb6tVIzM/L7uPa2u5OEhSfnLu0oK6Qm3wciL2hKbK9xirG0rfTyr/Jy0jZyMZct878S9NRxMlkCbuwmwGSHJEtOZeotURGvpu7r7PEttq6TszgTci9VjNjUeNDa2CzCIk7D6Ybu56ioBC/l6ZDxLa6JL2jY8w78dXY0c3m67zu5fBXyMv/m3ugICkkgamlM6+4g6krmyAktJ4aSq0zzEXUZuJSvMhOZufc8eL0yRWnfpWclpi/G7nXKq021py3McUnRTw3LrlMyLVczrdOROPa4l3V4/8bmaKGKhaazbCps0jFGiW30cilr8W0u7HBS97NSc//W+DPol7i/8f/EKZnGSwfo40ptSDAxCwmmNDGvFq/wbxH8s2+PcA/4tDYZGtKV0pj46eTEg6gpgO4ua6qprnCMS+vm6VCx+BP1uE7vmBBvdxLzf9F2NrS6+a3EKSXgZ6QIqXJuLyytL/Gp8HuujJAptzIzkY9WObf3ODYQFnl+WTvJ7ukAIyZjSarHKoqMhfLRZ2iuTDWxau3tUk9zz1D3EpOzPJn1WZ2/5+OFIwWJTUYpCAco5/IMbqTrMZWKKXQuOHHYsBIXsbA7/NGetzTX+yfkHEihx2jk57HlhypokFA2JQ0vL29vNlIL8rPy+TSKNVByoDi0s1poHQJMQ61o5cVkiG8mK255Dy3Tr2mycUm3d3T0zBJ11rYyPn/11PeW56ZlZ4OrTsrH72pEDYiMCi3ypE0oUybsKUxsc/Erczi01NO3UDn/1sWIxq5h402m814ErqXo7rUoxnN2rg04MHdyMNq7O2owvrRbt3c39nfjBCJlhi6CKE5sL+20cqxqyXCuCqax1DVQN1GQNfAWqs7tOPeVujW7I4qoIieoZseyCAcf6unhgA1qbKozqK8QTzSyLVM2b7b7+67yb727/SEgJsiFqIlqJF9E68xp6TCL7qmS8JMqb7fzEbKyLVU8d3nUtza42xS', 'base64')), width: 40, height: 30 };
+  ok('otsu = skimage 123', M.otsu(g) === 123);
+  const sv = M.sauvola(g, 15, .2, 128); let ink = 0; for (let y = 7; y < 23; y++) for (let x = 7; x < 33; x++) if (sv.data[y * 40 + x] === 0) ink++;
+  ok('sauvola interior ink = skimage 121 (±2)', Math.abs(ink - 121) <= 2);
+  const st = M.stretch(g); ok('stretch spans range', Math.min(...st.data) === 0 && Math.max(...st.data) === 255); }
+{ // synthetic page: 6 dark text lines, rotated by 3 degrees; skew search must recover it within 0.3
+  const W = 400, H = 300, d = new Uint8Array(W * H).fill(255), a = 3 * Math.PI / 180;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const yy = (y - H / 2) * Math.cos(a) - (x - W / 2) * Math.sin(a) + H / 2, xx = (x - W / 2) * Math.cos(a) + (y - H / 2) * Math.sin(a) + W / 2;
+    if (xx > 40 && xx < 360 && yy > 40 && yy < 260 && ((yy - 40) % 36) < 14 && ((xx * 7) % 23) < 15) d[y * W + x] = 0; }
+  const g = { data: d, width: W, height: H }, s = M.skewAngle(g); ok('skewAngle ~3 (got ' + s + ')', Math.abs(Math.abs(s) - 3) <= .3);
+  ok('lineHeight found', M.lineHeight({ data: d, width: W, height: H }) > 5);
+  const flat = new Uint8Array(W * H).fill(255); for (let y = 0; y < H; y++) for (let x = 40; x < 360; x++) if (y > 40 && y < 260 && ((y - 40) % 36) < 14) flat[y * W + x] = 0;
+  ok('skewAngle 0 on straight lines', Math.abs(M.skewAngle({ data: flat, width: W, height: H })) < .3); }
+{ const wd = (text, x0, y0, x1, y1, c = 90) => ({ text, bbox: { x0, y0, x1, y1 }, confidence: c });
+  // two Arabic columns: right column must come first, each top-to-bottom
+  const col = (p, x, y) => [wd(p + '1', x + 160, y, x + 210, y + 20), wd(p + '2', x + 80, y, x + 150, y + 20), wd(p + '3', x, y, x + 70, y + 20)];
+  const r = M.readingOrder([...col('أ', 440, 10), ...col('ب', 440, 50), ...col('ج', 0, 10), ...col('د', 0, 50)], true);
+  ok('readingOrder two columns RTL', r.text === 'أ1 أ2 أ3\nب1 ب2 ب3\n\nج1 ج2 ج3\nد1 د2 د3' && r.columns === 2);
+  // Latin run inside an Arabic line keeps its left-to-right order; duplicated box keeps the confident word
+  const m = M.readingOrder([wd('استخدمنا', 500, 10, 600, 30), wd('Microsoft', 300, 10, 390, 30), wd('Excel', 400, 10, 480, 30), wd('اليوم', 200, 10, 280, 30), wd('Exce1', 401, 10, 479, 30, 40)], true);
+  ok('readingOrder LTR run + dedupe', m.text === 'استخدمنا Microsoft Excel اليوم');
+  // table: rows read row by row with cell separators
+  const t = M.readingOrder([wd('الإدارة', 500, 10, 580, 30), wd('العدد', 300, 10, 360, 30), wd('المالية', 500, 50, 580, 70), wd('45', 300, 50, 330, 70)], true);
+  ok('readingOrder table rows', t.table && t.text === 'الإدارة | العدد\nالمالية | 45');
+  ok('readingOrder repeated line dropped', M.readingOrder([wd('سطر', 100, 10, 200, 30), wd('مكرر', 0, 10, 90, 30), wd('سطر', 100, 50, 200, 70), wd('مكرر', 0, 50, 90, 70)]).text === 'سطر مكرر'); }
+// CER: python reference — Levenshtein('كتاب جميل', 'كتب جميلة') = 2 over 9 characters
+close('cer', M.cer('كتب  جميلة', 'كتاب جميل'), 2 / 9, 1e-12); ok('cer empty', M.cer('', '') === 0);
+// regression: an image that cannot be read/decoded must not look healthy (no metrics, one severity-5 'unreadable' issue)
+{ const iss = M.issuesFor({ name: 'x.png', error: 'تعذّر فك الصورة', metrics: null, width: 4000, height: 3000, unreadable: true });
+  ok('unreadable image flagged', iss.length === 1 && iss[0].id === 'unreadable' && iss[0].severity === 5); }
 done();

@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.mostabeen",
+  "appName": "مستبين",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false,
+    "backgroundColor": "#0a6b6b"
+  }
+}

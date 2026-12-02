@@ -62,5 +62,14 @@ const mkCol = (name, type, num, extra) => Object.assign({ name, type, num, raw: 
   ok('near duplicate docs', c.flags.some(f => f.id === 'neardoc' && f.pairs.length === 1));
   ok('copied passage', c.flags.some(f => f.id === 'copied' && f.passages.some(p => p.words === 40)));
   ok('same image', c.flags.some(f => f.id === 'sameimg'));
+  // reviewer regression: a linearized PDF (two %%EOF and one /Prev in the first-page trailer) is not an incremental update
+  { const lin = '%PDF-1.7\n1 0 obj\n<< /Linearized 1 /L 999 >>\nendobj\nxref\n0 1\ntrailer\n<< /Size 9 /Prev 500 >>\nstartxref\n0\n%%EOF\n2 0 obj\n<< /Type /Catalog >>\nendobj\nxref\n0 1\ntrailer\n<< /Size 9 >>\nstartxref\n40\n%%EOF\n';
+    const r0 = await I.pdfScan(new Uint8Array(Buffer.from(lin, 'latin1')));
+    ok('linearized: no incremental-update flag', r0.meta.updates === 0 && !r0.flags.some(f => f.id === 'pdfupd'));
+    const r1 = await I.pdfScan(new Uint8Array(Buffer.from(lin + '3 0 obj\n<< >>\nendobj\nxref\n3 1\ntrailer\n<< /Size 9 /Prev 40 >>\nstartxref\n90\n%%EOF\n', 'latin1')));
+    ok('linearized + one update', r1.meta.updates === 1 && r1.flags.some(f => f.id === 'pdfupd')); }
+  // reviewer regression: table() is cached per analysis object (the scorecard calls it on every render)
+  { const cols = [{ name: 'x', type: 'numeric', num: [1, 2, 3], raw: ['1', '2', '3'] }], A1 = {}, r1 = I.table({ S: { cols, n: 3 }, A: A1 });
+    ok('table cached per analysis', I.table({ S: { cols, n: 3 }, A: A1 }) === r1 && I.table({ S: { cols, n: 3 }, A: {} }) !== r1); }
   done();
 })();

@@ -1,0 +1,9 @@
+node_modules/
+www/
+res/
+android/android/
+android/www
+desktop/www
+desktop/build/
+desktop/dist/
+desktop/icon.png

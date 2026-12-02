@@ -1,0 +1,37 @@
+name: Build offline AI model packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the packs to (created if missing)
+        required: true
+        default: ai-models-v1
+  push:
+    tags: ['ai-models-*', 'v*']
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tier: [light, full]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+      - name: Build pack
+        run: node tools/build-model-pack.js ${{ matrix.tier }} --out dist
+      - name: Upload to GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Mostabeen AI models ($TAG)" --notes "حزم نماذج الذكاء المحلي: فك الملف بجوار app.html ليظهر مجلد ai-models. Offline AI model packs." || true
+          gh release upload "$TAG" dist/mostabeen-ai-${{ matrix.tier }}.zip --clobber

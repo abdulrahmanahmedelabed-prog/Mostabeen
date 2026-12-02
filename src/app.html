@@ -101,6 +101,22 @@ ul.clean{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;g
   .brow{grid-template-columns:1fr 84px} .brow .blab{grid-column:1/-1}
   .lhead{display:none} .lrow{grid-template-columns:1fr 50px 58px} .lrow .blab{grid-column:1/-1}
 }
+nav.tabs{scroll-snap-type:x proximity;scrollbar-width:thin}
+nav.tabs button{scroll-snap-align:start}
+label.pill{min-height:36px}
+@media (max-width:620px){
+  select,input[type=text],input[type=number],input[type=date],textarea{min-height:44px;font-size:16px}
+  button,.btn{min-height:44px}
+  nav.tabs button{min-height:44px}
+  label.pill{min-height:40px;padding:6px 12px}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px}
+}
+@media (max-width:420px){
+  .brand span{display:none}
+  header.top .actions{width:100%}
+  header.top .actions button{flex:1 1 calc(50% - 8px)}
+  #btnSample,#btnSampleDoc,#btnSampleCorpus{flex-basis:calc(33% - 8px);font-size:.85rem}
+}
 @media print{ nav.tabs,header.top,.noprint,.banner{display:none!important} body{background:#fff} .paper{border:0;padding:0} section.panel[hidden]{display:none!important} }
 </style>
 
@@ -199,7 +215,7 @@ function textPII(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; le
 function scrub(v){ let s=latin(v); for(const k in RX) s=s.replace(RX[k],m=>piiOk(k,m)?'[محذوف]':m); return s; }
 
 /* ============ data model ============ */
-const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية 0–10 (NPS)',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
+const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية من 0 إلى 10',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
 const S={mode:'table',book:null,skipped:0,name:'',sample:false,cols:[],n:0,pop:null,qi:null,rel:null,checks:{},title:''};
 const MISSING=new Set(['','na','n/a','null','-','—']), NA_TOKENS=new Set(['لا يوجد','لا ينطبق','لا أعرف','لا اعرف']);
 const NPS_RX=/\bnps\b|توصي(?!ل|ات)|يوصي|recommend/i;
@@ -237,7 +253,7 @@ const vals=c=>c.num?c.num.filter(x=>x!=null):c.raw.filter(v=>v!=='');
 const byType=(...t)=>S.cols.filter(c=>t.includes(c.type));
 function loadTable(rows,name,sample,keep){ MODS.forEach(m=>{ const r=modCall(m,'preprocess',rows,name); if(Array.isArray(r)) rows=r; }); rows=rows.filter(r=>r&&r.some(v=>v!=null&&String(v).trim()!=='')); if(rows.length<3){ toast('الملف لا يحتوي صفوفاً كافية: نحتاج صف عناوين وصفّي بيانات على الأقل'); return; }
   const seen=new Set(),head=rows[0].map((h,i)=>{ const b=String(h??'').replace(/\s+/g,' ').trim()||('عمود '+(i+1)); let s=b,k=1; while(seen.has(s)) s=b+' ('+(++k)+')'; seen.add(s); return s; });
-  if(!keep) S.book=null; S.mode='table'; S.corpus=null; if(cur[0]==='d'&&cur!=='data') cur='sum';
+  if(!keep) S.book=null; S.mode='table'; S.corpus=null; if(!keep||(cur[0]==='d'&&cur!=='data')) cur='';
   const body=rows.slice(1); S.cols=head.map((h,j)=>makeCol(h,body.map(r=>r[j]))); S.n=body.length; S.name=name; S.sample=!!sample; S.qi=null; S.rel=null; S.pop=null; S.pair=null; S.checks={}; S.title=sample?'استبانة الارتباط الوظيفي (مثال)':name.replace(/\.[^.]+$/,'');
   analyze(); }
 function parseCSV(text){ text=text.replace(/^﻿/,'').replace(/\r\n?/g,'\n');
@@ -391,7 +407,7 @@ function likert(items){ if(!items.length) return '<p class="muted">لا توجد
   <div class="bars"><div class="lhead"><span>البند (مرتّبة بالمتوسط)</span><span></span><span>المتوسط</span><span>أعلى خيارين</span></div>${rows.map(r=>{ const L=scaleLabels(r.c); return `<div class="lrow"><div class="blab">${esc(r.c.name)}</div><div class="lstack">${r.cnt.map((n,i)=>{ if(!n) return ''; const [bg,cl]=segStyle(i,r.k),p=n/r.xs.length; return `<div class="seg ${cl}" style="flex:${n} 0 0;background:${bg}" data-tip="${esc(L[i])}: ${n} (${pc(p)})">${p>=.09?Math.round(100*p):''}</div>`; }).join('')}</div><div class="lnum">${f(r.mean)}</div><div class="lnum">${pc(r.top,0)}</div></div>`; }).join('')}</div>`; }
 function npsBlock(n){ return `<div class="lstack" style="height:26px">${[['المنتقدون (0–6)',n.d,'var(--neg3)','w'],['المحايدون (7–8)',n.pa,'var(--mid)','m'],['المروّجون (9–10)',n.p,'var(--pos3)','w']].map(([l,p,bg,cl])=>p>0?`<div class="seg ${cl}" style="flex:${p} 0 0;background:${bg}" data-tip="${l}: ${pc(p)}">${Math.round(100*p)}%</div>`:'').join('')}</div>
   <div class="legend"><span><i style="background:var(--neg3)"></i>المنتقدون (0–6)</span><span><i style="background:var(--mid)"></i>المحايدون (7–8)</span><span><i style="background:var(--pos3)"></i>المروّجون (9–10)</span></div>
-  <p>صافي نقاط الترويج <span class="stat">NPS = ${f(n.score,0)}, 95% CI [${f(n.lo,0)}, ${f(n.hi,0)}], n = ${n.n}</span></p>`; }
+  <p>صافي نقاط الترويج <span class="stat">صافي نقاط الترويج = ${f(n.score,0)}، فترة الثقة 95%: [${f(n.lo,0)}, ${f(n.hi,0)}], n = ${n.n}</span></p>`; }
 function hist(xs){ const mn=amin(xs),mx=amax(xs),k=Math.min(12,Math.max(4,Math.ceil(Math.sqrt(xs.length)))),w=(mx-mn)/k||1,b=new Array(k).fill(0); xs.forEach(x=>b[Math.min(k-1,Math.floor((x-mn)/w))]++); const top=Math.max(...b);
   return `<div class="hist">${b.map((n,i)=>`<div style="height:${100*n/top}%" data-tip="${f(mn+i*w,1)} – ${f(mn+(i+1)*w,1)}: ${n}"></div>`).join('')}</div><div class="haxis"><span>${f(mn,1)}</span><span>${f(mx,1)}</span></div>`; }
 const STOP=new Set('في من على الى إلى عن مع هذا هذه ذلك التي الذي ما لا لم لن ان أن إن او أو ثم قد كل كان كانت هو هي هم نحن انا أنا بعد قبل عند حتى اذا إذا بين غير اكثر أكثر جدا جداً و يا the a an and or of to in is are for on with it this that be as at by'.split(' ').map(AR_NORM));
@@ -413,10 +429,10 @@ const MB={api:{},quiet:false,
   parseFile:f=>parseFile(f), lib:k=>loadLib(k), readFiles:l=>readFiles(l)};
 // Module tabs go after the tab named in `after`; tabs without one (or whose anchor is missing) go last. The corpus view opens on its overview.
 function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]).slice(), mods=MODS.filter(m=>m.label&&m.render&&(m.mode||'table')===mode), tail=[];
-  if(mode==='corpus'){ const ORD=['cover','files','csummary','cfind','ccompliance','cdup','image','audit-c','qgenc','creport','cexport'],r=id=>{ const i=ORD.indexOf(id); return i<0?ORD.length-2.5:i; }; return mods.sort((x,y)=>r(x.id)-r(y.id)).map(m=>[m.id,m.label]); }
+  if(mode==='corpus'){ const ORD=['overview-c','cover','files','csummary','cfind','ccompliance','cdup','image','audit-c','qgenc','creport','cexport'],r=id=>{ const i=ORD.indexOf(id); return i<0?ORD.length-2.5:i; }; return mods.sort((x,y)=>r(x.id)-r(y.id)).map(m=>[m.id,m.label]); }
   let left=mods.slice(),moved=true; while(left.length&&moved){ moved=false; left=left.filter(m=>{ const i=m.after?base.findIndex(t=>t[0]===m.after):-2; if(i>=0){ base.splice(i+1,0,[m.id,m.label]); moved=true; return false; } if(i===-2){ tail.push([m.id,m.label]); moved=true; return false; } return true; }); }
   left.forEach(m=>tail.push([m.id,m.label]));
-  if(mode!=='corpus'){ const last=base.length&&/rep$/.test(base[base.length-1][0])?base.pop():null; return base.concat(tail,last?[last]:[]); }
+  if(mode!=='corpus'){ const last=base.length&&/rep$/.test(base[base.length-1][0])?base.pop():null, all=base.concat(tail,last?[last]:[]), ov=all.findIndex(t=>/^overview-/.test(t[0])); if(ov>0) all.unshift(all.splice(ov,1)[0]); return all; }
   return base.length?base.concat(tail):tail; }
 const modCall=(m,fn,...a)=>{ try{ return m[fn]&&m[fn](...a); }catch(err){ console.error('module '+m.id,err); return fn==='render'||fn==='report'?'<div class="sheet"><p class="muted">تعذّر عرض هذا القسم.</p></div>':undefined; } };
 const TABS_T=[['sum','الملخص'],['ins','التقييم والتوصيات'],['data','البيانات'],['qual','الجودة'],['res','النتائج'],['rel','العلاقات'],['reli','الثبات'],['comp','الامتثال'],['rep','التقرير']];
@@ -525,7 +541,7 @@ function insights(){ const st=[],wk=[],df=[],ac=[],cn=[],q=A.q,sc=A.scales,add=(
   items.forEach(it=>{ const ev=`المتوسط ${f(it.m)} من ${it.c.hi}، أعلى خيارين ${pc(it.top,0)}، أدنى خيارين ${pc(it.bot,0)}، n = ${it.n}`;
     if(it.p>=.68&&it.top>=.55) add(st,`«${it.c.name}» بند قوي`,ev);
     else if(it.p<.5||it.bot>=.3) add(wk,`«${it.c.name}» بند ضعيف`,ev); });
-  if(A.nps){ const n=A.nps,ev=`NPS = ${f(n.score,0)}، فترة الثقة 95% من ${f(n.lo,0)} إلى ${f(n.hi,0)}، n = ${n.n}`; if(n.lo>0) add(st,'صافي نقاط الترويج موجب بثقة',ev); else if(n.hi<0) add(wk,'صافي نقاط الترويج سالب بثقة',ev); else add(cn,'صافي نقاط الترويج لا يختلف عن الصفر بثقة كافية',ev); }
+  if(A.nps){ const n=A.nps,ev=`صافي نقاط الترويج = ${f(n.score,0)}، فترة الثقة 95% من ${f(n.lo,0)} إلى ${f(n.hi,0)}، n = ${n.n}`; if(n.lo>0) add(st,'صافي نقاط الترويج موجب بثقة',ev); else if(n.hi<0) add(wk,'صافي نقاط الترويج سالب بثقة',ev); else add(cn,'صافي نقاط الترويج لا يختلف عن الصفر بثقة كافية',ev); }
   /* groups that sit below the rest on significant, non-trivial differences */
   const low=new Map(); A.scan.filter(r=>r.padj<.05&&r.detail&&r.detail.kind==='groups'&&r.esL!=='ضئيل').forEach(r=>{ const g=[...r.detail.rows].sort((a,b)=>a.mean-b.mean)[0],k=r.a+'\u0001'+g.g; if(!low.has(k)) low.set(k,{by:r.a,g:g.g,n:g.n,vars:[]}); low.get(k).vars.push(r.b); });
   const lows=[...low.values()].sort((a,b)=>b.vars.length-a.vars.length).filter((l,i,arr)=>l.vars.length>=2||arr[0].vars.length<2);
@@ -572,8 +588,9 @@ const LIB={mammoth:[['vendor/mammoth.browser.min.js','mammoth@1.6.0/mammoth.brow
   pdf:[['vendor/pdf.worker.min.js','pdfjs-dist@3.11.174/build/pdf.worker.min.js'],['vendor/pdf.min.js','pdfjs-dist@3.11.174/build/pdf.min.js']],
   jszip:[['vendor/jszip.min.js','jszip@3.10.1/dist/jszip.min.js']], docx:[['vendor/docx.iife.js','docx@8.5.0/build/index.iife.js']],
   pptx:[['vendor/pptxgen.bundle.js','pptxgenjs@3.12.0/dist/pptxgen.bundle.js']], tesseract:[['vendor/tesseract.min.js','tesseract.js@5.1.1/dist/tesseract.min.js']],
-  xlsx:[['vendor/xlsx.full.min.js','xlsx@0.18.5/dist/xlsx.full.min.js']]};
-const GLOBAL={mammoth:'mammoth',pdf:'pdfjsLib',jszip:'JSZip',docx:'docx',pptx:'PptxGenJS',tesseract:'Tesseract',xlsx:'XLSX'};
+  xlsx:[['vendor/xlsx.full.min.js','xlsx@0.18.5/dist/xlsx.full.min.js']],
+  ai:[['vendor/ai/ort-wasm.js',''],['vendor/ai/transformers.iife.js','']]};
+const GLOBAL={mammoth:'mammoth',pdf:'pdfjsLib',jszip:'JSZip',docx:'docx',pptx:'PptxGenJS',tesseract:'Tesseract',xlsx:'XLSX',ai:'Transformers'};
 const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
 function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
@@ -621,7 +638,7 @@ const FACTS={'تواريخ':new RegExp(`(?<!\\d)\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}(?
   'مبالغ مالية':/[$€£]\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:مليون|مليار|ألف|million|billion))?|\d[\d,]*(?:\.\d+)?\s?(?:مليون|مليار|ألف|million|billion)?\s?(?:ريال(?:اً)?|ر\.س|SAR|USD|دولار|درهم|AED|دينار|جنيه|EUR|يورو|QAR|KWD|EGP)/gi,
   'روابط':/https?:\/\/[^\s<>"')\]]+|www\.[^\s<>"')\]]+/gi};
 const maskV=v=>v.length<=4?'••••':v.slice(0,2)+'•'.repeat(Math.min(8,v.length-4))+v.slice(-2);
-function loadDoc(d){ D=d; D.checks={}; S.mode='doc'; TABS=TABS_D; cur='dsum'; analyzeDoc(); MODS.forEach(m=>modCall(m,'onAnalyzeDoc')); render(); }
+function loadDoc(d){ D=d; D.checks={}; S.mode='doc'; TABS=TABS_D; cur=''; analyzeDoc(); MODS.forEach(m=>modCall(m,'onAnalyzeDoc')); render(); }
 function analyzeDoc(){ const where=b=>b.page?'ص '+b.page:'فقرة '+b.i, paras=D.blocks.filter(b=>b.t==='p'); D.blocks.forEach((b,i)=>b.i=i+1);
   const sents=[]; paras.forEach(b=>b.text.split(/(?<=[.!?؟…])\s+/).forEach(s=>{ const w=tok(s); if(w.length) sents.push({text:s.trim(),w,b}); }));
   const words=sents.reduce((a,s)=>a+s.w.length,0),freq=new Map(); let ar=0;
@@ -720,10 +737,10 @@ function docReport(){ const a=DA,I=a.ins,today=new Date().toISOString().slice(0,
 P.ins=()=>insightsHTML(A.ins,false); Object.assign(P,PD);
 
 /* ============ rendering & events ============ */
-function showTab(){ TABS.forEach(([k])=>{ const p=$('#p-'+k),t=$('#tab-'+k); if(p&&k===cur&&p.dataset.stale){ p.innerHTML=panelHTML(k); delete p.dataset.stale; if(k==='data'&&$('#paste')) $('#paste').value=S.pasted||''; if(k==='rel'&&S.pair&&$('#va')&&$('#va').querySelector(`option[value="${S.pair[0]}"]`)&&$('#vb').querySelector(`option[value="${S.pair[1]}"]`)){ $('#va').value=S.pair[0]; $('#vb').value=S.pair[1]; if(S.hadTest) runTest(); } } if(p) p.hidden=k!==cur; if(t){ t.setAttribute('aria-selected',k===cur); t.tabIndex=k===cur?0:-1; } }); }
+function showTab(){ setTimeout(()=>{ const t=$('#tab-'+cur); if(t&&t.scrollIntoView) t.scrollIntoView({inline:'nearest',block:'nearest'}); },0); TABS.forEach(([k])=>{ const p=$('#p-'+k),t=$('#tab-'+k); if(p&&k===cur&&p.dataset.stale){ p.innerHTML=panelHTML(k); delete p.dataset.stale; if(k==='data'&&$('#paste')) $('#paste').value=S.pasted||''; if(k==='rel'&&S.pair&&$('#va')&&$('#va').querySelector(`option[value="${S.pair[0]}"]`)&&$('#vb').querySelector(`option[value="${S.pair[1]}"]`)){ $('#va').value=S.pair[0]; $('#vb').value=S.pair[1]; if(S.hadTest) runTest(); } } if(p) p.hidden=k!==cur; if(t){ t.setAttribute('aria-selected',k===cur); t.tabIndex=k===cur?0:-1; } }); }
 function panelHTML(k){ if(P[k]) return P[k](); const m=MODS.find(x=>x.id===k); return m?modCall(m,'render'):''; }
 function render(){ if(MB.quiet) return; const act=document.activeElement&&document.activeElement.id, paste=$('#paste')?$('#paste').value:(S.pasted||''), doc=S.mode==='doc';
-  TABS=tabsFor(S.mode||'table'); if(!TABS.length){ $('#tabs').innerHTML=''; $('#panels').innerHTML='<div class="sheet"><p class="muted">هذا العرض غير متاح في هذه النسخة.</p></div>'; return; } if(!TABS.some(t=>t[0]===cur)) cur=TABS[0][0];
+  TABS=tabsFor(S.mode||'table'); if(TABS.length&&!cur) cur=TABS[0][0]; if(!TABS.length){ $('#tabs').innerHTML=''; $('#panels').innerHTML='<div class="sheet"><p class="muted">هذا العرض غير متاح في هذه النسخة.</p></div>'; return; } if(!TABS.some(t=>t[0]===cur)) cur=TABS[0][0];
   const b=$('#banner'); b.hidden=S.mode==='corpus'?!(S.corpus&&S.corpus.sample):!(doc?D.sample:S.sample); b.textContent=S.mode==='corpus'?'تعرض الصفحة الآن ملفات تجريبية مولّدة للعرض. حمّل ملفاتك أو مجلداً لتحليلها.':doc?'تعرض الصفحة الآن مستنداً تجريبياً مكتوباً للعرض. حمّل ملفك لتحليل محتواه.':'تعرض الصفحة الآن بيانات تجريبية مولّدة آلياً (242 استجابة افتراضية). حمّل ملفك لتحليل بياناتك.';
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" id="tab-${k}" data-tab="${k}" aria-controls="p-${k}" aria-selected="${k===cur}">${l}</button>`).join('');
   $('#panels').innerHTML=TABS.map(([k])=>`<section class="panel" role="tabpanel" aria-labelledby="tab-${k}" id="p-${k}" data-stale="1" hidden></section>`).join('');
@@ -754,7 +771,7 @@ document.addEventListener('click',e=>{ const t=e.target.closest('button,[data-ta
   if(id==='btnSample'){ S.pair=null; sampleData(); }
   else if(id==='btnSampleDoc') sampleDoc();
   else if(t.dataset.dtable){ const tb=D.tables[+t.dataset.dtable]; loadTable(tb.rows.map(r=>r.slice()),'جدول '+(+t.dataset.dtable+1)+' من '+D.name); cur='data'; render(); }
-  else if(id==='btnBackDoc'){ S.mode='doc'; cur='dsum'; render(); }
+  else if(id==='btnBackDoc'){ S.mode='doc'; cur=''; render(); }
   else if(id==='btnDq') $('#dqOut').innerHTML=kwic($('#dq').value);
   else if(id==='btnRedact') saveFile('mostabeen-redacted.txt',D.blocks.map(b=>(b.t==='h'?'\n'+'#'.repeat(b.level)+' ':'')+scrub(b.text)).join('\n')+D.tables.map((tb,i)=>'\n\n[جدول '+(i+1)+']\n'+tb.rows.map(r=>r.map(scrub).join('\t')).join('\n')).join(''),'text/plain');
   else if(id==='btnDRep') saveFile('mostabeen-document-report.html','<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(D.name)+'</title><style>'+$('#app-style').textContent+'</style></head><body><div class="wrap" dir="rtl"><div class="paper">'+docReport()+'</div></div></body></html>','text/html');
@@ -798,6 +815,6 @@ document.addEventListener('keydown',e=>{ const t=e.target.closest&&e.target.clos
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq'){ $('#dqOut').innerHTML=kwic(e.target.value); } });
 /*__MODULES__*/
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!window.claude){ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال بالإنترنت. ملفاتك لا تغادر جهازك.'; } }).catch(()=>{}); }
-else if(location.protocol==='file:'){ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='تعمل الآن من ملف محلي دون إنترنت. التعرّف الضوئي على الحروف يحتاج فتح التطبيق من الموقع أو تثبيته مرة واحدة.'; } }
+else if(location.protocol==='file:'){ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='تعمل الآن من ملف محلي دون إنترنت، وكل الميزات متاحة بما فيها التعرّف الضوئي على الحروف.'; } }
 sampleData();
 </script>

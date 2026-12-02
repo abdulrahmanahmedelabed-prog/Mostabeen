@@ -136,8 +136,9 @@
   /* ---------- UI ---------- */
   let sel = [], tg = {}, keys = {}, trim = false, cap = 5, res = null, stale = false;
   const candidates = () => byType('categorical').map(c => ({ c, g: categories(c.raw) })).filter(x => x.g.cats.length >= 2 && x.g.cats.length <= MAX_CATS);
-  const r1 = x => Math.round(x * 10) / 10;
-  const prefill = x => { tg[x.c.name] = x.g.counts.map(k => r1(100 * k / x.g.n)); keys[x.c.name] = x.g.cats.join('\u0001'); };
+  // Two decimals: with 20 categories, rounding each share to one decimal can push the sum outside 100 ± 0.5 and block the default targets.
+  function prefillShares(counts){ const n = counts.reduce((a, b) => a + b, 0); return counts.map(k => Math.round(10000 * k / n) / 100); }
+  const prefill = x => { tg[x.c.name] = prefillShares(x.g.counts); keys[x.c.name] = x.g.cats.join('\u0001'); };
   const num = (x, d = 2) => `<span class="num">${f(x, d)}</span>`;
   const signed = (x, d) => `<span class="num">${x > 0 && +x.toFixed(d) !== 0 ? '+' : ''}${f(x, d)}</span>`;
 
@@ -279,5 +280,5 @@
   });
   // Weights of the current table (mean 1, one per row of S, in row order), or null when none were computed for this table.
   if (typeof MB !== 'undefined' && MB.api) MB.api.weighting = { current: () => res && res.r && res.r.w.length === S.n ? res.r.w.slice() : null };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { rake, weightStats, wMean, wShare, wNps, categories, compare, csvCell, toCSV, checkTargets, normalise };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { prefillShares, rake, weightStats, wMean, wShare, wNps, categories, compare, csvCell, toCSV, checkTargets, normalise };
 })();

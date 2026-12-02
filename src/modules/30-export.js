@@ -27,6 +27,7 @@
   // ctx: { mode, S, D }. The table is stored as loaded (headers + one array per row), plus every manual choice.
   function makePayload(ctx, now){
     const base = { app: 'mostabeen', kind: 'project', version: VERSION, savedAt: now || new Date().toISOString(), mode: ctx.mode === 'doc' ? 'doc' : 'table' };
+    if (ctx.brand && brandUsed(cleanBrand(ctx.brand))) base.brand = cleanBrand(ctx.brand);
     if (base.mode === 'doc') {
       const D = ctx.D, doc = JSON.parse(JSON.stringify(D)), checks = doc.checks || {};
       delete doc.checks;
@@ -48,10 +49,11 @@
   // Accepts the text of a project file or an already parsed object; returns a cleaned payload or throws an Error with an Arabic message.
   function parsePayload(input){
     let p = input;
-    if (typeof input === 'string') { try { p = JSON.parse(input.replace(/^\uFEFF/, '')); } catch (e) { throw new Error('الملف ليس بصيغة JSON سليمة'); } }
+    if (typeof input === 'string') { try { p = JSON.parse(input.replace(/^\uFEFF/, '')); } catch (e) { throw new Error('الملف ليس ملف بيانات سليماً'); } }
     if (!isObj(p) || p.app !== 'mostabeen' || p.kind !== 'project') throw new Error('هذا ليس ملف مشروع من مستبين');
     if (!(p.version >= 1) || p.version > VERSION) throw new Error('ملف المشروع من إصدار أحدث لا يقرؤه هذا الإصدار');
     const out = { app: 'mostabeen', kind: 'project', version: VERSION, savedAt: str(p.savedAt, 40), mode: p.mode === 'doc' ? 'doc' : 'table' };
+    if (isObj(p.brand)) out.brand = cleanBrand(p.brand);
     if (out.mode === 'doc') {
       const d = p.doc;
       if (!isObj(d) || !Array.isArray(d.blocks)) throw new Error('ملف المشروع لا يحتوي مستنداً');
@@ -88,7 +90,10 @@
   const tableRows = p => [p.table.headers.slice()].concat(p.table.rows.map(r => r.slice()));
 
   /* ---------- report model: plain text and numbers taken from the analysis objects ---------- */
-  const insOf = I => ({ cn: (I && I.cn) || [], st: (I && I.st) || [], wk: (I && I.wk) || [], df: (I && I.df) || [], ac: (I && I.ac) || [] });
+  // The core writes «NPS» in some lines; reports show the Arabic name.
+  const arNps = x => String(x == null ? '' : x).replace(/\bNPS\b/g, 'صافي نقاط الترويج');
+  const insL = a => (a || []).map(x => Object.assign({}, x, { t: arNps(x.t), e: arNps(x.e) }));
+  const insOf = I => ({ cn: insL(I && I.cn), st: insL(I && I.st), wk: insL(I && I.wk), df: insL(I && I.df), ac: insL(I && I.ac) });
   // ctx: { S, A, MANUAL, findings: [plain strings], date }
   function tableModel(ctx){
     const { S, A } = ctx, MAN = ctx.MANUAL || [], q = A.q, prob = !!(S.checks && S.checks.prob), m = moe(S.n, S.pop);
@@ -150,7 +155,7 @@
       sub: `تقرير تحليل مستند · ${ctx.date}${D.sample ? ' · مستند تجريبي' : ''}`,
       findings: [], ins: insOf(a.ins), dfTitle: 'الخلل في المستند',
       card: [
-        ['النوع', D.kind + (D.pages ? ' · ' + D.pages + ' صفحة' : '')],
+        ['النوع', ({ Word: 'وورد', PowerPoint: 'باوربوينت', Text: 'نص', HTML: 'صفحة ويب', Excel: 'إكسل' }[D.kind] || D.kind) + (D.pages ? ' · ' + D.pages + ' صفحة' : '')],
         ['الحجم', `${a.words} كلمة · ${a.sents.length} جملة · ${a.paras.length} فقرة`],
         ['البنية', `${a.heads.length} عنوان · ${(D.tables || []).length} جدول`],
         ['وسيط طول الجملة', `${num(a.medS, 0)} كلمة`],
@@ -177,14 +182,27 @@
     status: 'الحالة', s: 'الحالة', e: 'التفصيل', d: 'التفصيل', evidence: 'الدليل', score: 'الدرجة', share: 'الحصة', rel: 'الوزن النسبي', relative: 'الوزن النسبي',
     raw: 'الوزن الخام', importance: 'الأهمية', category: 'الفئة', standard: 'المعيار', clause: 'البند المرجعي', n: 'n', mean: 'المتوسط', p: 'p', r2: 'R²',
     note: 'ملاحظة', level: 'المستوى', method: 'الأسلوب', type: 'النوع', overall: 'الدرجة الكلية', grade: 'التقدير', pass: 'المستوفى', total: 'المجموع',
-    items: 'البنود', rows: 'البنود', checks: 'الفحوص', results: 'النتائج', weights: 'الأوزان', flags: 'المؤشرات', summary: 'الملخص', notes: 'ملاحظات', model: 'النموذج', outcome: 'المتغير التابع', target: 'المتغير التابع' };
+    items: 'البنود', rows: 'البنود', checks: 'الفحوص', results: 'النتائج', weights: 'الأوزان', flags: 'المؤشرات', summary: 'الملخص', notes: 'ملاحظات', model: 'النموذج', outcome: 'المتغير التابع', target: 'المتغير التابع',
+    pool: 'الجمل المرشحة', docs: 'المستندات', doc: 'المستند', sentences: 'الجمل', sentence: 'الجملة', text: 'النص', path: 'المسار', file: 'الملف', files: 'الملفات',
+    keywords: 'الكلمات المفتاحية', keyword: 'الكلمة', themes: 'المواضيع', theme: 'الموضوع', timeline: 'الخط الزمني', dates: 'التواريخ', date: 'التاريخ', terms: 'المصطلحات',
+    term: 'المصطلح', folders: 'المجلدات', folder: 'المجلد', count: 'العدد', freq: 'التكرار', words: 'الكلمات', pages: 'الصفحات', page: 'الصفحة', size: 'الحجم',
+    bytes: 'الحجم بالبايت', kind: 'النوع', value: 'القيمة', values: 'القيم', source: 'المصدر', excerpt: 'المقتطف', id: 'المعرّف', lang: 'اللغة', confidence: 'الثقة',
+    min: 'الأدنى', max: 'الأعلى', sd: 'الانحراف المعياري', median: 'الوسيط', lo: 'الحد الأدنى', hi: 'الحد الأعلى', index: 'المؤشر', band: 'النطاق', rank: 'الترتيب',
+    performance: 'الأداء', quadrant: 'الربع', reason: 'السبب', issue: 'الملاحظة', issues: 'الملاحظات', strengths: 'نقاط القوة', weaknesses: 'نقاط الضعف', gaps: 'الفجوات',
+    action: 'الإجراء', actions: 'الإجراءات', owner: 'المسؤول', due: 'الموعد', finding: 'الملاحظة', findings: 'الملاحظات', rate: 'النسبة', weightedRate: 'النسبة الموزونة',
+    coverage: 'التغطية', domain: 'المجال', requirement: 'المتطلب', reference: 'المرجع', ref: 'المرجع', criterion: 'معيار القبول', critFails: 'معايير غير متحققة',
+    similarity: 'التشابه', jaccard: 'نسبة التشابه', pairs: 'الأزواج', a: 'الأول', b: 'الثاني', hash: 'البصمة', duplicates: 'النسخ المكررة', passages: 'المقاطع',
+    sha256: 'البصمة', width: 'العرض', height: 'الارتفاع', ocr: 'النص الضوئي', exif: 'البيانات الوصفية', gps: 'الموقع', sharpness: 'الحدة', brightness: 'الإضاءة',
+    contrast: 'التباين', noise: 'الضوضاء', alpha: 'ألفا', k: 'عدد البنود', dims: 'الأبعاد', dim: 'البعد', formula: 'الصيغة', caps: 'السقوف', uncapped: 'قبل السقف',
+    url: 'الرابط', links: 'الروابط', images: 'الصور', trackers: 'أدوات التتبع', tables: 'الجداول', rowsCount: 'عدد الصفوف', cols: 'الأعمدة', columns: 'الأعمدة' };
   const KEY_ORDER = ['name', 'item', 't', 'label', 'title', 'status', 's', 'severity', 'degree', 'weight', 'w', 'rel', 'relative', 'raw', 'share', 'score', 'risk', 'importance', 'mean', 'n', 'p', 'category', 'standard', 'clause', 'e', 'd', 'evidence', 'note'];
   const scalar = v => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v));
   const cellish = v => scalar(v) || (Array.isArray(v) && v.length > 0 && v.every(scalar));
   // Other modules may send light formatting markup; only those tags are removed, so text such as "<img …>" from a file name stays visible.
   const unfmt = h => String(h).replace(/<\/?(b|i|u|em|strong|small|span|code|sup|sub|mark|br|a)(\s[^<>]*)?\/?>/gi, '').replace(/&(amp|lt|gt|quot|#39);/g, (_, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[k]));
   const txt = (x, n = 400) => clip(unfmt(Array.isArray(x) ? x.filter(scalar).join('؛ ') : scalar(x) ? String(x) : '').replace(/\s+/g, ' ').trim(), n);
-  const lab = k => LABEL[k] || clip(String(k), 24);
+  // Unknown keys are shown in Arabic when possible: camelCase/snake_case parts are looked up one by one.
+  const lab = k => LABEL[k] || (() => { const parts = String(k).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\s_-]+/).filter(Boolean); const ar = parts.map(x => LABEL[x]); return ar.length && ar.every(Boolean) ? ar.join(' ') : clip(String(k), 24); })();
   function cellOf(k, v){
     if (v == null) return '—';
     if (typeof v === 'boolean') return v ? 'نعم' : 'لا';
@@ -331,6 +349,39 @@
       items: cleanJSON(Array.isArray(d.items) ? d.items : []), cards: cleanJSON(Array.isArray(d.cards) ? d.cards : []), summary: cleanJSON(d.summary === undefined ? null : d.summary), integrity: cleanJSON(integrity || null) };
   }
 
+  /* ---------- report branding: organisation, logo, title, author, date, confidentiality, cover page ---------- */
+  // Saved in the project file and applied to Word, PowerPoint and HTML. The logo is a PNG or JPEG data URL (≤ 1.5 MB).
+  const CONF = ['', 'عام', 'للاستخدام الداخلي', 'سري', 'سري للغاية'];
+  const LOGO_MAX = 2100000;   // characters of the data URL, about 1.5 MB of image
+  const emptyBrand = () => ({ cover: true, org: '', title: '', author: '', date: '', conf: '', logo: null });
+  function cleanBrand(o){
+    const b = emptyBrand(); if (!isObj(o)) return b;
+    const one = (x, n) => str(x, n).replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+    b.cover = o.cover !== false; b.org = one(o.org, 160); b.title = one(o.title, 200); b.author = one(o.author, 160);
+    b.date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : '';
+    b.conf = CONF.includes(o.conf) ? o.conf : '';
+    const L = o.logo;
+    if (isObj(L) && typeof L.data === 'string' && L.data.length <= LOGO_MAX && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(L.data)) {
+      const w = +L.w, h = +L.h;
+      if (w > 0 && h > 0 && w < 20000 && h < 20000) b.logo = { data: L.data, w: Math.round(w), h: Math.round(h) };
+    }
+    return b;
+  }
+  const brandUsed = b => !!(b && (b.org || b.title || b.author || b.date || b.conf || b.logo));
+  // Puts the branding on a report model: the title, the date line and a `brand` block the builders read.
+  function applyBrand(m, raw){
+    const b = cleanBrand(raw); if (!brandUsed(b)) return m;
+    if (b.title) m.title = b.title;
+    if (b.date) m.sub = m.sub.replace(/\d{4}-\d{2}-\d{2}/, b.date);
+    m.brand = b; return m;
+  }
+  const b64bytes = d => { const s64 = d.slice(d.indexOf(',') + 1);
+    if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(s64, 'base64'));
+    const bin = atob(s64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  // Logo box that keeps the aspect ratio inside maxW × maxH (any unit).
+  const fitBox = (L, maxW, maxH) => { const r = Math.min(maxW / L.w, maxH / L.h); return { w: L.w * r, h: L.h * r }; };
+  const coverLines = (m, b) => [b.author ? ['إعداد', b.author] : null, ['التاريخ', b.date || (m.sub.match(/\d{4}-\d{2}-\d{2}/) || [''])[0]], b.conf ? ['التصنيف', b.conf] : null].filter(x => x && x[1]);
+
   /* ---------- Word ---------- */
   // X is the `docx` library object. Returns a docx.Document; the caller packs it (Packer.toBlob / toBuffer).
   function buildDocx(X, m){
@@ -350,7 +401,17 @@
     const pairs = rows => new X.Table({ visuallyRightToLeft: true, width: { size: 100, type: X.WidthType.PERCENTAGE },
       rows: rows.map(([k, v]) => new X.TableRow({ cantSplit: true, children: [cell(k, { bold: true, w: 28 }), cell(v, { w: 72 })] })) });
     const gap = () => para([], { spacing: { before: 0, after: 80 } });
-    const out = [para(run(m.sub, { size: 19, color: '5B6770' })), head(m.title, 1)];
+    const out = [], B = m.brand;
+    if (B && B.cover) {
+      if (B.logo) { const bx = fitBox(B.logo, 220, 110);
+        out.push(para(new X.ImageRun({ data: b64bytes(B.logo.data), transformation: { width: Math.round(bx.w), height: Math.round(bx.h) } }), { alignment: X.AlignmentType.CENTER, spacing: { before: 1200, after: 400 } })); }
+      if (B.org) out.push(para(run(B.org, { bold: true, size: 30, color: '1F3A5F' }), { alignment: X.AlignmentType.CENTER, spacing: { before: B.logo ? 0 : 1800, after: 600 } }));
+      out.push(para(run(m.title, { bold: true, size: 48, color: '1F3A5F' }), { alignment: X.AlignmentType.CENTER, spacing: { before: 600, after: 300 } }));
+      out.push(para(run(m.sub.replace(/ · \d{4}-\d{2}-\d{2}/, ''), { size: 22, color: '5B6770' }), { alignment: X.AlignmentType.CENTER, spacing: { before: 0, after: 1200 } }));
+      coverLines(m, B).forEach(([k, v]) => out.push(para([run(k + ': ', { bold: true, size: 24 }), run(v, { size: 24, ltr: /^[\d-]+$/.test(v) })], { alignment: X.AlignmentType.CENTER, spacing: { before: 0, after: 160 } })));
+      out.push(para([], { pageBreakBefore: true, spacing: { before: 0, after: 0 } }));
+    }
+    out.push(para(run(m.sub, { size: 19, color: '5B6770' })), head(m.title, 1));
     const list = (title, arr, numbered) => { if (arr.length) { out.push(head(title)); arr.forEach((x, i) => out.push(...item(x, numbered ? (i + 1) + '.' : '•'))); } };
     const extra = s => {
       out.push(head(s.title));
@@ -383,22 +444,26 @@
     if (m.comp) out.push(head('الامتثال وحماية البيانات'), para(run(`الجاهزية ${m.comp.pass} من ${m.comp.total}`, { bold: true })), table(compTable(m.comp)), gap());
     out.push(head('حدود التحليل')); m.limits.forEach(t => out.push(bullet(run(t))));
     out.push(para(run(NOTE, { size: 18, color: '5B6770' }), { spacing: { before: 360, after: 0 } }));
-    return new X.Document({ creator: 'مستبين', title: m.title, description: m.sub,
+    return new X.Document({ creator: B && B.author ? B.author : 'مستبين', title: m.title, description: m.sub,
       styles: { default: { document: { run: { font: FONT, size: 22, sizeComplexScript: 22 } } } },
-      sections: [{ properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, children: out }] });
+      sections: [{ properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } }, titlePage: !!(B && B.cover) },
+        headers: B && (B.org || B.conf) ? { default: new X.Header({ children: [para(run([B.org, B.conf].filter(Boolean).join(' · '), { size: 17, color: '5B6770' }), { spacing: { before: 0, after: 0 } })] }), first: new X.Header({ children: [para([])] }) } : undefined,
+        children: out }] });
   }
 
   /* ---------- PowerPoint ---------- */
   // Pptx is the PptxGenJS constructor. Returns the presentation; the caller writes it.
   function buildPptx(Pptx, m){
-    const pres = new Pptx(); pres.layout = 'LAYOUT_WIDE'; pres.rtlMode = true; pres.title = m.title; pres.author = 'مستبين';
+    const pres = new Pptx(), B = m.brand; pres.layout = 'LAYOUT_WIDE'; pres.rtlMode = true; pres.title = m.title; pres.author = B && B.author ? B.author : 'مستبين'; if (B && B.org) pres.company = B.org;
     const W = 13.33, X0 = .6, CW = W - 2 * X0, INK = '1B2733', SOFT = '5B6770', ACC = '1F5FA8';
     const FF = FONTS.includes(m.font) ? m.font : 'Arial', T = { fontFace: FF, rtlMode: true, align: 'right', lang: 'ar-SA', color: INK };
     let count = 0;
     const slide = title => { const s = pres.addSlide(); count++; s.background = { color: 'FFFFFF' };
       s.addShape(pres.ShapeType.rect, { x: W - .18, y: 0, w: .18, h: 7.5, fill: { color: ACC }, line: { color: ACC } });
       s.addText(clip(title, 80), Object.assign({}, T, { x: X0, y: .35, w: CW, h: .8, fontSize: 28, bold: true, valign: 'middle' }));
-      s.addText(String(count), Object.assign({}, T, { x: X0, y: 6.95, w: 1, h: .35, fontSize: 10, color: SOFT, align: 'left', rtlMode: false })); return s; };
+      s.addText(String(count), Object.assign({}, T, { x: X0, y: 6.95, w: 1, h: .35, fontSize: 10, color: SOFT, align: 'left', rtlMode: false }));
+      if (B && (B.org || B.conf)) s.addText([B.org, B.conf].filter(Boolean).join(' · '), Object.assign({}, T, { x: X0 + 1.2, y: 6.95, w: CW - 1.2, h: .35, fontSize: 10, color: SOFT }));
+      return s; };
     const itemRuns = (arr, numbered) => arr.flatMap((x, i) => [
       { text: (numbered ? (i + 1) + '. ' : '') + clip(x.t, 105), options: Object.assign({}, T, { bold: true, fontSize: 15, bullet: numbered ? false : { code: '25A0' }, paraSpaceBefore: 6 }) },
       { text: clip(x.e, 150), options: Object.assign({}, T, { fontSize: 11, color: SOFT, softBreakBefore: true, breakLine: true }) }]);
@@ -411,9 +476,20 @@
       s.addTable([row(t.head, true)].concat(t.rows.map(r => row(r, false))), Object.assign({ x: X0, y: 1.4, w: CW, colW: cw, border: { type: 'solid', pt: .5, color: 'C5CCD3' }, margin: [3, 6, 3, 6], autoPage: false }, o.pos)); };
 
     const s0 = pres.addSlide(); count++; s0.background = { color: '14304F' };
-    s0.addText(clip(m.title, 120), Object.assign({}, T, { x: .8, y: 2.3, w: W - 1.6, h: 1.8, fontSize: 40, bold: true, color: 'FFFFFF', valign: 'middle', fit: 'shrink' }));
-    s0.addText(m.sub, Object.assign({}, T, { x: .8, y: 4.2, w: W - 1.6, h: .6, fontSize: 18, color: 'C9D6E4' }));
-    s0.addText('أُنشئ آلياً بأداة مستبين', Object.assign({}, T, { x: .8, y: 6.5, w: W - 1.6, h: .4, fontSize: 12, color: 'C9D6E4' }));
+    if (B && B.cover) {
+      // Branded cover: white background so any logo stays legible.
+      s0.background = { color: 'FFFFFF' }; s0.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: W, h: .25, fill: { color: '14304F' }, line: { color: '14304F' } });
+      if (B.logo) { const bx = fitBox(B.logo, 3, 1.4); s0.addImage({ data: B.logo.data.replace(/^data:/, ''), x: (W - bx.w) / 2, y: .6, w: bx.w, h: bx.h }); }
+      if (B.org) s0.addText(clip(B.org, 120), Object.assign({}, T, { x: .8, y: 2.1, w: W - 1.6, h: .6, fontSize: 22, bold: true, color: '14304F', align: 'center' }));
+      s0.addText(clip(m.title, 120), Object.assign({}, T, { x: .8, y: 2.8, w: W - 1.6, h: 1.5, fontSize: 38, bold: true, color: INK, align: 'center', valign: 'middle', fit: 'shrink' }));
+      s0.addText(m.sub.replace(/ · \d{4}-\d{2}-\d{2}/, ''), Object.assign({}, T, { x: .8, y: 4.35, w: W - 1.6, h: .5, fontSize: 16, color: SOFT, align: 'center' }));
+      s0.addText(coverLines(m, B).map(([k, v]) => k + ': ' + v).join('   ·   '), Object.assign({}, T, { x: .8, y: 5.2, w: W - 1.6, h: .5, fontSize: 15, color: INK, align: 'center' }));
+      if (B.conf) s0.addText(B.conf, Object.assign({}, T, { x: .8, y: 6.5, w: W - 1.6, h: .45, fontSize: 14, bold: true, color: 'B3402A', align: 'center' }));
+    } else {
+      s0.addText(clip(m.title, 120), Object.assign({}, T, { x: .8, y: 2.3, w: W - 1.6, h: 1.8, fontSize: 40, bold: true, color: 'FFFFFF', valign: 'middle', fit: 'shrink' }));
+      s0.addText(m.sub, Object.assign({}, T, { x: .8, y: 4.2, w: W - 1.6, h: .6, fontSize: 18, color: 'C9D6E4' }));
+      s0.addText(B && B.org ? B.org : 'أُنشئ آلياً بأداة مستبين', Object.assign({}, T, { x: .8, y: 6.5, w: W - 1.6, h: .4, fontSize: 12, color: 'C9D6E4' }));
+    }
 
     if (m.kind === 'doc') {
       const s = slide('بطاقة المستند'), half = m.kw ? CW * .46 : CW;
@@ -424,7 +500,7 @@
       if (sec.pairs.length) { none(s, sec.pairs.slice(0, 6).map(([k, v]) => k + ': ' + v).join(' · '), { x: X0, y, w: CW, h: .5, fontSize: 14, color: INK }); y += .6; }
       const t = sec.tables[0];
       if (t) { const rows = t.table.rows.slice(0, MAX_SLIDE_ROWS); table(s, Object.assign({}, t.table, { rows }), { clip: 70, fontSize: 10.5, pos: { y } });
-        const more = t.table.rows.length > rows.length ? `يعرض الجدول ${rows.length} من ${t.table.rows.length} صفاً؛ التفاصيل كاملة في تقرير Word.` : sec.intro;
+        const more = t.table.rows.length > rows.length ? `يعرض الجدول ${rows.length} من ${t.table.rows.length} صفاً؛ التفاصيل كاملة في تقرير وورد.` : sec.intro;
         if (more) none(s, more, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 11 }); }
       else if (sec.bullets.length) bullets(s, sec.bullets.slice(0, 7), { x: X0, y, w: CW, h: 6.6 - y, fontSize: 15 });
       else if (sec.intro) none(s, sec.intro, { x: X0, y, w: CW, h: .5 }); };
@@ -432,7 +508,7 @@
       const k = slide('أبرز النتائج'); bullets(k, m.findings.slice(0, 6), { x: X0, y: 1.35, w: CW, h: 5.4, fontSize: 16 });
       const f = slide('الملفات'), rows = m.files.rows.slice(0, MAX_SLIDE_ROWS);
       if (rows.length) { table(f, Object.assign({}, m.files, { rows }), { clip: 60, fontSize: 11 });
-        if (m.files.rows.length > rows.length) none(f, `يعرض الجدول ${rows.length} من ${m.files.rows.length} ملفاً؛ القائمة كاملة في تقرير Word.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
+        if (m.files.rows.length > rows.length) none(f, `يعرض الجدول ${rows.length} من ${m.files.rows.length} ملفاً؛ القائمة كاملة في تقرير وورد.`, { x: X0, y: 6.45, w: CW, h: .4, fontSize: 12 }); }
       else none(f, 'لا توجد ملفات محلّلة.', { x: X0, y: 1.4, w: CW, h: .6 });
       (m.extra || []).forEach(extraSlide);
       bullets(slide('حدود التحليل'), m.limits.slice(0, 8), { x: X0, y: 1.35, w: CW, h: 5.2, fontSize: 15 });
@@ -455,7 +531,7 @@
       if (m.items) { const c = m.items.chart, s = slide(c.title + (c.partial ? ' · أعلى ستة وأدنى ستة' : ''));
         s.addChart(pres.ChartType.bar, [{ name: 'المتوسط', labels: c.labels, values: c.values }], { x: X0, y: 1.3, w: CW, h: 5.5, barDir: 'bar', catAxisOrientation: 'maxMin', chartColors: [ACC], showLegend: false, showValue: true, dataLabelFormatCode: '0.00', dataLabelFontSize: 10, catAxisLabelFontFace: FF, catAxisLabelFontSize: 11, valAxisLabelFontSize: 10, valAxisMinVal: 0, valAxisMaxVal: c.max }); }
       if (m.nps) { const n = m.nps, s = slide('صافي نقاط الترويج');
-        s.addChart(pres.ChartType.doughnut, [{ name: 'NPS', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: FF, legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
+        s.addChart(pres.ChartType.doughnut, [{ name: 'صافي نقاط الترويج', labels: ['المروّجون (9–10)', 'المحايدون (7–8)', 'المنتقدون (0–6)'], values: [n.p, n.pa, n.d].map(v => +(100 * v).toFixed(1)) }], { x: X0, y: 1.3, w: CW * .55, h: 5.5, holeSize: 55, chartColors: ['1E7B4F', 'A9B4BF', 'B3402A'], showLegend: true, legendPos: 'b', legendFontFace: FF, legendFontSize: 12, showPercent: true, showValue: false, dataLabelColor: 'FFFFFF', dataLabelFontSize: 12 });
         s.addText(num(n.score, 0), Object.assign({}, T, { x: X0 + CW * .58, y: 2.2, w: CW * .42, h: 1.3, fontSize: 66, bold: true, color: ACC, align: 'center', rtlMode: false }));
         s.addText(`فترة الثقة 95%: من ${num(n.lo, 0)} إلى ${num(n.hi, 0)} · n = ${n.n}`, Object.assign({}, T, { x: X0 + CW * .58, y: 3.6, w: CW * .42, h: .5, fontSize: 14, color: SOFT, align: 'center' }));
         s.addText(clip(n.name, 120), Object.assign({}, T, { x: X0 + CW * .58, y: 4.2, w: CW * .42, h: 1, fontSize: 13, color: SOFT, align: 'center', valign: 'top' })); }
@@ -474,11 +550,53 @@
     return pres;
   }
 
+  /* ---------- HTML (one self-contained file: styles and logo inline, no script, no external request) ---------- */
+  const H = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function buildHtml(m){
+    const B = m.brand, o = [];
+    const tbl = t => `<table><thead><tr>${t.head.map(h => `<th>${H(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map((v, j) => `<td${t.ltr.includes(j) ? ' dir="ltr" class="n"' : ''}>${H(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    const pairs = rows => tbl({ head: ['البند', 'القيمة'], ltr: [], rows });
+    const list = (title, arr, numbered) => { if (arr.length) o.push(`<h2>${H(title)}</h2><${numbered ? 'ol' : 'ul'}>${arr.map(x => `<li><b>${H(x.t)}</b><br><small>${H(x.e)}</small></li>`).join('')}</${numbered ? 'ol' : 'ul'}>`); };
+    const bullets = arr => `<ul>${arr.map(t => `<li>${H(t)}</li>`).join('')}</ul>`;
+    if (B && B.cover) o.push(`<section class="cover">${B.logo ? `<img class="logo" src="${H(B.logo.data)}" alt="${H(B.org || 'الشعار')}">` : ''}${B.org ? `<p class="org">${H(B.org)}</p>` : ''}
+      <h1>${H(m.title)}</h1><p class="muted">${H(m.sub.replace(/ · \d{4}-\d{2}-\d{2}/, ''))}</p>${coverLines(m, B).map(([k, v]) => `<p><b>${H(k)}:</b> ${H(v)}</p>`).join('')}${B.conf ? `<p class="conf">${H(B.conf)}</p>` : ''}</section>`);
+    o.push(`<p class="muted">${H(m.sub)}</p><h1>${H(m.title)}</h1>`);
+    if (m.kind === 'doc') o.push('<h2>بطاقة المستند</h2>' + pairs(m.card));
+    if (m.findings.length) o.push('<h2>الملخص التنفيذي</h2>' + bullets(m.findings));
+    if (m.kind === 'corpus') o.push('<h2>الملفات</h2>' + (m.files.rows.length ? tbl(m.files) : '<p>لا توجد ملفات محلّلة.</p>'));
+    list('الاستنتاجات', m.ins.cn); list('نقاط القوة', m.ins.st); list('نقاط الضعف', m.ins.wk); list(m.dfTitle, m.ins.df); list('التطوير المطلوب، مرتباً بالأولوية', m.ins.ac, true);
+    if (m.kind === 'table') {
+      o.push('<h2>المنهجية والإفصاح</h2>' + pairs(m.method));
+      if (m.items) o.push('<h2>نتائج بنود المقياس</h2>' + tbl(m.items.table));
+      if (m.nps) o.push('<h2>صافي نقاط الترويج</h2>' + pairs([['السؤال', m.nps.name], ['صافي نقاط الترويج', `${num(m.nps.score, 0)} (فترة الثقة 95%: ${num(m.nps.lo, 0)} إلى ${num(m.nps.hi, 0)})`], ['المروّجون (9–10)', pct(m.nps.p)], ['المحايدون (7–8)', pct(m.nps.pa)], ['المنتقدون (0–6)', pct(m.nps.d)], ['عدد المجيبين', String(m.nps.n)]]));
+      if (m.rel) o.push(`<h2>ثبات المقياس</h2><p dir="ltr">${H(m.rel.line)}</p>` + tbl(m.rel.table));
+      o.push('<h2>الفروق الدالة</h2>' + (m.sig.count ? `<p>بقيت ${m.sig.count} من ${m.sig.total} مقارنة دالة بعد تصحيح المقارنات المتعددة.</p>` + tbl(m.sig.table) : `<p>لم تبقَ أي مقارنة دالة بعد التصحيح (${m.sig.total} مقارنة).</p>`));
+    } else if (m.kind === 'doc') {
+      if (m.keyS.length) o.push('<h2>جمل مفتاحية</h2>' + bullets(m.keyS));
+      o.push('<h2>الأرقام والتواريخ المستخرجة</h2>' + (m.facts.table.rows.length ? tbl(m.facts.table) : '<p>لم يُرصد شيء.</p>'));
+    }
+    (m.extra || []).forEach(x => { o.push(`<h2>${H(x.title)}</h2>${x.intro ? `<p class="muted">${H(x.intro)}</p>` : ''}${x.pairs.length ? pairs(x.pairs) : ''}${x.tables.map(t => (t.caption ? `<h3>${H(t.caption)}</h3>` : '') + tbl(t.table)).join('')}${x.bullets.length ? bullets(x.bullets) : ''}`); });
+    if (m.comp) o.push(`<h2>الامتثال وحماية البيانات</h2><p><b>الجاهزية ${m.comp.pass} من ${m.comp.total}</b></p>` + tbl(compTable(m.comp)));
+    o.push('<h2>حدود التحليل</h2>' + bullets(m.limits) + `<p class="muted small">${H(NOTE)}</p>`);
+    const band = B && (B.org || B.conf) ? `<div class="band">${H([B.org, B.conf].filter(Boolean).join(' · '))}</div>` : '';
+    return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>${H(m.title)}</title><style>
+:root{--ink:#1b2733;--soft:#5b6770;--line:#c5ccd3;--bg:#fff;--head:#e8eef4;--acc:#1f3a5f}
+@media (prefers-color-scheme:dark){:root{--ink:#e6edf3;--soft:#9aa7b2;--line:#3a4652;--bg:#12181e;--head:#1d2731;--acc:#9cc3ec}}
+body{margin:0 auto;max-width:960px;padding:24px 16px;font-family:${H(m.font || 'Arial')},Tahoma,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7}
+h1,h2,h3{color:var(--acc)}table{border-collapse:collapse;width:100%;margin:8px 0 16px;display:block;overflow-x:auto}th,td{border:1px solid var(--line);padding:4px 8px;text-align:right;vertical-align:top}
+th{background:var(--head)}td.n{text-align:left}.muted{color:var(--soft)}.small{font-size:.85em}.band{color:var(--soft);font-size:.85em;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:12px}
+.cover{text-align:center;min-height:80vh;display:flex;flex-direction:column;justify-content:center;border-bottom:2px solid var(--line);margin-bottom:24px;break-after:page}
+.cover .logo{max-width:240px;max-height:120px;margin:0 auto 24px;object-fit:contain}.org{font-size:1.4em;font-weight:bold}.conf{color:#b3402a;font-weight:bold;margin-top:24px}
+@media print{.band{position:running(h)}}
+</style></head><body>${band}${o.join('\n')}</body></html>`;
+  }
+
   /* ================= browser side ================= */
   const inDoc = () => S.mode === 'doc';
   const inCorpus = () => S.mode === 'corpus';
   const today = () => new Date().toISOString().slice(0, 10);
-  let font = 'Arial';
+  let font = 'Arial', brand = emptyBrand();
   // Calls another module defensively: a missing module gives null, a failing one is named in the report.
   async function ask(name, fn, failed){
     try { const r = fn(); return r && typeof r.then === 'function' ? await r : (r === undefined ? null : r); }
@@ -502,10 +620,10 @@
     return { data, integrity, failed };
   }
   async function model(){
-    if (inCorpus()) { const c = await corpusData(); return Object.assign(corpusModel({ data: c.data, integrity: c.integrity, failed: c.failed, date: today() }), { font }); }
-    const m = inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain), date: today() });
+    if (inCorpus()) { const c = await corpusData(); return applyBrand(Object.assign(corpusModel({ data: c.data, integrity: c.integrity, failed: c.failed, date: today() }), { font }), brand); }
+    const m = inDoc() ? docModel({ D, DA, DOC_MANUAL, date: today() }) : tableModel({ S, A, MANUAL, findings: findings().map(plain).map(x => x.replace(/\bNPS\b/g, 'صافي نقاط الترويج')), date: today() });
     m.extra = await gatherExtras(); m.font = font;
-    return m;
+    return applyBrand(m, brand);
   }
   async function lib(k){
     if (!window[LIBS[k]]) await MB.lib(k);
@@ -523,6 +641,7 @@
         if (!c.data) { toast('لا توجد نتائج ملفات متعددة لتصديرها'); return; }
         await saveFile(stem + '.json', JSON.stringify(corpusPayload(c.data, c.integrity), null, 1), 'application/json'); return;
       }
+      if (kind === 'html') { await saveFile(stem + '.html', buildHtml(await model()), 'text/html'); return; }
       let L;
       try { L = await lib(kind); } catch (e) { toast('تعذّر تحميل مكتبة التصدير من مجلد التطبيق (vendor). تأكد أن المجلد كامل بجانب الصفحة'); return; }
       const m = await model();
@@ -533,8 +652,9 @@
   }
 
   /* ---------- project: save and restore ---------- */
-  const current = () => ({ mode: S.mode, S, D });
+  const current = () => ({ mode: S.mode, S, D, brand });
   function applyPayload(p){
+    if (p.brand) brand = cleanBrand(p.brand);
     if (p.mode === 'doc') {
       loadDoc(p.doc); D.checks = Object.assign({}, p.checks); analyzeDoc(); render();
       return true;
@@ -592,7 +712,8 @@
       .catch(() => { store.ok = false; refresh(); });
   }
   const isSample = () => inDoc() ? !!(D && D.sample) : !!S.sample;
-  const signature = () => inDoc() ? JSON.stringify(D.checks) : JSON.stringify([S.cols.map(c => c.type), S.rel && [...S.rel], S.qi && [...S.qi], S.pop, S.checks, S.title]);
+  const brandSig = () => JSON.stringify(Object.assign({}, brand, { logo: brand.logo ? brand.logo.data.length + ':' + brand.logo.data.slice(-40) : null }));
+  const signature = () => brandSig() + (inDoc() ? JSON.stringify(D.checks) : JSON.stringify([S.cols.map(c => c.type), S.rel && [...S.rel], S.qi && [...S.qi], S.pop, S.checks, S.title]));
   // Runs on a slow timer while autosave is on: saves only when the data object or a manual choice has changed.
   function tick(force){
     if (!store.on || store.ok === false) return;
@@ -640,17 +761,44 @@
   const fontSel = id => `<label for="${id}">خط الملفين: <select id="${id}">${FONTS.map(x => `<option value="${x}"${x === font ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`;
   const extrasNote = () => { const api = (typeof MB !== 'undefined' && MB.api) || {}, have = [['score', 'بطاقة التقييم'], ['integrity', 'مؤشرات السلامة'], ['weights', 'أوزان البنود والخطر'], ['audit', 'نتائج قائمة التدقيق'], ['models', 'الأوزان النسبية']].filter(([k]) => api[k]).map(x => x[1]);
     return have.length ? `ويضيف الملفان عند توفرها: ${have.join('، ')}.` : 'لا تتوفر في هذه النسخة أقسام إضافية (بطاقة التقييم، مؤشرات السلامة، الأوزان، التدقيق).'; };
+  // Branding form. px is the id prefix of the panel ('export' or 'cexport'); values live in `brand` and are saved with the project.
+  function brandView(px){
+    const b = brand, inp = (k, lbl, ph, type) => `<label for="${px}-b-${k}" class="small" style="display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 200px">${lbl}<input type="${type || 'text'}" id="${px}-b-${k}" value="${esc(b[k])}" placeholder="${esc(ph || '')}" maxlength="200" style="width:100%;box-sizing:border-box"></label>`;
+    return `<div class="sheet"><header><h2>هوية التقرير</h2><span class="muted small">تظهر في تقرير وورد وعرض باوربوينت وتقرير صفحة الويب وتُحفظ في ملف المشروع</span></header>
+      <div class="row" style="gap:10px;align-items:flex-end">${inp('org', 'اسم الجهة', 'مثال: إدارة الموارد البشرية')}${inp('title', 'عنوان التقرير', (inCorpus() ? 'تقرير الملفات المتعددة' : inDoc() ? String(D && D.name || '') : S.title || 'تقرير الاستبانة'))}</div>
+      <div class="row" style="gap:10px;align-items:flex-end;margin-top:8px">${inp('author', 'إعداد', 'اسم المعدّ أو الفريق')}${inp('date', 'تاريخ التقرير', '', 'date')}
+        <label for="${px}-b-conf" class="small" style="display:flex;flex-direction:column;gap:4px;flex:1 1 160px">درجة السرية<select id="${px}-b-conf">${CONF.map(c => `<option value="${c}"${c === b.conf ? ' selected' : ''}>${c || 'بلا تصنيف'}</option>`).join('')}</select></label></div>
+      <div class="row" style="gap:10px;margin-top:10px;align-items:center">
+        ${b.logo ? `<img src="${b.logo.data}" alt="الشعار" id="${px}-b-preview" style="max-height:48px;max-width:140px;object-fit:contain;background:#fff;border-radius:4px;padding:2px">` : '<span class="muted small">لا يوجد شعار</span>'}
+        <button id="${px}-b-pick">${b.logo ? 'غيّر الشعار' : 'أضف شعاراً (PNG أو JPEG)'}</button>${b.logo ? `<button id="${px}-b-drop">أزل الشعار</button>` : ''}
+        <input type="file" id="${px}-b-file" accept="image/png,image/jpeg" hidden aria-label="ملف الشعار">
+        <label for="${px}-b-cover" class="small"><input type="checkbox" id="${px}-b-cover"${b.cover ? ' checked' : ''}> صفحة غلاف</label></div>
+      <p class="muted small" style="margin-top:8px">الشعار يُضمَّن داخل الملفات نفسها (حتى 1.5 ميغابايت). درجة السرية تُطبع على الغلاف وفي رأس كل صفحة أو شريحة، وهي تسمية فقط لا تحمي الملف ولا تشفّره. إن تركت العنوان أو التاريخ فارغاً يُستخدم عنوان التحليل وتاريخ اليوم.</p></div>`;
+  }
+  function readLogo(file){
+    if (!file) return;
+    if (!/^image\/(png|jpeg)$/.test(file.type)) { toast('الشعار يجب أن يكون صورة PNG أو JPEG'); return; }
+    if (file.size > 1.5 * 1024 * 1024) { toast('حجم الشعار أكبر من 1.5 ميغابايت'); return; }
+    const fr = new FileReader();
+    fr.onerror = () => toast('تعذّرت قراءة صورة الشعار');
+    fr.onload = () => { const im = new Image();
+      im.onload = () => { const c = cleanBrand(Object.assign({}, brand, { logo: { data: String(fr.result), w: im.naturalWidth, h: im.naturalHeight } }));
+        if (!c.logo) { toast('تعذّرت قراءة صورة الشعار'); return; } brand = c; refresh(); };
+      im.onerror = () => toast('ملف الشعار ليس صورة صالحة'); im.src = String(fr.result); };
+    fr.readAsDataURL(file);
+  }
   function cview(){
     const api = (typeof MB !== 'undefined' && MB.api) || {}, has = !!(api.corpus && typeof api.corpus.current === 'function');
     const dis = working || !has ? ' disabled' : '', lbl = (k, t) => working === k ? 'جارٍ تجهيز الملف…' : t;
-    return `<div class="sheet"><header><h2>تصدير تقرير الملفات المتعددة</h2><span class="muted small">Word وPowerPoint وJSON</span></header>
+    return `<div class="sheet"><header><h2>تصدير تقرير الملفات المتعددة</h2><span class="muted small">تقرير وورد وعرض باوربوينت وتقرير صفحة ويب وملف بيانات</span></header>
       ${has ? '' : '<p class="muted">تحليل الملفات المتعددة غير متاح في هذه النسخة، فلا يوجد ما يُصدَّر.</p>'}
-      <div class="row"><button id="cexport-docx" class="primary"${dis}>${lbl('docx', 'تنزيل تقرير Word (.docx)')}</button>
-      <button id="cexport-pptx"${dis}>${lbl('pptx', 'تنزيل عرض PowerPoint (.pptx)')}</button>
-      <button id="cexport-json"${dis}>${lbl('json', 'تنزيل النتائج (.json)')}</button></div>
+      <div class="row"><button id="cexport-docx" class="primary"${dis}>${lbl('docx', 'تنزيل تقرير وورد')}</button>
+      <button id="cexport-pptx"${dis}>${lbl('pptx', 'تنزيل عرض باوربوينت')}</button>
+      <button id="cexport-html"${dis}>${lbl('html', 'تنزيل تقرير صفحة ويب')}</button>
+      <button id="cexport-json"${dis}>${lbl('json', 'تنزيل النتائج (ملف بيانات)')}</button></div>
       <div class="row" style="margin-top:10px">${fontSel('cexport-font')}</div>
       <p class="small" style="margin-top:10px">يتضمن التقرير: قائمة الملفات بنوعها ودرجتها وتقديرها وأشد نقطة ضعف فيها، والبطاقة الإجمالية، ومؤشرات السلامة عند توفرها، وحدود التحليل.</p>
-      <p class="muted small">يُبنى على جهازك دون إنترنت. ملف JSON يحمل النتائج والبطاقات فقط دون البيانات الخام، لكن أسماء الملفات والأدلة المقتبسة قد تكشف معلومات شخصية: راجعه قبل مشاركته. الخط ${font} يجب أن يكون مثبتاً على جهاز القارئ.</p></div>`;
+      <p class="muted small">يُبنى على جهازك دون إنترنت. ملف البيانات يحمل النتائج والبطاقات فقط دون البيانات الخام، لكن أسماء الملفات والأدلة المقتبسة قد تكشف معلومات شخصية: راجعه قبل مشاركته. الخط ${font} يجب أن يكون مثبتاً على جهاز القارئ.</p></div>${brandView('cexport')}`;
   }
   function view(){
     if (inCorpus()) return cview();
@@ -672,13 +820,15 @@
           <div class="row" style="margin-top:10px"><button id="export-restore" class="primary">استعادة الجلسة المحفوظة</button><button id="export-forget">حذف الجلسة المحفوظة</button></div>`
           : '<p class="small muted">لا توجد جلسة محفوظة على هذا الجهاز.</p>'}`;
     return `<div class="sheet"><header><h2>تصدير التقرير</h2><span class="muted small">${doc ? 'تقرير المستند' : 'تقرير الاستبانة'}</span></header>
-      <div class="row"><button id="export-docx" class="primary"${working ? ' disabled' : ''}>${working === 'docx' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير Word (.docx)'}</button>
-      <button id="export-pptx"${working ? ' disabled' : ''}>${working === 'pptx' ? 'جارٍ تجهيز الملف…' : 'تنزيل عرض PowerPoint (.pptx)'}</button></div>
+      <div class="row"><button id="export-docx" class="primary"${working ? ' disabled' : ''}>${working === 'docx' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير وورد'}</button>
+      <button id="export-pptx"${working ? ' disabled' : ''}>${working === 'pptx' ? 'جارٍ تجهيز الملف…' : 'تنزيل عرض باوربوينت'}</button>
+      <button id="export-html"${working ? ' disabled' : ''}>${working === 'html' ? 'جارٍ تجهيز الملف…' : 'تنزيل تقرير صفحة ويب'}</button></div>
       <div class="row" style="margin-top:10px">${fontSel('export-font')}</div>
-      <p class="small" style="margin-top:10px">يتضمن ملف Word: ${contents} عرض PowerPoint موجز، وفيه ${doc ? 'رسم بياني لأكثر المفردات تكراراً' : 'رسم بياني لمتوسطات البنود وآخر لصافي نقاط الترويج عند وجودهما'}.</p>
-      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. يعمل دون إنترنت. ملف Word جداول ونص بلا رسوم، ولا يشمل الترجيح. ${extrasNote()} الخط ${font}، وهو مثبت عادةً في Windows وmacOS، ويعتمد الشكل النهائي على خطوط جهاز القارئ. راجع الملف قبل إرساله.</p></div>
+      <p class="small" style="margin-top:10px">يتضمن تقرير وورد: ${contents} عرض باوربوينت موجز، وفيه ${doc ? 'رسم بياني لأكثر المفردات تكراراً' : 'رسم بياني لمتوسطات البنود وآخر لصافي نقاط الترويج عند وجودهما'}.</p>
+      <p class="muted small">يُبنى الملفان على جهازك من الأرقام المحسوبة، ولا تُرسل بياناتك إلى أي خادم. يعمل دون إنترنت. تقرير وورد جداول ونص بلا رسوم، ولا يشمل الترجيح. ${extrasNote()} الخط ${font}، وهو مثبت عادةً في نظامَي ويندوز وماك، ويعتمد الشكل النهائي على خطوط جهاز القارئ. راجع الملف قبل إرساله. تقرير صفحة الويب ملف واحد يُفتح في أي متصفح دون إنترنت، بالمحتوى نفسه لتقرير وورد.</p></div>
+    ${brandView('export')}
     <div class="sheet"><header><h2>ملف المشروع</h2><span class="muted small">لمتابعة العمل لاحقاً أو على جهاز آخر</span></header>
-      <p>يحفظ ملف المشروع ${what}، ومعه ${doc ? 'ما أكّدته في قائمة الامتثال' : 'أنواع الأعمدة التي عدّلتها، وبنود الثبات، والمعرّفات شبه المباشرة، وحجم المجتمع، وعنوان التقرير، وما أكّدته في قائمة الامتثال'}.</p>
+      <p>يحفظ ملف المشروع ${what}، ومعه هوية التقرير، و${doc ? 'ما أكّدته في قائمة الامتثال' : 'أنواع الأعمدة التي عدّلتها، وبنود الثبات، والمعرّفات شبه المباشرة، وحجم المجتمع، وعنوان التقرير، وما أكّدته في قائمة الامتثال'}.</p>
       <div class="check"><span class="pill warn">تنبيه</span><div><b>ملف المشروع يحتوي البيانات الخام كما هي، ومنها أي بيانات شخصية.</b><br><small class="muted">${found} عامله كما تعامل الملف الأصلي: لا ترسله لغير المخوّلين، واحذفه عند انتهاء الحاجة.</small></div></div>
       <div class="row" style="margin-top:10px"><label for="export-ack"><input type="checkbox" id="export-ack"${ack ? ' checked' : ''}> أعلم أن الملف يحتوي البيانات الخام</label></div>
       <div class="row" style="margin-top:10px"><button id="export-save" class="primary">حفظ المشروع</button><button id="export-open">فتح مشروع</button>
@@ -686,13 +836,16 @@
       <p class="muted small" style="margin-top:10px">فتح مشروع يستبدل ما في الصفحة الآن. يُعاد التحليل من البيانات عند الفتح، فلا تُحفظ النتائج نفسها. لا يُحفظ ما ضُبط داخل التبويبات الإضافية (مثل النماذج أو الترجيح)، ولا أوراق ملف Excel الأخرى.</p></div>
     <div class="sheet"><header><h2>الحفظ التلقائي على هذا الجهاز</h2><span class="muted small">اختياري، ومتوقف ما لم تفعّله</span></header>
       ${auto}
-      <p class="muted small" style="margin-top:10px">تُحفظ نسخة واحدة في تخزين هذا المتصفح (IndexedDB) وتحتوي البيانات الخام نفسها. لا تفعّله على جهاز مشترك. قد يمسح المتصفح هذا التخزين دون إنذار، فلا تعتمد عليه بديلاً عن ملف المشروع.</p></div>`;
+      <p class="muted small" style="margin-top:10px">تُحفظ نسخة واحدة في قاعدة التخزين الداخلية لهذا المتصفح وتحتوي البيانات الخام نفسها. لا تفعّله على جهاز مشترك. قد يمسح المتصفح هذا التخزين دون إنذار، فلا تعتمد عليه بديلاً عن ملف المشروع.</p></div>`;
   }
   function click(t){
     if (!t || !t.id || !/^c?export-/.test(t.id)) return false;
     if (t.id === 'cexport-docx') exportFile('docx');
     else if (t.id === 'cexport-pptx') exportFile('pptx');
     else if (t.id === 'cexport-json') exportFile('json');
+    else if (t.id === 'cexport-html' || t.id === 'export-html') exportFile('html');
+    else if (/^c?export-b-pick$/.test(t.id)) document.getElementById(t.id.replace(/pick$/, 'file')).click();
+    else if (/^c?export-b-drop$/.test(t.id)) { brand.logo = null; refresh(); }
     else if (t.id === 'export-docx') exportFile('docx');
     else if (t.id === 'export-pptx') exportFile('pptx');
     else if (t.id === 'export-save') saveProject();
@@ -706,6 +859,9 @@
     if (!t || !t.id || !/^c?export-/.test(t.id)) return false;
     if (t.id === 'export-font' || t.id === 'cexport-font') { font = FONTS.includes(t.value) ? t.value : 'Arial'; refresh(); }
     else if (t.id === 'export-ack') ack = t.checked;
+    else if (/^c?export-b-(org|title|author|date|conf)$/.test(t.id)) { const k = t.id.replace(/^c?export-b-/, ''); brand = Object.assign(cleanBrand(Object.assign({}, brand, { [k]: t.value })), { logo: brand.logo }); }
+    else if (/^c?export-b-cover$/.test(t.id)) brand.cover = t.checked;
+    else if (/^c?export-b-file$/.test(t.id)) { const fl = t.files && t.files[0]; t.value = ''; readLogo(fl); }
     else if (t.id === 'export-auto') setAuto(t.checked);
     else if (t.id === 'export-file') { const fl = t.files && t.files[0]; t.value = ''; if (fl) openProject(fl); }
     else return false;
@@ -715,5 +871,5 @@
   addModule({ id: 'dexport', label: 'التصدير والحفظ', mode: 'doc', after: 'drep', render: view });
   addModule({ id: 'cexport', label: 'التصدير', mode: 'corpus', render: view, click, change });
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { VERSION, LIBS, FONTS, extrasModel, cardSections, integritySection, genericSection, corpusModel, corpusPayload, makePayload, parsePayload, tableRows, tableModel, docModel, buildDocx, buildPptx, plain, clip };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { CONF, cleanBrand, applyBrand, buildHtml, VERSION, LIBS, FONTS, extrasModel, cardSections, integritySection, genericSection, corpusModel, corpusPayload, makePayload, parsePayload, tableRows, tableModel, docModel, buildDocx, buildPptx, plain, clip };
 })();

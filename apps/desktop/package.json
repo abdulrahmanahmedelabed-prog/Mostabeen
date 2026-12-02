@@ -1,0 +1,40 @@
+{
+  "name": "mostabeen-desktop",
+  "productName": "مستبين",
+  "version": "1.0.0",
+  "private": true,
+  "description": "مستبين: تحليل الملفات والاستبانات والمستندات والصور على جهازك دون إنترنت",
+  "author": "Mostabeen",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable nsis --x64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "37.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "io.github.mostabeen",
+    "productName": "مستبين",
+    "executableName": "Mostabeen",
+    "copyright": "MIT",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "net-policy.js", "icon.png", "package.json", "www/**/*"],
+    "asar": true,
+    "win": { "icon": "build/icon.ico" },
+    "portable": { "artifactName": "Mostabeen-${version}-portable.exe" },
+    "nsis": {
+      "artifactName": "Mostabeen-${version}-setup.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": ["ar_SA"],
+      "language": "1025",
+      "shortcutName": "مستبين"
+    },
+    "linux": { "icon": "build/icon.png", "category": "Office", "artifactName": "Mostabeen-${version}-x86_64.AppImage" }
+  }
+}

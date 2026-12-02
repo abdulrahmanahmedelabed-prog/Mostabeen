@@ -1,2 +1,6 @@
 node_modules/
 build/
+vendor/ai/transformers.iife.js
+vendor/ai/ort-wasm.js
+vendor/ocr/
+vendor/ai/worker-src.js

@@ -1,0 +1,277 @@
+{
+ "generated": "node tools/sbom.js",
+ "components": [
+  {
+   "file": "vendor/ai/VERSION.json",
+   "package": "see vendor/LICENSES",
+   "version": "",
+   "licence": "",
+   "bytes": 130,
+   "sha256": "2b35a8a1a3d44a922e9c42a4ff90a2c96767d9b6071843a1df7dae5da8d26270"
+  },
+  {
+   "file": "vendor/ai/ort-wasm.js",
+   "package": "see vendor/LICENSES",
+   "version": "",
+   "licence": "",
+   "bytes": 8833634,
+   "sha256": "96eb477aac8c35a1a49cacaa1047b5da429a5131e16f9a56e56948af946916b1"
+  },
+  {
+   "file": "vendor/ai/transformers.iife.js",
+   "package": "see vendor/LICENSES",
+   "version": "",
+   "licence": "",
+   "bytes": 588128,
+   "sha256": "caf1166cd7e3cbe8b2d8d45836331b3661e2ebc683c1724c2e45d95f4e332da4"
+  },
+  {
+   "file": "vendor/docx.iife.js",
+   "package": "docx",
+   "version": "8.5.0",
+   "licence": "docx.txt",
+   "bytes": 742296,
+   "sha256": "a2b5f69f1620f628db520cb4e57c51ec0548ad6d6ed2c1af3abb552a35d25357"
+  },
+  {
+   "file": "vendor/fonts.css",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 4646,
+   "sha256": "0e09358721d1f00f6a1d82b46d4a25162c164ec3f8f3e9d7a6c2f722c0734765"
+  },
+  {
+   "file": "vendor/fonts/alexandria-arabic-500-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 13040,
+   "sha256": "376f66859ed36d83fb43bd1ca8b0a89bd1ebe88002b1abc35917a6baa61263bb"
+  },
+  {
+   "file": "vendor/fonts/alexandria-arabic-700-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 13224,
+   "sha256": "dce0b86c40a96ffbeedbe24d2ea6e358749b6590fe1e016a109558e8240c90c7"
+  },
+  {
+   "file": "vendor/fonts/alexandria-arabic-800-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 13092,
+   "sha256": "cde4d421c4fef8b983740b42fad009beb3b39680e2446437c8f4787053a6e300"
+  },
+  {
+   "file": "vendor/fonts/alexandria-latin-500-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 13160,
+   "sha256": "6c5f18eb6c680061135d9d417d13d8f142edc0779ee6c7635b5e85eb664b9cde"
+  },
+  {
+   "file": "vendor/fonts/alexandria-latin-700-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 13220,
+   "sha256": "b9162e96620b03b5da49fa6d5c0b68834942659481d7be10dbff7895b38da3bc"
+  },
+  {
+   "file": "vendor/fonts/alexandria-latin-800-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 13092,
+   "sha256": "16c668298056f66f596e29be7ae326e832c4632eda6720e8d25a67d9a4dac8f1"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-mono-latin-400-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 14708,
+   "sha256": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-mono-latin-500-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 14888,
+   "sha256": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 42848,
+   "sha256": "6010e7fd0dce5d527583951750728cbe3c895efbd16aa0f809ab8c824878c9d8"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 45296,
+   "sha256": "90aef64fea9794f232332e907d45810ab268d1a11721340025eba2a2cdb36d5c"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 45688,
+   "sha256": "16734a5adb27b0f363e566cbbeacec480da0dc0baa19c8f0053251c2e2bc0eac"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 19164,
+   "sha256": "9ed8dcb02e6c7246de4c120295fafa39a7bb73085f4951a4524a07dc911069f2"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-sans-arabic-latin-500-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 20088,
+   "sha256": "be6a3b2e37f3ad67aa822a55ce356d28c416331c97530a1ec076c2118240ca2d"
+  },
+  {
+   "file": "vendor/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2",
+   "package": "@fontsource (IBM Plex Sans Arabic, Alexandria, IBM Plex Mono)",
+   "version": "5.3.0",
+   "licence": "fontsource",
+   "bytes": 20500,
+   "sha256": "63f4757271e403f7baec0862f284ffaa4560ea6096ba9fe8bc6e585ca656e724"
+  },
+  {
+   "file": "vendor/jszip.min.js",
+   "package": "jszip",
+   "version": "3.10.1",
+   "licence": "jszip.txt",
+   "bytes": 97630,
+   "sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e"
+  },
+  {
+   "file": "vendor/mammoth.browser.min.js",
+   "package": "mammoth",
+   "version": "1.6.0",
+   "licence": "mammoth.txt",
+   "bytes": 642759,
+   "sha256": "596ef52239e52d8ee3cee10b2ee4a72596abf900d0e4f468593f956e9f1809b0"
+  },
+  {
+   "file": "vendor/ocr/ara.js",
+   "package": "see vendor/LICENSES",
+   "version": "",
+   "licence": "",
+   "bytes": 2215921,
+   "sha256": "51cccb4810b96a1b22bd30154a9d20e0d5d3e5aa175e847d2379bf39664bee9f"
+  },
+  {
+   "file": "vendor/ocr/eng.js",
+   "package": "see vendor/LICENSES",
+   "version": "",
+   "licence": "",
+   "bytes": 3937209,
+   "sha256": "36c6895bb977089cb3c37511031d49be7a2536f9d10fef6b02bcfd9e98641774"
+  },
+  {
+   "file": "vendor/ocr/worker.js",
+   "package": "see vendor/LICENSES",
+   "version": "",
+   "licence": "",
+   "bytes": 4065853,
+   "sha256": "dee3737e5bba0bc65f59675c56e18ef1650d735252f1642cf31bb1a96f247cef"
+  },
+  {
+   "file": "vendor/pdf.min.js",
+   "package": "pdfjs-dist",
+   "version": "3.11.174",
+   "licence": "pdfjs-dist.txt",
+   "bytes": 320004,
+   "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946"
+  },
+  {
+   "file": "vendor/pdf.worker.min.js",
+   "package": "pdfjs-dist",
+   "version": "3.11.174",
+   "licence": "pdfjs-dist.txt",
+   "bytes": 1087212,
+   "sha256": "feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b"
+  },
+  {
+   "file": "vendor/pptxgen.bundle.js",
+   "package": "pptxgenjs",
+   "version": "3.12.0",
+   "licence": "pptxgenjs.txt",
+   "bytes": 477529,
+   "sha256": "cd078ca9e91c6f9e061ee0a3c310d6ff157c3a71b1dea7f40fd53818017266ff"
+  },
+  {
+   "file": "vendor/tessdata/ara.traineddata.gz",
+   "package": "tessdata_best (via @tesseract.js-data)",
+   "version": "4.0.0",
+   "licence": "tessdata.txt",
+   "bytes": 1661906,
+   "sha256": "f4746c44b02342dd5b3d4f0198000f47d7c49f1a229e63e0f436c0592dcd9639"
+  },
+  {
+   "file": "vendor/tessdata/eng.traineddata.gz",
+   "package": "tessdata_best (via @tesseract.js-data)",
+   "version": "4.0.0",
+   "licence": "tessdata.txt",
+   "bytes": 2952873,
+   "sha256": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+  },
+  {
+   "file": "vendor/tesseract-core-lstm.wasm.js",
+   "package": "tesseract.js-core",
+   "version": "5.1.1",
+   "licence": "tesseract.js-core.txt",
+   "bytes": 3938277,
+   "sha256": "8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa"
+  },
+  {
+   "file": "vendor/tesseract-core-simd-lstm.wasm.js",
+   "package": "tesseract.js-core",
+   "version": "5.1.1",
+   "licence": "tesseract.js-core.txt",
+   "bytes": 3938657,
+   "sha256": "ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf"
+  },
+  {
+   "file": "vendor/tesseract.min.js",
+   "package": "tesseract.js",
+   "version": "5.1.1",
+   "licence": "tesseract.js.txt",
+   "bytes": 66695,
+   "sha256": "a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8"
+  },
+  {
+   "file": "vendor/tesseract.worker.min.js",
+   "package": "tesseract.js",
+   "version": "5.1.1",
+   "licence": "tesseract.js.txt",
+   "bytes": 123724,
+   "sha256": "aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc"
+  },
+  {
+   "file": "vendor/xlsx.full.min.js",
+   "package": "xlsx (SheetJS)",
+   "version": "0.18.5",
+   "licence": "xlsx.txt",
+   "bytes": 881727,
+   "sha256": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99"
+  }
+ ]
+}
