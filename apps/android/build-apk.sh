@@ -17,10 +17,16 @@ npx cap sync android
 (cd android && ./gradlew --no-daemon assembleRelease)
 BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
 U=android/app/build/outputs/apk/release/app-release-unsigned.apk
-KS="${RUNNER_TEMP:-/tmp}/throwaway.jks"
-rm -f "$KS"; keytool -genkeypair -keystore "$KS" -storepass throwaway -keypass throwaway -alias mostabeen -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Mostabeen CI throwaway" >/dev/null 2>&1
+# A fixed key (repository secrets ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASS) lets a new APK install over the old one and keep its data.
+# Without the secrets a throwaway key is generated, and users must uninstall before updating.
+KS="${RUNNER_TEMP:-/tmp}/release.jks"; rm -f "$KS"
+if [ -n "$ANDROID_KEYSTORE_B64" ] && [ -n "$ANDROID_KEYSTORE_PASS" ]; then
+  printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$KS"; KP="$ANDROID_KEYSTORE_PASS"
+else
+  KP=throwaway; keytool -genkeypair -keystore "$KS" -storepass "$KP" -keypass "$KP" -alias mostabeen -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Mostabeen CI throwaway" >/dev/null 2>&1
+fi
 "$BT/zipalign" -f -p 4 "$U" aligned.apk
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:throwaway --ks-key-alias mostabeen --out mostabeen.apk aligned.apk
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$KP" --ks-key-alias mostabeen --out mostabeen.apk aligned.apk
 "$BT/apksigner" verify --print-certs mostabeen.apk | head -3
 rm -f aligned.apk "$KS"
 ls -la mostabeen.apk

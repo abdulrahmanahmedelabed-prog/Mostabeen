@@ -59,6 +59,9 @@ jobs:
           path: apps
       - run: cd apps && npm ci --no-audit --no-fund
       - name: Build and sign the APK (release build, throwaway key generated in this job)
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: sh apps/android/build-apk.sh
       - run: mv apps/android/mostabeen.apk Mostabeen.apk && ls -la Mostabeen.apk
       - uses: actions/upload-artifact@v4

@@ -10,12 +10,12 @@
   const CATALOG = {
     ner: { id: 'Xenova/bert-base-multilingual-cased-ner-hrl', task: 'token-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'AFL-3.0 (Davlan/bert-base-multilingual-cased-ner-hrl)', ar: 'نموذج كشف الأسماء والجهات والأماكن (bert متعدد اللغات)' },
     embed: { id: 'Xenova/multilingual-e5-small', task: 'feature-extraction', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'MIT (intfloat/multilingual-e5-small)', ar: 'نموذج تضمين الجمل للبحث الدلالي والتشابه (e5 متعدد اللغات)' },
-    sentiment: { id: 'Xenova/distilbert-base-multilingual-cased-sentiments-student', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (lxyuan/distilbert-base-multilingual-cased-sentiments-student)', ar: 'مصنِّف المشاعر السريع (distilbert متعدد اللغات)' },
-    llmLight: { id: 'onnx-community/gemma-3-1b-it-ONNX', task: 'text-generation', dtype: 'q4', rep: 1.1, files: [...BASE, 'generation_config.json', 'onnx/model_q4.onnx', 'onnx/model_q4.onnx_data'], licence: 'Gemma Terms of Use (google/gemma-3-1b-it)', ar: 'النموذج اللغوي الخفيف (Gemma 3، مليار معامل)' },
+    sentiment: { id: 'onnx-community/twitter-xlm-roberta-base-sentiment-ONNX', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'cardiffnlp/twitter-xlm-roberta-base-sentiment (no licence stated on the model card; XLM-R base is MIT)', ar: 'مصنِّف المشاعر (XLM-R متعدد اللغات، مدرَّب على تغريدات عربية وغيرها)' },
+    llmLight: { id: 'onnx-community/gemma-3-1b-it-ONNX', task: 'text-generation', dtype: 'int8', ext: false, rep: 1.1, files: [...BASE, 'generation_config.json', 'onnx/model_int8.onnx'], licence: 'Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms (google/gemma-3-1b-it)', ar: 'النموذج اللغوي الخفيف (Gemma 3، مليار معامل)' },
     llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', gpuOnly: true, dtype: 'q4f16', files: [...BASE, 'generation_config.json', 'onnx/model_q4f16.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (Qwen2.5، 1.5 مليار معامل)' },
   };
   // Measured download sizes in bytes (Hugging Face, 2026-12). Used for the UI before anything is downloaded.
-  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 138876347, llmLight: 519137612, llmFull: 1228920126 };
+  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 296371093, llmLight: 879782400, llmFull: 1228920126 };
   // Packs: GitHub release assets must stay under 2 GB each, so the 1.5B model travels in its own pack.
   const PACKS = { light: ['ner', 'embed', 'sentiment', 'llmLight'], full: ['llmFull'] };
   const PACK_ROOT = 'ai-models';
@@ -219,9 +219,9 @@
     async function load(id, a){
       await init(); if (pipes[a.kind]) return { device: pipes[a.kind].device };
       const prog = p => { if (p && p.status === 'progress' && p.total) postMessage({ type: 'progress', id, loaded: p.loaded, total: p.total }); };
-      let dev = a.device, p;
-      try { p = await T.pipeline(a.task, a.model, { device: dev, dtype: a.dtype, progress_callback: prog }); }
-      catch (e) { if (dev !== 'webgpu' || a.noFallback) throw e; dev = 'wasm'; p = await T.pipeline(a.task, a.model, { device: 'wasm', dtype: a.dtype, progress_callback: prog }); }
+      let dev = a.device, p; const x = a.ext != null ? { use_external_data_format: a.ext } : {};
+      try { p = await T.pipeline(a.task, a.model, { device: dev, dtype: a.dtype, progress_callback: prog, ...x }); }
+      catch (e) { if (dev !== 'webgpu' || a.noFallback) throw e; dev = 'wasm'; p = await T.pipeline(a.task, a.model, { device: 'wasm', dtype: a.dtype, progress_callback: prog, ...x }); }
       pipes[a.kind] = { p, device: dev }; return { device: dev };
     }
     const ops = {
@@ -297,7 +297,7 @@
       const dev = R.force === 'wasm' || c.wasmOnly ? 'wasm' : (await gpuOK()) ? 'webgpu' : 'wasm';
       if (c.gpuOnly && dev !== 'webgpu') throw Object.assign(new Error('needs webgpu'), { ar: `${c.ar} يحتاج معالج رسوميات عبر WebGPU؛ لا يتسع في ذاكرة WASM. اختر المستوى الخفيف على هذا الجهاز.` });
       busy(`جارٍ تحميل ${c.ar} (${dev === 'webgpu' ? 'معالج الرسوميات' : 'المعالج المركزي'})…`);
-      const r = await call('load', { kind, task: c.task, model: c.id, dtype: c.dtype, device: dev, noFallback: !!c.gpuOnly }, { onProgress: p => busy(`جارٍ قراءة ${c.ar}: ${Math.round(100 * p.loaded / p.total)}%`) });
+      const r = await call('load', { kind, task: c.task, model: c.id, dtype: c.dtype, ext: c.ext, device: dev, noFallback: !!c.gpuOnly }, { onProgress: p => busy(`جارٍ قراءة ${c.ar}: ${Math.round(100 * p.loaded / p.total)}%`) });
       R.device = r.device; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0, device: r.device });
       R.pipes[kind] = true; return kind;
     })().finally(() => { delete R.loading[kind]; }));
@@ -357,7 +357,7 @@
     const top = retrieve(vq, vp, opts.k || 4), minSim = opts.minSim != null ? opts.minSim : 0.75;
     if (!top.length || top[0].score < minSim) return { answer: null, refused: true, reason: `لم يُعثر على مقطع قريب من السؤال (أعلى تشابه ${top[0] ? top[0].score.toFixed(2) : '—'} أقل من ${minSim})`, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     const ctx = top.map(t => ps[t.i]); const out = await generate(askPrompt(question, ctx), opts.max || 160);
-    const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = out.includes(REFUSAL) && cites.length === 0;
+    const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = /لا\s*(?:توجد|يوجد)\s*(?:أي\s*)?إجابة|ليست? (?:الإجابة )?موجودة/.test(out);
     const citations = cites.map(id => { const p = ctx.find(x => x.id === id); return { id, text: p.text, source: p.source, page: p.page }; });
     if (refusedByModel || !cites.length) return { answer: null, refused: true, reason: refusedByModel ? 'النموذج لم يجد الإجابة في المقاطع المسترجعة' : 'الإجابة لم تستشهد بأي مقطع فرُفضت', raw: out, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     return { answer: stripCites(out), raw: out, refused: false, citations, grounded: overlap(stripCites(out), citations.map(c => c.text)), retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };

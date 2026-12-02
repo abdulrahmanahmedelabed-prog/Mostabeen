@@ -4,6 +4,7 @@
 Usage: python3 tools/convert-models.py <out_dir> <task> <repo_id> [<task> <repo_id> ...]
    task: seq-cls | token-cls        (needs: pip install torch "optimum[onnxruntime]" transformers onnx)"""
 import sys, os, shutil
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 from pathlib import Path
 from transformers import AutoTokenizer
 from optimum.onnxruntime import ORTModelForSequenceClassification, ORTModelForTokenClassification, ORTQuantizer
