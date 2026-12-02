@@ -814,6 +814,109 @@ document.addEventListener('drop',e=>{ if(!(e.target.closest&&e.target.closest('#
 const tip=$('#tip'); document.addEventListener('mousemove',e=>{ const t=e.target.closest&&e.target.closest('[data-tip]'); if(!t){ tip.hidden=true; return; } tip.textContent=t.dataset.tip; tip.hidden=false; const w=tip.offsetWidth; tip.style.left=Math.max(6,Math.min(innerWidth-w-6,e.clientX-w/2))+'px'; tip.style.top=(e.clientY+16)+'px'; });
 document.addEventListener('keydown',e=>{ const t=e.target.closest&&e.target.closest('[role=tab]'); if(!t||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')) return; const i=TABS.findIndex(x=>x[0]===cur),j=(i+(e.key==='ArrowLeft'?1:-1)+TABS.length)%TABS.length; cur=TABS[j][0]; showTab(); $('#tab-'+cur).focus(); e.preventDefault(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq'){ $('#dqOut').innerHTML=kwic(e.target.value); } });
+/* ---- module: 05-native.js ---- */
+// Native bridges for the packaged apps (apps/android = Capacitor APK, apps/desktop = Electron EXE).
+// On the web nothing changes: saveFile keeps its original behaviour unless window.Capacitor is present.
+// Android (Capacitor): downloads are written with @capacitor/filesystem and offered through the share sheet,
+// the folder button is replaced by a note (Android has no folder picker in WebView), the hardware back button
+// returns from an opened file to the file collection / previous tab before leaving the app.
+(function(){
+  const EXT_OK = /\.(txt|json|md|csv|html|svg|pdf|xlsx|docx|pptx|zip|png)$/i;
+  // Safe file name for the device: no path separators or control characters, keeps Arabic letters.
+  function safeName(n){
+    let s = String(n == null ? '' : n).replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, '-').replace(/^[.\s-]+|[\s.]+$/g, '').slice(0, 120);
+    if (!s) s = 'mostabeen-file';
+    if (!EXT_OK.test(s)) s += '.txt';
+    return s;
+  }
+  // Any saveFile payload (string, Blob, ArrayBuffer, typed array) -> Uint8Array.
+  async function toBytes(data){
+    if (data == null) return new Uint8Array(0);
+    if (typeof data === 'string') return new TextEncoder().encode(data);
+    if (data instanceof Uint8Array) return data;
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    if (typeof data.arrayBuffer === 'function') return new Uint8Array(await data.arrayBuffer());
+    return new TextEncoder().encode(String(data));
+  }
+  function b64(bytes){
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  // Which screen the back button should lead to: 'corpus' (close an opened file of a collection),
+  // 'doc' (leave a sub-view of a document), a previous tab id, or 'exit'.
+  function backTarget(st){
+    if (st.corpusBack) return 'corpus';
+    if (st.docBack) return 'doc';
+    const h = st.history || [];
+    for (let i = h.length - 2; i >= 0; i--) if (h[i] !== h[h.length - 1] && (!st.tabs || st.tabs.includes(h[i]))) return { tab: h[i], keep: i + 1 };
+    return 'exit';
+  }
+
+  const cap = () => (typeof window !== 'undefined' && window.Capacitor) || null;
+  const isAndroid = () => { const c = cap(); return !!(c && (c.getPlatform ? c.getPlatform() === 'android' : c.isNativePlatform && c.isNativePlatform())); };
+  const plugins = {};
+  function plugin(name){
+    const c = cap(); if (!c) return null;
+    if (plugins[name]) return plugins[name];
+    return plugins[name] = (c.Plugins && c.Plugins[name]) || (c.registerPlugin ? c.registerPlugin(name) : null);
+  }
+  const say = m => { try { toast(m); } catch (e) {} };
+
+  async function nativeSave(filename, data){
+    const Fs = plugin('Filesystem'), Share = plugin('Share');
+    if (!Fs) { say('تعذّر الحفظ: مكوّن الملفات غير متاح في هذا التطبيق'); return; }
+    const name = safeName(filename), path = 'Mostabeen/' + name, b = b64(await toBytes(data));
+    let res = null, where = 'المستندات/Mostabeen';
+    try { res = await Fs.writeFile({ path, data: b, directory: 'DOCUMENTS', recursive: true }); }
+    catch (e) { // Some Android versions refuse the shared Documents folder: keep a copy in the app's own storage.
+      try { res = await Fs.writeFile({ path, data: b, directory: 'CACHE', recursive: true }); where = 'ذاكرة التطبيق المؤقتة'; }
+      catch (e2) { say('تعذّر حفظ الملف على الجهاز'); return; } }
+    say('حُفظ «' + name + '» في ' + where + '. اختر تطبيقاً لفتحه أو مشاركته.');
+    if (Share && res && res.uri) { try { await Share.share({ title: name, files: [res.uri], dialogTitle: 'افتح الملف أو شاركه' }); } catch (e) { /* the user closed the share sheet */ } }
+  }
+
+  // Wrap the core saveFile once, at load; the original stays in use on the web and in the desktop app.
+  if (typeof window !== 'undefined' && typeof saveFile === 'function' && !saveFile.mbNative) {
+    const orig = saveFile;
+    const wrapped = async function(filename, data, mime){ if (isAndroid()) return nativeSave(filename, data); return orig(filename, data, mime); };
+    wrapped.mbNative = true; wrapped.original = orig;
+    try { saveFile = wrapped; } catch (e) { /* core changed: leave the web behaviour */ }
+  }
+
+  const hist = [];
+  function initAndroid(){
+    if (!isAndroid()) return;
+    document.documentElement.classList.add('mb-android');
+    const fb = document.getElementById('btnFolder');
+    if (fb && !document.getElementById('native-folder-note')) {
+      fb.hidden = true;
+      const n = document.createElement('span'); n.id = 'native-folder-note'; n.className = 'small muted';
+      n.textContent = 'رفع مجلد كامل غير متاح على أندرويد: اضغط المجلد في ملف ZIP ثم حمّله عبر «حمّل ملفات».';
+      fb.after(n);
+    }
+    // Android's picker filters by MIME type; extension lists (.csv, .docx …) can hide every file, so allow all and let the app decide.
+    const fi = document.getElementById('file'); if (fi) fi.removeAttribute('accept');
+    document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[id^="tab-"]'); if (t) { const id = t.id.slice(4); if (hist[hist.length - 1] !== id) hist.push(id); if (hist.length > 50) hist.shift(); } }, true);
+    const App = plugin('App');
+    if (App && App.addListener) App.addListener('backButton', () => {
+      const cb = document.getElementById('corpus-back'), db = document.getElementById('btnBackDoc');
+      const tabs = [...document.querySelectorAll('[id^="tab-"]')].map(x => x.id.slice(4));
+      const r = backTarget({ corpusBack: !!cb, docBack: !!db && !db.hidden && db.offsetParent !== null, history: hist, tabs });
+      if (r === 'corpus') { hist.length = 0; cb.click(); }
+      else if (r === 'doc') db.click();
+      else if (r && r.tab) { hist.length = r.keep; MB.goTab(r.tab); }
+      else App.exitApp();
+    });
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAndroid); else setTimeout(initAndroid, 0);
+  }
+  if (typeof MB !== 'undefined' && MB.api) MB.api.native = { isAndroid, save: nativeSave };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { safeName, toBytes, b64, backTarget, nativeSave, _plugins: plugins };
+})();
+
 /* ---- module: 10-ingest.js ---- */
 // تهيئة الملف: cleans the raw rows before the core types them.
 // (1) multi-row headers (Qualtrics 3 rows, SurveyMonkey 2 rows) -> one header row
@@ -4789,7 +4892,8 @@ details p{margin:8px 0}
   const SEV_L = { 1: 'طفيف', 2: 'منخفض', 3: 'متوسط', 4: 'مرتفع', 5: 'حرج' };
   const ST_L = { c: 'مطابق', p: 'مطابق جزئياً', n: 'غير مطابق', na: 'لا ينطبق', u: 'لم يُفحص' };
   const METHODS = ['مراجعة مستندات', 'مقابلة', 'ملاحظة ميدانية', 'عيّنة', 'اختبار فني'];
-  const GRADES = [['A', .9, 'ممتاز'], ['B', .8, 'جيد جداً'], ['C', .7, 'جيد'], ['D', .6, 'مقبول'], ['E', 0, 'ضعيف']];
+  // Same grade scale as the scorecard (64-scorecard.js) so a letter means the same thing on every tab.
+  const GRADES = [['A', .85, 'ممتاز'], ['B', .7, 'جيد'], ['C', .55, 'مقبول'], ['D', .4, 'ضعيف'], ['E', 0, 'حرج']];
 
   /* ---- requirement extraction ---- */
   const AR_MODAL = /(^|[^\p{L}])(يجب|يلزم|يلتزم|تلتزم|يتعين|تتعين|يشترط|تشترط|يراعي|تراعي|لا يجوز|لا يحق|يمنع|تمنع|يحظر|تحظر|ممنوع|محظور)(?!\p{L})/u;
@@ -8419,12 +8523,12 @@ ${body}${appendix}</main></body></html>`;
   const CATALOG = {
     ner: { id: 'Xenova/bert-base-multilingual-cased-ner-hrl', task: 'token-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'AFL-3.0 (Davlan/bert-base-multilingual-cased-ner-hrl)', ar: 'نموذج كشف الأسماء والجهات والأماكن (bert متعدد اللغات)' },
     embed: { id: 'Xenova/multilingual-e5-small', task: 'feature-extraction', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'MIT (intfloat/multilingual-e5-small)', ar: 'نموذج تضمين الجمل للبحث الدلالي والتشابه (e5 متعدد اللغات)' },
-    sentiment: { id: 'Xenova/distilbert-base-multilingual-cased-sentiments-student', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (lxyuan/distilbert-base-multilingual-cased-sentiments-student)', ar: 'مصنِّف المشاعر السريع (distilbert متعدد اللغات)' },
-    llmLight: { id: 'onnx-community/Qwen2.5-0.5B-Instruct', task: 'text-generation', dtype: 'q8', files: [...BASE, 'generation_config.json', 'onnx/model_quantized.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-0.5B-Instruct)', ar: 'النموذج اللغوي الخفيف (Qwen2.5، 0.5 مليار معامل)' },
-    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', dtype: 'q4f16', files: [...BASE, 'generation_config.json', 'onnx/model_q4f16.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (Qwen2.5، 1.5 مليار معامل)' },
+    sentiment: { id: 'onnx-community/twitter-xlm-roberta-base-sentiment-ONNX', task: 'text-classification', dtype: 'q8', files: [...BASE, 'onnx/model_quantized.onnx'], licence: 'cardiffnlp/twitter-xlm-roberta-base-sentiment (no licence stated on the model card; XLM-R base is MIT)', ar: 'مصنِّف المشاعر (XLM-R متعدد اللغات، مدرَّب على تغريدات عربية وغيرها)' },
+    llmLight: { id: 'onnx-community/gemma-3-1b-it-ONNX', task: 'text-generation', dtype: 'int8', ext: false, rep: 1.1, files: [...BASE, 'generation_config.json', 'onnx/model_int8.onnx'], licence: 'Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms (google/gemma-3-1b-it)', ar: 'النموذج اللغوي الخفيف (Gemma 3، مليار معامل)' },
+    llmFull: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', task: 'text-generation', gpuOnly: true, dtype: 'q4f16', files: [...BASE, 'generation_config.json', 'onnx/model_q4f16.onnx'], licence: 'Apache-2.0 (Qwen/Qwen2.5-1.5B-Instruct)', ar: 'النموذج اللغوي الكامل (Qwen2.5، 1.5 مليار معامل)' },
   };
   // Measured download sizes in bytes (Hugging Face, 2026-12). Used for the UI before anything is downloaded.
-  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 138876347, llmLight: 519137612, llmFull: 1228920126 };
+  const SIZES = { ner: 181416484, embed: 135392183, sentiment: 296371093, llmLight: 879782400, llmFull: 1228920126 };
   // Packs: GitHub release assets must stay under 2 GB each, so the 1.5B model travels in its own pack.
   const PACKS = { light: ['ner', 'embed', 'sentiment', 'llmLight'], full: ['llmFull'] };
   const PACK_ROOT = 'ai-models';
@@ -8551,8 +8655,14 @@ ${body}${appendix}</main></body></html>`;
   const stripCites = t => String(t || '').replace(/[\[(（【]\s*(?:[A-Za-z]+\d+[\s,،;؛و]*)+[\])）】]/g, '').replace(/\s+([.،؛])/g, '$1').trim();
   // Bullet list of the LLM -> [{text, cites, supported}]
   function parseBullets(out, valid){
-    return String(out || '').split(/\n+/).map(l => l.replace(/^\s*(?:[-*•·]|\d+[.)-])\s*/, '').trim()).filter(l => l.length > 3)
+    return String(out || '').split(/\n+/).map(l => l.replace(/\*\*/g, '').replace(/^\s*(?:[-*•·]|\d+[.)-])\s*/, '').replace(/^(?:ال)?نقطة\s*\d*\s*:\s*/, '').trim()).filter(l => l.length > 3 && !/[:：]$/.test(l))
       .map(l => { const cites = parseCitations(l, valid); return { text: stripCites(l), cites, supported: cites.length > 0 }; }).filter(b => b.text);
+  }
+  // A bullet the model left without a citation gets the passage that shares most of its words (>= min), marked as automatic.
+  function autoCite(b, passages, min = 0.5){
+    if (b.cites.length) return b; let best = null, sc = 0;
+    for (const p of passages) { const o = overlap(b.text, [p.text]); if (o > sc) { sc = o; best = p; } }
+    return best && sc >= min ? { ...b, cites: [best.id], supported: true, auto: true } : b;
   }
   const CW = s => new Set(String(s || '').replace(DIAC, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
   // Share of the answer's content words that appear in the cited passages (a crude check that the answer is grounded).
@@ -8628,9 +8738,9 @@ ${body}${appendix}</main></body></html>`;
     async function load(id, a){
       await init(); if (pipes[a.kind]) return { device: pipes[a.kind].device };
       const prog = p => { if (p && p.status === 'progress' && p.total) postMessage({ type: 'progress', id, loaded: p.loaded, total: p.total }); };
-      let dev = a.device, p;
-      try { p = await T.pipeline(a.task, a.model, { device: dev, dtype: a.dtype, progress_callback: prog }); }
-      catch (e) { if (dev !== 'webgpu' || a.noFallback) throw e; dev = 'wasm'; p = await T.pipeline(a.task, a.model, { device: 'wasm', dtype: a.dtype, progress_callback: prog }); }
+      let dev = a.device, p; const x = a.ext != null ? { use_external_data_format: a.ext } : {};
+      try { p = await T.pipeline(a.task, a.model, { device: dev, dtype: a.dtype, progress_callback: prog, ...x }); }
+      catch (e) { if (dev !== 'webgpu' || a.noFallback) throw e; dev = 'wasm'; p = await T.pipeline(a.task, a.model, { device: 'wasm', dtype: a.dtype, progress_callback: prog, ...x }); }
       pipes[a.kind] = { p, device: dev }; return { device: dev };
     }
     const ops = {
@@ -8655,37 +8765,41 @@ ${body}${appendix}</main></body></html>`;
     postMessage({ type: 'up' });
   }
   function addScript(src){ return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('script ' + src)); }; document.head.appendChild(s); }); }
-  const WK = { w: null, calls: new Map(), seq: 0, up: null, url: null };
-  async function worker(){
-    if (WK.w) return WK.up;
+  // Two workers ("lanes"): encoders (names, embeddings, sentiment) and the language model, so each has its own 4 GB WebAssembly memory.
+  const WK = { url: null, seq: 0, lanes: { enc: { w: null, up: null, calls: new Map() }, llm: { w: null, up: null, calls: new Map() } } };
+  const laneOf = kind => /^llm/.test(kind) ? 'llm' : 'enc';
+  async function worker(lane){
+    const L = WK.lanes[lane]; if (L.w) return L.up;
     busy('جارٍ تهيئة محرك الذكاء المحلي…');
     if (!window.MB_AI_WORKER_SRC) await addScript('vendor/ai/worker-src.js');
     if (!WK.url) WK.url = URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', workerMain.toString(), ')();'], { type: 'text/javascript' }));
-    const w = WK.w = new Worker(WK.url);
-    WK.up = new Promise((ok, no) => {
+    const w = L.w = new Worker(WK.url);
+    L.up = new Promise((ok, no) => {
       w.onerror = e => { no(new Error(e.message || 'worker')); };
       w.onmessage = async e => {
         const m = e.data;
         if (m.type === 'up') return ok(w);
-        if (m.type === 'file') { const k = cacheKey(m.url); let buf = null; try { const b = k ? await lookup(k) : null; if (b) buf = await b.arrayBuffer(); } catch (err) {} if (WK.w === w) w.postMessage({ type: 'reply', rid: m.rid, buf }, buf ? [buf] : []); return; }
-        const c = WK.calls.get(m.id); if (!c) return;
+        if (m.type === 'file') { const k = cacheKey(m.url); let buf = null; try { const b = k ? await lookup(k) : null; if (b) buf = await b.arrayBuffer(); } catch (err) {} if (L.w === w) w.postMessage({ type: 'reply', rid: m.rid, buf }, buf ? [buf] : []); return; }
+        const c = L.calls.get(m.id); if (!c) return;
         if (m.type === 'progress') { if (c.onProgress) c.onProgress(m); return; }
         if (m.type === 'token') { if (c.onToken) c.onToken(m); return; }
-        if (m.type === 'done') { WK.calls.delete(m.id); m.error ? c.no(Object.assign(new Error(m.error), { ar: /bad_alloc|memory|Out of memory/i.test(m.error) ? 'لا تكفي ذاكرة المتصفح لهذا النموذج على هذا الجهاز.' : undefined })) : c.ok(m.result); }
+        if (m.type === 'done') { L.calls.delete(m.id); m.error ? c.no(Object.assign(new Error(m.error), { ar: /bad_alloc|memory|Out of memory/i.test(m.error) ? 'لا تكفي ذاكرة المتصفح لهذه العملية على هذا الجهاز؛ جرّب نصاً أقصر.' : undefined })) : c.ok(m.result); }
       };
     });
-    WK.up.catch(() => {}); return WK.up;
+    L.up.catch(() => {}); return L.up;
   }
-  async function call(op, args, hooks = {}){ const w = await worker(); return new Promise((ok, no) => { const id = ++WK.seq; WK.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }); }); }
-  // Immediate cancel: the worker is terminated (loaded models are dropped and reloaded on next use).
+  async function call(op, args, hooks = {}){ const lane = laneOf(args.kind), w = await worker(lane), L = WK.lanes[lane]; return new Promise((ok, no) => { const id = ++WK.seq; L.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }); }); }
+  // Immediate cancel: busy workers are terminated (their models are dropped and reloaded on next use).
   function killWorker(){
-    if (!WK.w) return; WK.w.terminate(); WK.w = null; WK.up = null; R.pipes = {};
-    const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); WK.calls.forEach(c => c.no(err)); WK.calls.clear();
+    const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' });
+    for (const [lane, L] of Object.entries(WK.lanes)) { if (!L.w || !L.calls.size) continue; L.w.terminate(); L.w = null; L.up = null;
+      Object.keys(R.pipes).forEach(k => { if (laneOf(k) === lane) delete R.pipes[k]; }); L.calls.forEach(c => c.no(err)); L.calls.clear(); }
   }
   async function gpuOK(){ if (R.gpu != null) return R.gpu; try { R.gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { R.gpu = false; } return R.gpu; }
-  async function refreshAvail(){
+  // probe=true only after the user opened an AI tab: a missing ai-models/index.js logs a console error, so never at boot.
+  async function refreshAvail(probe = false){
     try { R.idbKeys = new Set(await IDB.keys()); } catch (e) { R.idbKeys = new Set(); }
-    if (!R.checked) { R.checked = true;
+    if (probe && !R.checked) { R.checked = true;
       // A pack unzipped next to the app announces itself through ai-models/index.js (a script works even from file://).
       try { if (!window.MB_AI_PACK) await addScript(PACK_ROOT + '/index.js'); } catch (e) {}
       R.packIdx = window.MB_AI_PACK || null;
@@ -8699,13 +8813,13 @@ ${body}${appendix}</main></body></html>`;
     const kind = KIND_OF(kind0); if (R.pipes[kind]) return kind;
     if (R.loading[kind]) return R.loading[kind];
     return (R.loading[kind] = (async () => {
-      await refreshAvail();
+      await refreshAvail(isHttp());
       if (!have(kind)) throw Object.assign(new Error('missing'), { ar: `النموذج «${CATALOG[kind].ar}» غير موجود على هذا الجهاز. نزّله أو اختر مجلد النماذج.` });
       const c = CATALOG[kind], t0 = performance.now();
       const dev = R.force === 'wasm' || c.wasmOnly ? 'wasm' : (await gpuOK()) ? 'webgpu' : 'wasm';
       if (c.gpuOnly && dev !== 'webgpu') throw Object.assign(new Error('needs webgpu'), { ar: `${c.ar} يحتاج معالج رسوميات عبر WebGPU؛ لا يتسع في ذاكرة WASM. اختر المستوى الخفيف على هذا الجهاز.` });
       busy(`جارٍ تحميل ${c.ar} (${dev === 'webgpu' ? 'معالج الرسوميات' : 'المعالج المركزي'})…`);
-      const r = await call('load', { kind, task: c.task, model: c.id, dtype: c.dtype, device: dev, noFallback: !!c.gpuOnly }, { onProgress: p => busy(`جارٍ قراءة ${c.ar}: ${Math.round(100 * p.loaded / p.total)}%`) });
+      const r = await call('load', { kind, task: c.task, model: c.id, dtype: c.dtype, ext: c.ext, device: dev, noFallback: !!c.gpuOnly }, { onProgress: p => busy(`جارٍ قراءة ${c.ar}: ${Math.round(100 * p.loaded / p.total)}%`) });
       R.device = r.device; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0, device: r.device });
       R.pipes[kind] = true; return kind;
     })().finally(() => { delete R.loading[kind]; }));
@@ -8753,10 +8867,10 @@ ${body}${appendix}</main></body></html>`;
   async function summarize(input, opts = {}){
     let ps = Array.isArray(input) ? normPassages(input) : chunkText(String(input || ''), 600);
     if (!ps.length) return { bullets: [], passages: [], used: [] };
-    const budget = opts.budget || (R.tier === 'full' ? 3200 : 2200); let used = ps;
+    const budget = opts.budget || (R.tier === 'full' ? 3200 : 1200); let used = ps;
     if (ps.reduce((a, p) => a + p.text.length, 0) > budget) { const v = await embed(ps.map(p => p.text), { kind: 'passage' }); used = pickCentral(v, null, ps.map(p => p.text.length), budget).map(i => ps[i]); }
     busy('النموذج اللغوي يلخّص…'); const out = await generate(summaryPrompt(used, opts.maxWords || 120, opts.lang), Math.round((opts.maxWords || 120) * 2.6));
-    const bullets = parseBullets(out, used.map(p => p.id)).map(b => ({ ...b, grounded: b.cites.length ? overlap(b.text, b.cites.map(id => (used.find(p => p.id === id) || {}).text)) : 0 }));
+    const bullets = parseBullets(out, used.map(p => p.id)).map(b => autoCite(b, used)).map(b => ({ ...b, grounded: b.cites.length ? overlap(b.text, b.cites.map(id => (used.find(p => p.id === id) || {}).text)) : 0 }));
     return { bullets, raw: out, passages: ps, used: used.map(p => p.id), coverage: used.length / ps.length };
   }
   async function ask(question, passages, opts = {}){
@@ -8765,7 +8879,7 @@ ${body}${appendix}</main></body></html>`;
     const top = retrieve(vq, vp, opts.k || 4), minSim = opts.minSim != null ? opts.minSim : 0.75;
     if (!top.length || top[0].score < minSim) return { answer: null, refused: true, reason: `لم يُعثر على مقطع قريب من السؤال (أعلى تشابه ${top[0] ? top[0].score.toFixed(2) : '—'} أقل من ${minSim})`, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     const ctx = top.map(t => ps[t.i]); const out = await generate(askPrompt(question, ctx), opts.max || 160);
-    const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = out.includes(REFUSAL) && cites.length === 0;
+    const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = /لا\s*(?:توجد|يوجد)\s*(?:أي\s*)?إجابة|ليست? (?:الإجابة )?موجودة/.test(out);
     const citations = cites.map(id => { const p = ctx.find(x => x.id === id); return { id, text: p.text, source: p.source, page: p.page }; });
     if (refusedByModel || !cites.length) return { answer: null, refused: true, reason: refusedByModel ? 'النموذج لم يجد الإجابة في المقاطع المسترجعة' : 'الإجابة لم تستشهد بأي مقطع فرُفضت', raw: out, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     return { answer: stripCites(out), raw: out, refused: false, citations, grounded: overlap(stripCites(out), citations.map(c => c.text)), retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
@@ -8775,10 +8889,10 @@ ${body}${appendix}</main></body></html>`;
   }
   function status(){
     const kinds = Object.keys(CATALOG).map(k => ({ kind: k, id: CATALOG[k].id, available: have(k), where: where(k), loaded: !!R.pipes[k], bytes: SIZES[k], speed: R.speed[k] || null }));
-    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!WK.w, models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
+    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!(WK.lanes.enc.w || WK.lanes.llm.w), models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
   }
-  const ready = kind => have(KIND_OF(kind));
-  const cancel = () => { R.cancel = true; killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
+  const ready = kind => { try { if (!kind) return Object.keys(CATALOG).some(have); const k = KIND_OF(kind); return !!CATALOG[k] && have(k); } catch (e) { return false; } };
+  const cancel = () => { killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
 
   /* ---- getting models: explicit online download (opt-in) and folder loading ---- */
   async function download(kinds){
@@ -8826,7 +8940,7 @@ ${body}${appendix}</main></body></html>`;
     return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3>
       <p class="small">كل المعالجة تجري على هذا الجهاز؛ لا يُرسل أي نص إلى أي جهة. النماذج الصغيرة تخطئ، وجودتها في العربية أدنى منها في الإنجليزية، فكل ناتج هنا اقتراح يحتاج مراجعة بشرية ولا يحل محل النتائج القائمة على القواعد.</p>
       <div class="row small">
-        <label style="max-width:100%">المستوى <select id="${P}-tier" style="max-width:100%"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (نموذج 0.5 مليار، أسرع)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>كامل (نموذج 1.5 مليار، أدق، يحتاج معالج رسوميات WebGPU)</option></select></label>
+        <label style="max-width:100%">المستوى <select id="${P}-tier" style="max-width:100%"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (Gemma 3 بمليار معامل، يعمل على المعالج المركزي)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>بديل لمعالج الرسوميات (Qwen2.5 بـ 1.5 مليار معامل، يحتاج WebGPU)</option></select></label>
         <label style="max-width:100%">المعالج <select id="${P}-device" style="max-width:100%"><option value="auto"${R.force === 'auto' ? ' selected' : ''}>تلقائي (WebGPU إن توفّر)</option><option value="wasm"${R.force === 'wasm' ? ' selected' : ''}>WASM فقط</option></select></label>
         <span>الجهاز المستخدم: <b>${esc(dev)}</b></span></div>
       <div class="scroll"><table><thead><tr><th>النموذج</th><th>الحجم</th><th>متوفر في</th><th>السرعة المقيسة هنا</th></tr></thead><tbody>
@@ -8848,7 +8962,7 @@ ${body}${appendix}</main></body></html>`;
   function citeList(cs){ return cs.length ? `<ul class="small">${cs.map(c => `<li><b>[${esc(c.id)}]</b> ${c.source ? esc(c.source) : ''}${page(c)} — <span class="muted">${esc(String(c.text).slice(0, 260))}${c.text.length > 260 ? '…' : ''}</span></li>`).join('')}</ul>` : ''; }
   function summaryView(P){ const s = U[P].sum; if (!s) return '';
     const byId = new Map(s.passages.map(p => [p.id, p]));
-    return `${label()}<ul>${s.bullets.map(b => `<li>${esc(b.text)} ${b.cites.map(id => `<b class="small">[${esc(id)}]</b>`).join(' ')}${b.supported ? (b.grounded < 0.35 ? ' <span class="pill warn">الاستشهاد ضعيف الصلة بالنص</span>' : '') : ' <span class="pill bad">بلا استشهاد: لا تعتمد عليها</span>'}</li>`).join('') || '<li class="muted">لم يُنتج النموذج نقاطاً قابلة للقراءة.</li>'}</ul>
+    return `${label()}<ul>${s.bullets.map(b => `<li>${esc(b.text)} ${b.cites.map(id => `<b class="small">[${esc(id)}]</b>`).join(' ')}${b.auto ? ' <span class="pill">استشهاد مقترح آلياً بتطابق الكلمات</span>' : ''}${b.supported ? (b.grounded < 0.35 ? ' <span class="pill warn">الاستشهاد ضعيف الصلة بالنص</span>' : '') : ' <span class="pill bad">بلا استشهاد: لا تعتمد عليها</span>'}</li>`).join('') || '<li class="muted">لم يُنتج النموذج نقاطاً قابلة للقراءة.</li>'}</ul>
       <p class="muted small">لُخّص <span class="stat">${s.used.length}</span> من <span class="stat">${s.passages.length}</span> مقطعاً (الأكثر مركزية بالتضمينات حين يطول النص)؛ ما لم يُرسل إلى النموذج لا يظهر في الملخص.</p>
       <details><summary class="small">المقاطع المستشهد بها</summary>${citeList([...new Set(s.bullets.flatMap(b => b.cites))].map(id => byId.get(id)).filter(Boolean))}</details>`; }
   function askView(P){ const a = U[P].ans; if (!a) return '';
@@ -9026,17 +9140,19 @@ ${body}${appendix}</main></body></html>`;
     const sp = Object.keys(R.speed).map(k => `${CATALOG[k].ar}: ${speedLine(k).replace(/<[^>]+>/g, '')}`).join('؛ ');
     return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
   }
+  // Auto-probe only over http(s) (a local server); on file:// a missing folder would log an error, so the user picks it instead.
+  function probeOnce(){ if (!R.checked && isHttp()) refreshAvail(true).then(() => { if (R.packIdx) rerender(); }).catch(() => {}); }
   function onData(){ const k = S.mode + ':' + (S.mode === 'doc' ? (D && D.name) : S.name) + ':' + (S.n || 0); if (k !== ctxKey) { ctxKey = k; const P = PFX[S.mode]; if (P) U[P] = { maxw: U[P].maxw, th: U[P].th }; } }
 
   if (typeof addModule === 'function') {
     const tail = 'يفترض توفّر النماذج على الجهاز؛ لا يتحقق من صحة ما يكتبه النموذج، ويعرض الأدلة لتتحقق منها بنفسك.';
-    addModule({ id: 'ai', label: 'الذكاء الاصطناعي', mode: 'table', render(){ onData(); return tableTab() + `<p class="muted small">${tail}</p>`; }, click, change, input, onAnalyze(){ onData(); }, report: () => report('ai') });
-    addModule({ id: 'aid', label: 'الذكاء الاصطناعي', mode: 'doc', render(){ onData(); return docTab('aid') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, onAnalyzeDoc(){ onData(); }, report: () => report('aid') });
-    addModule({ id: 'aic', label: 'الذكاء الاصطناعي', mode: 'corpus', render(){ onData(); return docTab('aic') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, report: () => report('aic') });
+    addModule({ id: 'ai', label: 'الذكاء الاصطناعي', mode: 'table', render(){ onData(); probeOnce(); return tableTab() + `<p class="muted small">${tail}</p>`; }, click, change, input, onAnalyze(){ onData(); }, report: () => report('ai') });
+    addModule({ id: 'aid', label: 'الذكاء الاصطناعي', mode: 'doc', render(){ onData(); probeOnce(); return docTab('aid') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, onAnalyzeDoc(){ onData(); }, report: () => report('aid') });
+    addModule({ id: 'aic', label: 'الذكاء الاصطناعي', mode: 'corpus', render(){ onData(); probeOnce(); return docTab('aic') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, report: () => report('aic') });
   }
   if (typeof MB !== 'undefined' && MB.api) MB.api.ai = { status, ready, ner, embed, similar, summarize, ask, sentiment, rewrite, cancel, refresh: refreshAvail, useFolder, download, label: LBL };
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail().then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail(false).then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
+  if (typeof module !== 'undefined' && module.exports) module.exports = { autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
 })();
 
 /* ---- module: 80-overview.js ---- */
