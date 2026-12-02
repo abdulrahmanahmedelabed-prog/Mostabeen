@@ -252,32 +252,35 @@
     postMessage({ type: 'up' });
   }
   function addScript(src){ return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('script ' + src)); }; document.head.appendChild(s); }); }
-  const WK = { w: null, calls: new Map(), seq: 0, up: null, url: null };
-  async function worker(){
-    if (WK.w) return WK.up;
+  // Two workers ("lanes"): encoders (names, embeddings, sentiment) and the language model, so each has its own 4 GB WebAssembly memory.
+  const WK = { url: null, seq: 0, lanes: { enc: { w: null, up: null, calls: new Map() }, llm: { w: null, up: null, calls: new Map() } } };
+  const laneOf = kind => /^llm/.test(kind) ? 'llm' : 'enc';
+  async function worker(lane){
+    const L = WK.lanes[lane]; if (L.w) return L.up;
     busy('جارٍ تهيئة محرك الذكاء المحلي…');
     if (!window.MB_AI_WORKER_SRC) await addScript('vendor/ai/worker-src.js');
     if (!WK.url) WK.url = URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', workerMain.toString(), ')();'], { type: 'text/javascript' }));
-    const w = WK.w = new Worker(WK.url);
-    WK.up = new Promise((ok, no) => {
+    const w = L.w = new Worker(WK.url);
+    L.up = new Promise((ok, no) => {
       w.onerror = e => { no(new Error(e.message || 'worker')); };
       w.onmessage = async e => {
         const m = e.data;
         if (m.type === 'up') return ok(w);
-        if (m.type === 'file') { const k = cacheKey(m.url); let buf = null; try { const b = k ? await lookup(k) : null; if (b) buf = await b.arrayBuffer(); } catch (err) {} if (WK.w === w) w.postMessage({ type: 'reply', rid: m.rid, buf }, buf ? [buf] : []); return; }
-        const c = WK.calls.get(m.id); if (!c) return;
+        if (m.type === 'file') { const k = cacheKey(m.url); let buf = null; try { const b = k ? await lookup(k) : null; if (b) buf = await b.arrayBuffer(); } catch (err) {} if (L.w === w) w.postMessage({ type: 'reply', rid: m.rid, buf }, buf ? [buf] : []); return; }
+        const c = L.calls.get(m.id); if (!c) return;
         if (m.type === 'progress') { if (c.onProgress) c.onProgress(m); return; }
         if (m.type === 'token') { if (c.onToken) c.onToken(m); return; }
-        if (m.type === 'done') { WK.calls.delete(m.id); m.error ? c.no(Object.assign(new Error(m.error), { ar: /bad_alloc|memory|Out of memory/i.test(m.error) ? 'لا تكفي ذاكرة المتصفح لهذا النموذج على هذا الجهاز.' : undefined })) : c.ok(m.result); }
+        if (m.type === 'done') { L.calls.delete(m.id); m.error ? c.no(Object.assign(new Error(m.error), { ar: /bad_alloc|memory|Out of memory/i.test(m.error) ? 'لا تكفي ذاكرة المتصفح لهذه العملية على هذا الجهاز؛ جرّب نصاً أقصر.' : undefined })) : c.ok(m.result); }
       };
     });
-    WK.up.catch(() => {}); return WK.up;
+    L.up.catch(() => {}); return L.up;
   }
-  async function call(op, args, hooks = {}){ const w = await worker(); return new Promise((ok, no) => { const id = ++WK.seq; WK.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }); }); }
-  // Immediate cancel: the worker is terminated (loaded models are dropped and reloaded on next use).
+  async function call(op, args, hooks = {}){ const lane = laneOf(args.kind), w = await worker(lane), L = WK.lanes[lane]; return new Promise((ok, no) => { const id = ++WK.seq; L.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }); }); }
+  // Immediate cancel: busy workers are terminated (their models are dropped and reloaded on next use).
   function killWorker(){
-    if (!WK.w) return; WK.w.terminate(); WK.w = null; WK.up = null; R.pipes = {};
-    const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); WK.calls.forEach(c => c.no(err)); WK.calls.clear();
+    const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' });
+    for (const [lane, L] of Object.entries(WK.lanes)) { if (!L.w || !L.calls.size) continue; L.w.terminate(); L.w = null; L.up = null;
+      Object.keys(R.pipes).forEach(k => { if (laneOf(k) === lane) delete R.pipes[k]; }); L.calls.forEach(c => c.no(err)); L.calls.clear(); }
   }
   async function gpuOK(){ if (R.gpu != null) return R.gpu; try { R.gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { R.gpu = false; } return R.gpu; }
   // probe=true only after the user opened an AI tab: a missing ai-models/index.js logs a console error, so never at boot.
@@ -373,7 +376,7 @@
   }
   function status(){
     const kinds = Object.keys(CATALOG).map(k => ({ kind: k, id: CATALOG[k].id, available: have(k), where: where(k), loaded: !!R.pipes[k], bytes: SIZES[k], speed: R.speed[k] || null }));
-    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!WK.w, models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
+    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!(WK.lanes.enc.w || WK.lanes.llm.w), models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
   }
   const ready = kind => { try { if (!kind) return Object.keys(CATALOG).some(have); const k = KIND_OF(kind); return !!CATALOG[k] && have(k); } catch (e) { return false; } };
   const cancel = () => { killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
