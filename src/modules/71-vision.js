@@ -230,38 +230,45 @@
       done += got; await IDB.put(x.model + '/' + x.file, new Blob(parts)); R.idbKeys.add(x.model + '/' + x.file);
     } } finally { R.dl = null; busy(); }
   }
-  // One dedicated worker built from a Blob (works on file://), with the same runtime file as 70-ai.js.
-  const WK = { w: null, up: null, seq: 0, calls: new Map() };
-  async function worker(){
-    if (WK.w) return WK.up;
+  // Worker pool built from Blobs (works on file://), with the same runtime file as 70-ai.js. Lane "gen" runs Florence-2 and SmolVLM;
+  // lanes "clip0".."clipN" run CLIP in parallel (N = min(2, cores/2)), each with its own copy of the small CLIP model.
+  const WK = { seq: 0, lanes: {} };
+  const CLIP_LANES = () => Math.max(1, Math.min(2, Math.floor(((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) / 2)));
+  async function worker(lane){
+    const L = WK.lanes[lane] || (WK.lanes[lane] = { w: null, up: null, calls: new Map(), loaded: {}, busy: 0 }); if (L.w) return L.up;
     busy('جارٍ تهيئة محرك فهم الصور…');
     const rt = RT();
-    if (rt && rt.spawn) WK.w = await rt.spawn(visionWorkerMain);   // preferred: 70-ai.js builds the worker
+    if (rt && rt.spawn) L.w = await rt.spawn(visionWorkerMain);   // preferred: 70-ai.js builds the worker
     else { if (!window.MB_AI_WORKER_SRC) await addScript('vendor/ai/worker-src.js');
-      WK.w = new Worker(URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', visionWorkerMain.toString(), ')();'], { type: 'text/javascript' }))); }
-    const w = WK.w;
-    WK.up = new Promise((ok, no) => {
+      if (!WK.url) WK.url = URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', visionWorkerMain.toString(), ')();'], { type: 'text/javascript' }));
+      L.w = new Worker(WK.url); }
+    const w = L.w;
+    L.up = new Promise((ok, no) => {
       w.onerror = e => no(Object.assign(new Error(e.message || 'worker'), { ar: 'تعذّر تشغيل محرك فهم الصور في هذا المتصفح.' }));
       w.onmessage = async e => { const m = e.data;
         if (m.type === 'up') return ok(w);
-        if (m.type === 'file') { const k = vKey(m.url); let buf = null; try { const b = k ? await lookup(k) : null; if (b) buf = await b.arrayBuffer(); } catch (err) {} if (WK.w === w) w.postMessage({ type: 'reply', rid: m.rid, buf }, buf ? [buf] : []); return; }
-        const c = WK.calls.get(m.id); if (!c) return;
+        if (m.type === 'file') { const k = vKey(m.url); let buf = null; try { const b = k ? await lookup(k) : null; if (b) buf = await b.arrayBuffer(); } catch (err) {} if (L.w === w) w.postMessage({ type: 'reply', rid: m.rid, buf }, buf ? [buf] : []); return; }
+        const c = L.calls.get(m.id); if (!c) return;
         if (m.type === 'progress') { if (c.onProgress) c.onProgress(m); return; }
-        if (m.type === 'done') { WK.calls.delete(m.id); m.error ? c.no(Object.assign(new Error(m.error), { ar: /bad_alloc|memory/i.test(m.error) ? 'لا تكفي ذاكرة المتصفح لهذا النموذج على هذا الجهاز.' : undefined })) : c.ok(m.result); } };
+        if (m.type === 'done') { L.calls.delete(m.id); L.busy--; m.error ? c.no(Object.assign(new Error(m.error), { ar: /bad_alloc|memory/i.test(m.error) ? 'لا تكفي ذاكرة المتصفح لهذا النموذج على هذا الجهاز.' : undefined })) : c.ok(m.result); } };
     });
-    WK.up.catch(() => {}); return WK.up;
+    L.up.catch(() => {}); return L.up;
   }
-  async function call(op, args, hooks = {}, transfer = []){ const w = await worker(); return new Promise((ok, no) => { const id = ++WK.seq; WK.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }, transfer); }); }
-  function stop(){ R.cancel = true; if (R.dl) R.dl.ctrl.abort(); if (WK.w && WK.calls.size) { WK.w.terminate(); const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); WK.calls.forEach(c => c.no(err)); WK.calls.clear(); WK.w = null; WK.up = null; R.loaded = {}; } }
+  // kind "clip" -> least busy CLIP lane; others -> "gen".
+  function pickLane(kind){ if (kind !== 'clip') return 'gen'; let best = 'clip0', b = 1e9; for (let i = 0; i < CLIP_LANES(); i++) { const L = WK.lanes['clip' + i], n = L ? L.busy : 0; if (n < b) { b = n; best = 'clip' + i; } } return best; }
+  async function callLane(lane, op, args, hooks = {}, transfer = []){ const w = await worker(lane), L = WK.lanes[lane]; return new Promise((ok, no) => { const id = ++WK.seq; L.busy++; L.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }, transfer); }); }
+  async function call(op, args, hooks = {}, transfer = []){ const lane = pickLane(args.kind); await ensureLoaded(lane, args.kind); return callLane(lane, op, args, hooks, transfer); }
+  function stop(){ R.cancel = true; if (R.dl) R.dl.ctrl.abort(); const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' });
+    for (const L of Object.values(WK.lanes)) { if (!L.w || !L.calls.size) continue; L.w.terminate(); L.calls.forEach(c => c.no(err)); L.calls.clear(); L.w = null; L.up = null; L.loaded = {}; L.busy = 0; } R.loaded = {}; }
   const missing = kind => Object.assign(new Error('missing ' + kind), { ar: `النموذج «${VCATALOG[kind].ar}» غير موجود على هذا الجهاز. اختر مجلد النماذج أو نزّله.`, missing: kind });
-  async function load(kind){
-    if (R.loaded[kind]) return; if (R.loading[kind]) return R.loading[kind];
-    return (R.loading[kind] = (async () => {
-      await refresh(true); if (!have(kind)) throw missing(kind);
-      const c = VCATALOG[kind], t0 = performance.now(); busy(`جارٍ تحميل ${c.ar}…`);
-      await call('load', { kind, arch: c.arch, model: c.id, dtype: c.dtype }, { onProgress: p => busy(`جارٍ قراءة ${c.ar}: ${Math.round(100 * p.loaded / p.total)}%`) });
-      R.loaded[kind] = true; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0 });
-    })().finally(() => { delete R.loading[kind]; }));
+  async function load(kind){ await refresh(true); if (!have(kind)) throw missing(kind); R.loaded[kind] = true; }
+  async function ensureLoaded(lane, kind){
+    const L = WK.lanes[lane] || (await worker(lane), WK.lanes[lane]); if (L.loaded[kind] === true) return; if (L.loaded[kind]) return L.loaded[kind];
+    if (!have(kind)) throw missing(kind);
+    const c = VCATALOG[kind], t0 = performance.now(); busy(`جارٍ تحميل ${c.ar}…`);
+    L.loaded[kind] = callLane(lane, 'load', { kind, arch: c.arch, model: c.id, dtype: c.dtype }, { onProgress: p => busy(`جارٍ قراءة ${c.ar}: ${Math.round(100 * p.loaded / p.total)}%`) })
+      .then(() => { L.loaded[kind] = true; R.speed[kind] = Object.assign(R.speed[kind] || {}, { loadMs: performance.now() - t0 }); }, e => { delete L.loaded[kind]; throw e; });
+    return L.loaded[kind];
   }
   function timed(kind, op, ms){ const s = R.speed[kind] = R.speed[kind] || {}; const o = s[op] = s[op] || { n: 0, ms: 0 }; o.n++; o.ms += ms; }
   function guard(){ if (R.cancel) { R.cancel = false; throw Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' }); } }
@@ -279,12 +286,28 @@
   async function caption(blob, opts = {}){ const task = opts.detail === 'more' ? '<MORE_DETAILED_CAPTION>' : opts.detail ? '<DETAILED_CAPTION>' : '<CAPTION>'; const { r } = await florence(blob, task, opts.detail ? 160 : 60); return { text: String(r || '').trim(), task, label: LBL }; }
   async function detect(blob){ const { r, size } = await florence(blob, '<OD>', 256); return { ...summarizeOD(r), size, label: LBL }; }
   async function ocr(blob){ const { r, size } = await florence(blob, '<OCR_WITH_REGION>', 512); const lines = ocrRegions(r); return { text: lines.map(l => l.text).join('\n'), lines, size, label: LBL }; }
+  // Image embeddings are cached per file content (SHA-256) in IndexedDB "mostabeen-vision" (own DB, nothing leaves the device).
+  const EDB = {
+    db: null,
+    open(){ if (this.db) return this.db; this.db = new Promise((ok, no) => { if (typeof indexedDB === 'undefined') return no(new Error('no idb')); const r = indexedDB.open('mostabeen-vision', 1); r.onupgradeneeded = () => r.result.createObjectStore('emb'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); this.db.catch(() => { this.db = null; }); return this.db; },
+    async get(k){ try { const db = await this.open(); return await new Promise(ok => { const r = db.transaction('emb').objectStore('emb').get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } },
+    async put(k, v){ try { const db = await this.open(); await new Promise(ok => { const t = db.transaction('emb', 'readwrite'); t.objectStore('emb').put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch (e) {} }
+  };
+  const HASH = new WeakMap();
+  async function hashOf(blob){ if (HASH.has(blob)) return HASH.get(blob); let h = keyOf(blob);
+    try { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); h = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) {}
+    HASH.set(blob, h); return h; }
   async function embedImage(blob){
-    const k = keyOf(blob); if (k && R.emb.has(k)) return R.emb.get(k);
+    const k = await hashOf(blob), ck = VCATALOG.clip.id + ':' + k; if (R.emb.has(ck)) return R.emb.get(ck);
+    const stored = await EDB.get(ck); if (stored) { const v = new Float32Array(stored); R.emb.set(ck, v); return v; }
     await load('clip'); guard(); const px = await pixels(blob, 448), t0 = performance.now();
     const r = await call('clipImage', { kind: 'clip', buf: px.buf, w: px.w, h: px.h }, {}, [px.buf]); timed('clip', 'image', performance.now() - t0);
-    const v = l2norm(r.data); if (k) R.emb.set(k, v); return v;
+    const v = l2norm(r.data); R.emb.set(ck, v); EDB.put(ck, v.buffer.slice(0)); return v;
   }
+  // Embeddings of many images in parallel over the CLIP lanes (order kept; failures -> null).
+  async function embedMany(blobs, onStep){ const out = new Array(blobs.length).fill(null); let next = 0, done = 0;
+    const lane = async () => { while (next < blobs.length) { const i = next++; guard(); try { out[i] = await embedImage(blobs[i]); } catch (e) { if (e.missing || /cancel/.test(e.message)) throw e; } done++; if (onStep) onStep(done, blobs.length); } };
+    await Promise.all(Array.from({ length: CLIP_LANES() }, lane)); return out; }
   async function embedTexts(texts){
     const need = texts.filter(t => !R.textEmb.has(t)); if (need.length) { await load('clip'); const t0 = performance.now();
       for (let i = 0; i < need.length; i += 32) { const part = need.slice(i, i + 32), r = await call('clipText', { kind: 'clip', texts: part }), d = r.dims[1]; part.forEach((t, j) => R.textEmb.set(t, l2norm(r.data.slice(j * d, (j + 1) * d)))); }
@@ -326,12 +349,13 @@
     busy(); const hits = topK(q, vecs, opts.k || 12, opts.min != null ? opts.min : 0.18).map(h => ({ ...h, name: items[h.i].name }));
     return { hits, en: t.en, unknown: t.unknown, via: t.via, label: LBL };
   }
-  async function duplicates(items, thr = 0.95){ const vecs = []; for (let i = 0; i < items.length; i++) { guard(); busy(`حساب بصمات الصور: ${i + 1} من ${items.length}`); try { vecs.push(items[i].vec || await embedImage(items[i].blob || items[i].file)); } catch (e) { if (e.missing) throw e; vecs.push(null); } } busy(); return nearDuplicates(vecs, thr); }
+  async function duplicates(items, thr = 0.95){ const vecs = await embedMany(items.map(x => x.blob || x.file), (d, n) => busy(`حساب بصمات الصور: ${d} من ${n}`)); busy(); return nearDuplicates(vecs, thr); }
   const ready = kind => { try { return kind ? have(kind) : Object.keys(VCATALOG).some(have); } catch (e) { return false; } };
   function status(){ return { models: Object.keys(VCATALOG).map(k => ({ kind: k, id: VCATALOG[k].id, available: have(k), where: where(k), loaded: !!R.loaded[k], bytes: VSIZES[k], speed: R.speed[k] || null })), device: 'wasm', llm: llmReady() }; }
 
   /* ================= analysis of a list of images ================= */
-  const OPTS0 = { cap: true, detail: false, od: true, ocr: false, cls: true, ar: false, max: 30 };
+  // Default batch = CLIP only (fast, parallel). Captions/objects run on demand when an image's details are opened, unless ticked for the batch.
+  const OPTS0 = { cap: false, detail: false, od: false, ocr: false, cls: true, ar: false, max: 200 };
   async function analyzeOne(it, o, labels){
     const blob = it.blob, x = it.res; x.err = []; const t0 = performance.now();
     if (!x.thumb) x.thumb = await thumb(blob);
