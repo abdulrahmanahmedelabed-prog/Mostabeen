@@ -42,6 +42,7 @@
     ['خريطة', 'a map', 'a street map or geographic map'],
     ['خط يد', 'handwritten notes on paper', 'a page of handwriting'],
     ['توقيع', 'a handwritten signature', 'a signature on a white background'],
+    ['حيوانات', 'a photo of an animal', 'a photo of pets such as cats or dogs'],
     ['منظر أو مكان', 'a photo of a landscape', 'a photo of a building or street'],
   ].map(([ar, ...en]) => ({ ar, en }));
   const labelsText = labels => labels.map(l => l.ar + ' | ' + l.en.join('; ')).join('\n');
@@ -70,7 +71,7 @@
   // Near-duplicate pairs (cosine >= thr) and groups (union-find).
   function nearDuplicates(vecs, thr = 0.95){
     const pairs = [], par = vecs.map((_, i) => i), find = i => par[i] === i ? i : (par[i] = find(par[i]));
-    for (let i = 0; i < vecs.length; i++) for (let j = i + 1; j < vecs.length; j++) { if (!vecs[i] || !vecs[j]) continue; const s = cosine(vecs[i], vecs[j]); if (s >= thr) { pairs.push({ i, j, score: s }); par[find(i)] = find(j); } }
+    for (let i = 0; i < vecs.length; i++) for (let j = i + 1; j < vecs.length; j++) { if (!vecs[i] || !vecs[j]) continue; const s = Math.min(1, cosine(vecs[i], vecs[j])); if (s >= thr) { pairs.push({ i, j, score: s }); par[find(i)] = find(j); } }
     const g = new Map(); pairs.forEach(p => [p.i, p.j].forEach(x => { const r = find(x); if (!g.has(r)) g.set(r, new Set()); g.get(r).add(x); }));
     return { pairs: pairs.sort((a, b) => b.score - a.score), groups: [...g.values()].map(s => [...s].sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]) };
   }
@@ -98,7 +99,7 @@
     if (top && top.p >= 0.35 && /هوية|توقيع|إيصال|فاتورة|خط يد/.test(top.ar)) out.push({ id: 'cat', t: `قد تحوي بيانات شخصية (${top.ar})`, severity: /هوية|توقيع/.test(top.ar) ? 4 : 3 });
     return out;
   }
-  const NORM = s => String(s || '').replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة\b/g, 'ه').replace(/ى\b/g, 'ي').toLowerCase();
+  const NORM = s => String(s || '').replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
   const AR_EN = { 'صوره': 'photo', 'صور': 'photos', 'شخص': 'person', 'اشخاص': 'people', 'ناس': 'people', 'رجل': 'man', 'رجال': 'men', 'امراه': 'woman', 'نساء': 'women', 'طفل': 'child', 'اطفال': 'children', 'وجه': 'face', 'وجوه': 'faces',
     'سياره': 'car', 'سيارات': 'cars', 'شاحنه': 'truck', 'حافله': 'bus', 'دراجه': 'bicycle', 'طائره': 'airplane', 'قارب': 'boat', 'سفينه': 'ship', 'قطار': 'train', 'طريق': 'road', 'شارع': 'street', 'مبني': 'building', 'مباني': 'buildings', 'بيت': 'house', 'منزل': 'house', 'مسجد': 'mosque', 'مدرسه': 'school', 'مستشفي': 'hospital', 'مكتب': 'office', 'غرفه': 'room',
     'قطه': 'cat', 'قطط': 'cats', 'كلب': 'dog', 'كلاب': 'dogs', 'طائر': 'bird', 'طيور': 'birds', 'حصان': 'horse', 'جمل': 'camel', 'ابل': 'camels', 'حيوان': 'animal', 'حيوانات': 'animals', 'شجره': 'tree', 'اشجار': 'trees', 'نخله': 'palm tree', 'نخيل': 'palm trees', 'زهره': 'flower', 'زهور': 'flowers', 'ورد': 'roses',
@@ -106,7 +107,7 @@
     'طعام': 'food', 'اكل': 'food', 'طاوله': 'table', 'كرسي': 'chair', 'كتاب': 'book', 'كتب': 'books', 'ورقه': 'paper', 'اوراق': 'papers', 'مستند': 'document', 'وثيقه': 'document', 'نص': 'text', 'كتابه': 'writing', 'خط': 'handwriting', 'يد': 'hand', 'توقيع': 'signature', 'ختم': 'stamp', 'شعار': 'logo', 'علم': 'flag',
     'بطاقه': 'card', 'هويه': 'identity card', 'جواز': 'passport', 'ايصال': 'receipt', 'فاتوره': 'invoice', 'فواتير': 'invoices', 'رسم': 'drawing', 'بياني': 'chart', 'مخطط': 'diagram', 'جدول': 'table', 'خريطه': 'map', 'شاشه': 'screen', 'لقطه': 'screenshot', 'هاتف': 'phone', 'جوال': 'mobile phone', 'حاسوب': 'computer', 'كمبيوتر': 'computer',
     'اجتماع': 'meeting', 'مؤتمر': 'conference', 'حفل': 'ceremony', 'ملعب': 'stadium', 'كره': 'ball', 'قدم': 'football', 'رياضه': 'sport', 'حشد': 'crowd', 'مظاهره': 'protest', 'لافته': 'sign', 'ملصق': 'poster', 'اعلان': 'advertisement',
-    'احمر': 'red', 'اخضر': 'green', 'ازرق': 'blue', 'اصفر': 'yellow', 'ابيض': 'white', 'اسود': 'black', 'رمادي': 'gray', 'بني': 'brown', 'برتقالي': 'orange', 'وردي': 'pink', 'بنفسجي': 'purple', 'كبير': 'big', 'صغير': 'small', 'قديم': 'old', 'جديد': 'new', 'داخل': 'indoor', 'خارج': 'outdoor', 'مع': 'with', 'علي': 'on', 'في': 'in', 'تحت': 'under', 'بجانب': 'next to', 'امام': 'in front of' };
+    'احمر': 'red', 'حمراء': 'red', 'خضراء': 'green', 'زرقاء': 'blue', 'صفراء': 'yellow', 'بيضاء': 'white', 'سوداء': 'black', 'كبيره': 'big', 'صغيره': 'small', 'قديمه': 'old', 'جديده': 'new', 'اخضر': 'green', 'ازرق': 'blue', 'اصفر': 'yellow', 'ابيض': 'white', 'اسود': 'black', 'رمادي': 'gray', 'بني': 'brown', 'برتقالي': 'orange', 'وردي': 'pink', 'بنفسجي': 'purple', 'كبير': 'big', 'صغير': 'small', 'قديم': 'old', 'جديد': 'new', 'داخل': 'indoor', 'خارج': 'outdoor', 'مع': 'with', 'علي': 'on', 'في': 'in', 'تحت': 'under', 'بجانب': 'next to', 'امام': 'in front of' };
   const STOP_AR = new Set(['من', 'الي', 'عن', 'او', 'ثم', 'هذه', 'هذا', 'التي', 'الذي', 'فيها', 'فيه', 'به', 'بها', 'لها', 'له']);
   // Arabic query -> English words by a small built-in dictionary (used when no language model is available). Unknown words are reported.
   function queryToEnglish(q){
@@ -128,7 +129,7 @@
     return labels.map((t, i) => { const b = q[i] || []; const xs = b.filter((_, k) => k % 2 === 0), ys = b.filter((_, k) => k % 2 === 1);
       return { text: String(t).replace(/<\/?s>/g, '').trim(), box: xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null }; })
       .filter(x => x.text).sort((a, b) => (a.box && b.box) ? (a.box[1] - b.box[1]) || (a.box[0] - b.box[0]) : 0); }
-  const cleanAnswer = s => String(s || '').replace(/<\|?end[^>]*>|<end_of_utterance>/g, '').replace(/^\s*(Assistant:)?\s*/i, '').trim();
+  const cleanAnswer = s => String(s || '').replace(/<\|?end[^>]*>|<end_of_utterance>/g, '').replace(/^\s*(Assistant:|Answer:)?\s*/i, '').replace(/^(Answer:)\s*/i, '').trim();
   const fmtBytes = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' غ.ب' : b >= 1e6 ? (b / 1e6).toFixed(0) + ' م.ب' : Math.round(b / 1e3) + ' ك.ب';
   const csvCell = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   function toCSV(list){
@@ -346,7 +347,7 @@
     const t = await toEnglish(query); if (!t.en) return { hits: [], en: '', unknown: t.unknown, via: t.via };
     const q = await embedText(t.en.length < 40 && !/^(a|an|the)\s/i.test(t.en) ? 'a photo of ' + t.en : t.en), vecs = [];
     for (let i = 0; i < items.length; i++) { guard(); if (items.length > 4) busy(`حساب بصمات الصور: ${i + 1} من ${items.length}`); try { vecs.push(items[i].vec || await embedImage(items[i].blob || items[i].file)); } catch (e) { if (e.missing) throw e; vecs.push(null); } }
-    busy(); const hits = topK(q, vecs, opts.k || 12, opts.min != null ? opts.min : 0.18).map(h => ({ ...h, name: items[h.i].name }));
+    busy(); const hits = topK(q, vecs, opts.k || 12, opts.min != null ? opts.min : 0.22).map(h => ({ ...h, name: items[h.i].name }));
     return { hits, en: t.en, unknown: t.unknown, via: t.via, label: LBL };
   }
   async function duplicates(items, thr = 0.95){ const vecs = await embedMany(items.map(x => x.blob || x.file), (d, n) => busy(`حساب بصمات الصور: ${d} من ${n}`)); busy(); return nearDuplicates(vecs, thr); }
@@ -458,7 +459,7 @@
       <div class="sheet"><h2>البحث في الصور بالنص</h2><p class="muted small">يحوّل سؤالك إلى الإنجليزية (بالقاموس المدمج أو بالنموذج اللغوي المحلي) ثم يرتّب الصور بتشابه CLIP. يصلح لأوصاف بصرية (قطة، سيارة حمراء، خريطة)، لا للأسماء ولا للنص المكتوب داخل الصورة.</p>
         <div class="row" style="gap:6px;flex-wrap:wrap"><input type="search" id="${P}-q" data-vision-q="1" value="${esc(s.q)}" placeholder="مثال: سيارة حمراء في شارع" style="flex:1;min-width:180px"><button type="button" id="${P}-search" ${s.running || !list.length ? 'disabled' : ''}>ابحث</button></div>
         ${s.hits ? `<p>${lbl()}</p><p class="small muted">النص المستخدم: <span dir="ltr">${esc(s.hits.en || '—')}</span>${s.hits.unknown && s.hits.unknown.length ? ` · كلمات لم تُفهم: ${esc(s.hits.unknown.join('، '))}` : ''}</p>
-          ${s.hits.hits.length ? `<div class="row" style="gap:8px;flex-wrap:wrap">${s.hits.hits.map(h => { const x = list[h.i].res; return `<figure style="margin:0;width:130px"><img src="${x.thumb || ''}" alt="${esc(x.name)}" style="width:130px;height:96px;object-fit:contain"><figcaption class="small">${esc(x.name)}<br>تشابه <span class="num">${h.score.toFixed(3)}</span></figcaption></figure>`; }).join('')}</div>` : '<p class="muted">لا نتائج فوق حدّ التشابه (0.18).</p>'}` : ''}</div>
+          ${s.hits.hits.length ? `<div class="row" style="gap:8px;flex-wrap:wrap">${s.hits.hits.map(h => { const x = list[h.i].res; return `<figure style="margin:0;width:130px"><img src="${x.thumb || ''}" alt="${esc(x.name)}" style="width:130px;height:96px;object-fit:contain"><figcaption class="small">${esc(x.name)}<br>تشابه <span class="num">${h.score.toFixed(3)}</span></figcaption></figure>`; }).join('')}</div>` : '<p class="muted">لا نتائج فوق حدّ التشابه (0.22).</p>'}` : ''}</div>
       <div class="sheet"><h2>الصور المتقاربة دلالياً</h2><p class="muted small">يقارن بصمات CLIP (جيب تمام التمام بين المتجهات): يلتقط نسخاً معدّلة القصّ أو اللون أو الحجم التي تفوتها البصمة الإدراكية، لكنه قد يجمع صورتين مختلفتين لمشهد متشابه جداً. الحدّ الافتراضي 0.95.</p>
         <div class="row" style="gap:6px;flex-wrap:wrap"><label>الحدّ <input type="number" id="${P}-thr" data-vision-thr="1" min="0.8" max="0.999" step="0.005" value="${s.dupThr}" style="width:6em"></label><button type="button" id="${P}-dups" ${s.running || list.length < 2 ? 'disabled' : ''}>اكشف المتقارب</button></div>
         ${s.dups ? (s.dups.pairs.length ? `<p>${lbl()}</p><ul class="clean">${s.dups.pairs.slice(0, 100).map(p => `<li>${esc(list[p.i].name)} ↔ ${esc(list[p.j].name)} · تشابه <span class="stat">${p.score.toFixed(3)}</span></li>`).join('')}</ul><p class="small muted"><span class="num">${s.dups.groups.length}</span> مجموعة متقاربة.</p>` : '<p class="muted">لا أزواج فوق الحد.</p>') : ''}</div>`;

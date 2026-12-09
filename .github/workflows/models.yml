@@ -17,8 +17,9 @@ jobs:
   pack:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        tier: [light, full]
+        tier: [light, full, mobile, mobile-llm, native, native-small, native-arabic]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,5 +34,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Mostabeen AI models ($TAG)" --notes "حزم نماذج الذكاء المحلي: فك الملف بجوار app.html ليظهر مجلد ai-models. Offline AI model packs." || true
-          gh release upload "$TAG" dist/mostabeen-ai-${{ matrix.tier }}.zip --clobber
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Mostabeen AI models ($TAG)" --notes "حزم نماذج الذكاء المحلي: فك ملف zip بجوار app.html ليظهر مجلد ai-models. نماذج تطبيق سطح المكتب ملفات GGUF مقسَّمة (‎-0000k-of-0000N.gguf‎، كل جزء أقل من 2 غ.ب): نزّل كل أجزاء النموذج إلى مجلد ai-models بجوار البرنامج دون دمج. Offline AI model packs; desktop GGUF parts load directly, no joining needed." || true
+          case "${{ matrix.tier }}" in
+            native*) gh release upload "$TAG" dist/${{ matrix.tier }}/ai-models/*.gguf dist/${{ matrix.tier }}/ai-models/MODELS-${{ matrix.tier }}.txt --clobber ;;
+            *) gh release upload "$TAG" dist/mostabeen-ai-${{ matrix.tier }}.zip --clobber ;;
+          esac

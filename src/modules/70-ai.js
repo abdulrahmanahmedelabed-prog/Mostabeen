@@ -17,7 +17,7 @@
   // Measured download sizes in bytes (Hugging Face, 2026-12). Used for the UI before anything is downloaded.
   const SIZES = { ner: 181416484, embed: 135392183, sentiment: 296371093, llmLight: 879782400, llmFull: 1228920126 };
   // Packs: GitHub release assets must stay under 2 GB each, so the 1.5B model travels in its own pack.
-  const PACKS = { light: ['ner', 'embed', 'sentiment', 'llmLight'], full: ['llmFull'] };
+  const PACKS = { light: ['ner', 'embed', 'sentiment', 'llmLight'], full: ['llmFull'], mobile: ['ner', 'embed', 'sentiment'], 'mobile-llm': ['llmLight'] };
   const PACK_ROOT = 'ai-models';
 
   /* ================= pure helpers (exported for tests) ================= */
@@ -186,8 +186,148 @@
   }
   const fmtBytes = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' غ.ب' : b >= 1e6 ? (b / 1e6).toFixed(0) + ' م.ب' : Math.round(b / 1e3) + ' ك.ب';
 
+  /* ================= native desktop tier (GGUF through llama.cpp; see apps/desktop) ================= */
+  // Packs of GGUF files for the desktop app, published as raw llama.cpp split parts (each < 2 GiB). `src` = Hugging Face files,
+  // `out` = name prefix of the re-split parts. Licences verified on the model cards (2026-12).
+  const NATIVE = {
+    'qwen2.5-7b': { repo: 'Qwen/Qwen2.5-7B-Instruct-GGUF', src: ['qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf', 'qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf'], out: 'qwen2.5-7b-instruct-q4_k_m', bytes: 4683073632, match: /qwen2\.5-7b-instruct/i, rank: 1, ram: 12,
+      licence: 'Apache-2.0 (Qwen/Qwen2.5-7B-Instruct)', ar: 'Qwen2.5 بسبعة مليارات معامل (الأقوى، يحتاج 12 غ.ب ذاكرة أو أكثر)' },
+    'qwen3-4b': { repo: 'unsloth/Qwen3-4B-Instruct-2507-GGUF', src: ['Qwen3-4B-Instruct-2507-Q4_K_M.gguf'], out: 'qwen3-4b-instruct-2507-q4_k_m', bytes: 2497281120, match: /qwen3-4b-instruct/i, rank: 2, ram: 8,
+      licence: 'Apache-2.0 (Qwen/Qwen3-4B-Instruct-2507; GGUF conversion by unsloth)', ar: 'Qwen3 بأربعة مليارات معامل (أسرع، يكفيه 8 غ.ب ذاكرة)' },
+    'allam-7b': { repo: 'bartowski/ALLaM-AI_ALLaM-7B-Instruct-preview-GGUF', src: ['ALLaM-AI_ALLaM-7B-Instruct-preview-Q4_K_M.gguf'], out: 'allam-7b-instruct-preview-q4_k_m', bytes: 4263194400, match: /allam-7b/i, rank: 3, ram: 12,
+      licence: 'Apache-2.0 (humain-ai/ALLaM-7B-Instruct-preview)', ar: 'ALLaM بسبعة مليارات معامل (مدرَّب على العربية)' },
+    'qwen2.5-3b': { repo: 'Qwen/Qwen2.5-3B-Instruct-GGUF', src: ['qwen2.5-3b-instruct-q4_k_m.gguf'], out: null, bytes: 2104932768, match: /qwen2\.5-3b-instruct/i, rank: 4, ram: 8, noRedistribute: true,
+      licence: 'Qwen RESEARCH LICENSE (non-commercial only) — not shipped in a pack', ar: 'Qwen2.5 بثلاثة مليارات معامل (رخصة بحثية غير تجارية؛ لا نوزّعه)' },
+    'qwen2.5-0.5b': { repo: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', src: ['qwen2.5-0.5b-instruct-q4_k_m.gguf'], out: 'qwen2.5-0.5b-instruct-q4_k_m', bytes: 491400032, match: /qwen2\.5-0\.5b-instruct/i, rank: 9, ram: 2,
+      licence: 'Apache-2.0 (Qwen/Qwen2.5-0.5B-Instruct)', ar: 'Qwen2.5 بنصف مليار معامل (للاختبار فقط؛ ضعيف)' },
+  };
+  const NATIVE_PACKS = { native: ['qwen2.5-7b'], 'native-small': ['qwen3-4b'], 'native-arabic': ['allam-7b'], 'native-test': ['qwen2.5-0.5b'] };
+  const nativeInfo = m => { const n = String(m && (m.file || m.name) || ''); for (const [k, c] of Object.entries(NATIVE)) if (c.match.test(n)) return { key: k, ...c }; return null; };
+  // Default model: the strongest known one that fits in memory (RAM in bytes, when the desktop app reports it), else the largest.
+  function pickNative(models, ram, prefer){
+    const ok = (models || []).filter(m => m.complete && m.kind !== 'embed'); if (!ok.length) return null;
+    if (prefer) { const p = ok.find(m => m.id === prefer); if (p) return p; }
+    const gb = ram ? ram / 1024 ** 3 : null, info = m => nativeInfo(m);
+    const fits = ok.filter(m => { const i = info(m); return !gb || !i || i.ram <= gb + 0.5; });
+    const pool = fits.length ? fits : ok;
+    return pool.slice().sort((a, b) => { const ia = info(a), ib = info(b); return (ia ? ia.rank : 5) - (ib ? ib.rank : 5) || b.bytes - a.bytes; })[0];
+  }
+
+  /* ---- lexical retrieval (used when no embedding model is available) ---- */
+  const normAr = s => String(s || '').replace(DIAC, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+  const STOP = new Set('في من على الى إلى عن مع ما ماذا متى كيف كم هل هو هي هذا هذه ذلك التي الذي الذين او أو ثم قد لا لم لن ان أن إن كان كانت عند بعد قبل كل بين the of and to in is are what how when which a an'.split(' ').map(normAr));
+  const terms = s => (normAr(s).match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length > 1 && !STOP.has(w)).map(w => w.length > 4 && /^(وال|بال|فال|كال)/.test(w) ? w.slice(3) : w.length > 3 && /^(ال|و|ب|ل|ف)/.test(w) ? w.replace(/^(ال|و|ب|ل|ف)/, '') : w);
+  // BM25 (k1 1.2, b 0.75) with a light Arabic prefix strip. Returns [{i, score}] best first, score > 0 only.
+  function bm25(query, texts, k = 4){
+    const docs = texts.map(terms), N = docs.length, avg = docs.reduce((a, d) => a + d.length, 0) / (N || 1), df = new Map();
+    docs.forEach(d => new Set(d).forEach(w => df.set(w, (df.get(w) || 0) + 1)));
+    const q = [...new Set(terms(query))];
+    return docs.map((d, i) => { const tf = new Map(); d.forEach(w => tf.set(w, (tf.get(w) || 0) + 1)); let s = 0;
+      for (const w of q) { const f0 = tf.get(w) || [...tf.keys()].filter(x => x.length > 3 && w.length > 3 && (x.startsWith(w) || w.startsWith(x))).reduce((a, x) => a + tf.get(x) * 0.7, 0); if (!f0) continue;
+        const n = df.get(w) || 1, idf = Math.log(1 + (N - n + 0.5) / (n + 0.5)); s += idf * f0 * 2.2 / (f0 + 1.2 * (0.25 + 0.75 * d.length / (avg || 1))); }
+      return { i, score: s }; }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, k);
+  }
+
+  /* ---- Arabic text tools: prompts and parsers ---- */
+  const SYS_AR = 'أنت محرر لغوي عربي دقيق. اكتب بالعربية الفصحى. لا تضف معلومات غير موجودة في النص.';
+  const TOOL_PROMPTS = {
+    correct: t => [{ role: 'system', content: 'أنت مدقق لغوي عربي. صحّح الأخطاء الإملائية والنحوية وعلامات الترقيم فقط، مثل الهمزات والتاء المربوطة والألف المقصورة والإعراب الظاهر. لا تغيّر الأسلوب ولا الكلمات الصحيحة ولا المعنى ولا ترتيب الجمل. أعد النص المصحح كاملاً فقط دون أي شرح.' }, { role: 'user', content: t }],
+    formal: t => [{ role: 'system', content: SYS_AR + ' أعد صياغة النص بلغة رسمية مهنية مع الحفاظ على كل المعلومات. أعد النص فقط.' }, { role: 'user', content: t }],
+    simple: t => [{ role: 'system', content: SYS_AR + ' أعد صياغة النص بلغة بسيطة واضحة لقارئ عام، بجمل قصيرة، مع الحفاظ على كل المعلومات. أعد النص فقط.' }, { role: 'user', content: t }],
+    toEn: t => [{ role: 'system', content: 'Translate the Arabic text into clear, faithful English. Keep numbers, names and structure. Output only the translation.' }, { role: 'user', content: t }],
+    toAr: t => [{ role: 'system', content: 'ترجم النص إلى العربية الفصحى ترجمة أمينة واضحة. حافظ على الأرقام والأسماء والبنية. أعد الترجمة فقط.' }, { role: 'user', content: t }],
+    facts: t => [{ role: 'system', content: 'استخرج من النص الكيانات والحقائق الأساسية في جدول. كل سطر بالشكل: النوع | القيمة | الجملة الدالة من النص. الأنواع: شخص، جهة، مكان، تاريخ، رقم، حقيقة. انسخ القيمة كما وردت في النص. لا تكتب شيئاً غير موجود في النص ولا تكتب عنواناً للجدول.' }, { role: 'user', content: t }],
+    dialect: t => [{ role: 'system', content: 'صنّف لغة النص. أجب بثلاثة أسطر فقط:\nاللهجة: واحدة من (فصحى، خليجية، مصرية، شامية، عراقية، مغاربية، سودانية، يمنية، مختلطة)\nالسجل: واحد من (رسمي، شبه رسمي، عامي)\nالدليل: كلمات أو تراكيب من النص تدل على ذلك' }, { role: 'user', content: t }],
+    questions: (t, n = 6) => [{ role: 'system', content: `اكتب ${n} أسئلة متنوعة بالعربية الفصحى يمكن الإجابة عنها من النص وحده (فهم، وتفاصيل، واستنتاج). كل سؤال في سطر مستقل مرقّم وينتهي بعلامة استفهام، وبعده بين قوسين مربعين الإجابة المختصرة من النص.` }, { role: 'user', content: t }],
+    summary: t => [{ role: 'system', content: 'لخّص النص بالعربية الفصحى في نقاط قصيرة، كل نقطة سطر يبدأ بشرطة. لا تضف شيئاً غير موجود في النص.' }, { role: 'user', content: t }],
+  };
+  // Words with character offsets (whitespace is kept from the original when changes are applied).
+  function words(text){ const out = [], re = /\S+/g; let m; while ((m = re.exec(text))) out.push({ w: m[0], s: m.index, e: m.index + m[0].length }); return out; }
+  // Word-level diff (LCS) between an original and a corrected text -> hunks {s,e (chars in original), del, ins}.
+  function wordDiff(a, b){
+    const A = words(a), B = words(b).map(x => x.w), n = A.length, m = B.length;
+    if (n * m > 4e6) return [{ s: 0, e: a.length, del: a, ins: b, big: true }];
+    const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i].w === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const hunks = []; let i = 0, j = 0, cur = null;
+    const flush = () => { if (!cur) return; const del = A.slice(cur.i0, i), ins = B.slice(cur.j0, j);
+      hunks.push(del.length ? { s: del[0].s, e: del[del.length - 1].e, del: del.map(x => x.w).join(' '), ins: ins.join(' ') } : { s: i < n ? A[i].s : a.length, e: i < n ? A[i].s : a.length, del: '', ins: ins.join(' '), insert: true, atEnd: i >= n }); cur = null; };
+    while (i < n || j < m) {
+      if (i < n && j < m && A[i].w === B[j]) { flush(); i++; j++; continue; }
+      if (!cur) cur = { i0: i, j0: j };
+      if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) j++; else i++;
+    }
+    flush(); return hunks;
+  }
+  // Applies the accepted hunks (indices into `hunks`) to the original text.
+  function applyHunks(text, hunks, accepted){
+    let out = text; const acc = accepted instanceof Set ? accepted : new Set(accepted || hunks.map((_, i) => i));
+    hunks.map((h, i) => ({ h, i })).filter(x => acc.has(x.i)).sort((x, y) => y.h.s - x.h.s || y.i - x.i).forEach(({ h }) => {
+      const rep = h.insert ? (h.atEnd ? (h.ins ? ' ' + h.ins : '') : (h.ins ? h.ins + ' ' : '')) : h.ins;
+      out = out.slice(0, h.s) + rep + out.slice(h.e); });
+    return out;
+  }
+  // "النوع | القيمة | الدليل" lines (markdown tables too) -> rows; the header and separator lines are skipped.
+  function parsePipeTable(out, cols = 3){
+    return String(out || '').split(/\n+/).map(l => l.trim().replace(/^\||\|$/g, '')).filter(l => l.includes('|') && !/^[\s|:-]+$/.test(l))
+      .map(l => l.split('|').map(c => c.replace(/\*\*/g, '').trim())).filter(r => r.length >= 2 && !/^(النوع|type)$/i.test(r[0]))
+      .map(r => r.slice(0, cols).concat(Array(Math.max(0, cols - r.length)).fill('')));
+  }
+  // Does a value occur in the source text (ignoring diacritics, hamza forms and Arabic-Indic digits)?
+  const digits = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const inSource = (v, src) => { const a = normAr(digits(v)).replace(/\s+/g, ' ').trim(); return !!a && normAr(digits(src)).replace(/\s+/g, ' ').includes(a); };
+  const DIALECTS = ['فصحى', 'خليجية', 'مصرية', 'شامية', 'عراقية', 'مغاربية', 'سودانية', 'يمنية', 'مختلطة'], REGISTERS = ['شبه رسمي', 'رسمي', 'عامي'];
+  function parseDialect(out){
+    const s = String(out || ''), line = k => { const m = s.match(new RegExp(k + '\\s*[:：]\\s*(.+)')); return m ? m[1].trim() : ''; };
+    const d = line('اللهجة'), r = line('السجل'), pick = (x, list) => list.find(v => normAr(x).includes(normAr(v))) || null;
+    return { dialect: pick(d || s, DIALECTS) || (/الفصحى/.test(s) ? 'فصحى' : null), register: pick(r || s, REGISTERS), evidence: line('الدليل'), raw: s };
+  }
+  function parseQuestions(out){
+    return String(out || '').split(/\n+/).map(l => l.replace(/\*\*/g, '').replace(/^\s*(?:[-*•]|\d+[.)-]|[٠-٩]+[.)-])\s*/, '').trim()).filter(l => /[?؟]/.test(l))
+      .map(l => { const m = l.match(/^(.*?[?؟])\s*(?:[\[(（](.*?)[\])）])?\s*$/); return m ? { q: m[1].trim(), a: (m[2] || '').trim() } : { q: l, a: '' }; });
+  }
+  // Aggregated statistics only (never rows): what is sent to the model to explain the results of a table.
+  function statsDigest(A, S){
+    if (!A || !S) return { lines: [], text: '' };
+    const L = [], r3 = x => x == null || !isFinite(x) ? '—' : (Math.round(x * 1000) / 1000).toString(), pp = x => x == null ? '—' : x < 0.001 ? '< 0.001' : r3(x);
+    L.push(`عدد الاستجابات: ${S.n}`);
+    if (A.q) L.push(`نسبة الخلايا المفقودة في الأسئلة المغلقة: ${r3(100 * A.q.missRate)}%`);
+    if (A.rel) L.push(`الاتساق الداخلي (ألفا كرونباخ) لعدد ${A.rel.k} بنود: ${r3(A.rel.alpha)} (ن = ${A.rel.n})`);
+    if (A.nps) L.push(`صافي نقاط الترويج لـ «${A.nps.name}»: ${r3(A.nps.score)} (فترة ثقة 95%: ${r3(A.nps.lo)} إلى ${r3(A.nps.hi)}، ن = ${A.nps.n})`);
+    (A.scan || []).slice(0, 8).forEach(t => {
+      let s = `${t.test} بين «${t.a}» و«${t.b}»: ${t.line}؛ p المعدّلة (بنجاميني–هوخبرغ) = ${pp(t.padj)}؛ حجم الأثر ${t.esName || ''} ${t.esL || ''}`;
+      if (t.detail && t.detail.kind === 'groups') s += '؛ المتوسطات: ' + t.detail.rows.filter(g => g.n >= 5).slice(0, 6).map(g => `${g.g} = ${r3(g.mean)} (ن ${g.n})`).join('، ');
+      if (t.warn) s += `؛ تنبيه: ${t.warn}`; L.push(s); });
+    const I = A.ins || {}; [['cn', 'استنتاج'], ['st', 'قوة'], ['wk', 'ضعف'], ['df', 'خلل']].forEach(([k, n]) => (I[k] || []).slice(0, 6).forEach(x => L.push(`${n}: ${x.t}`)));
+    return { lines: L, text: L.join('\n') };
+  }
+  const explainPrompt = digest => [{ role: 'system', content: 'أنت إحصائي يشرح النتائج لمدير غير متخصص بالعربية الفصحى البسيطة. اكتب من 5 إلى 8 نقاط قصيرة تبدأ بشرطة. استخدم فقط الأرقام الواردة في الملخص ولا تخترع أرقاماً. فرّق بين الدلالة الإحصائية والأهمية العملية (حجم الأثر)، ونبّه إلى أن الارتباط لا يعني السببية، واذكر أهم تحفظ. لا تذكر معلومات غير موجودة.' },
+    { role: 'user', content: 'ملخص النتائج الإحصائية:\n' + digest + '\n\nالشرح في نقاط:' }];
+  const NUM = /\d+(?:[.,٫]\d+)?/g;
+  // Numbers the model wrote that do not appear in the digest (after rounding to the shown precision): a hallucination check.
+  function numbersNotIn(out, digest){
+    const have = (digits(digest).match(NUM) || []).map(x => +x.replace(/[,٫]/, '.'));
+    return [...new Set((digits(out).match(NUM) || []))].filter(x => { const v = +x.replace(/[,٫]/, '.'); if (v <= 10 && Number.isInteger(v)) return false;
+      const dp = (x.split(/[.,٫]/)[1] || '').length, tol = 0.5 * Math.pow(10, -dp) + 1e-9; return !have.some(h => Math.abs(h - v) <= tol || Math.abs(100 * h - v) <= tol); });
+  }
+  const themesPrompt = (answers, k = 6) => [{ role: 'system', content: `أنت باحث يحلّل إجابات مفتوحة لاستبيان. اقترح من 3 إلى ${k} محاور (موضوعات) تغطي معظم الإجابات. كل محور في سطر مرقّم بالشكل: رقم. اسم المحور القصير: وصف في جملة. لا تكتب شيئاً آخر.` },
+    { role: 'user', content: 'الإجابات:\n' + answers.map((a, i) => `- ${a}`).join('\n') }];
+  function parseThemes(out){
+    return String(out || '').split(/\n+/).map(l => l.replace(/\*\*/g, '').trim()).map(l => l.match(/^\s*(?:\d+|[٠-٩]+)\s*[.)\-:]\s*([^:：\n]{2,60})(?:[:：]\s*(.*))?$/)).filter(Boolean)
+      .map((m, i) => ({ id: i + 1, name: m[1].trim(), desc: (m[2] || '').trim() })).slice(0, 10);
+  }
+  const codePrompt = (themes, answers) => [{ role: 'system', content: 'صنّف كل إجابة في المحور الأنسب من القائمة. أجب بسطر لكل إجابة بالشكل: رقم الإجابة: رقم المحور. استخدم 0 إن لم تناسب أي محور. لا تكتب شرحاً.\nالمحاور:\n' + themes.map(t => `${t.id}. ${t.name}${t.desc ? ': ' + t.desc : ''}`).join('\n') + '\n0. أخرى' },
+    { role: 'user', content: answers.map((a, i) => `${i + 1}: ${a}`).join('\n') }];
+  // "3: 2" lines -> Map(answerIndex 0-based -> theme id). Invalid ids become 0 (other); missing answers stay unset.
+  function parseCodes(out, nAnswers, themeIds){
+    const ok = new Set([0, ...themeIds]), m = new Map();
+    for (const l of digits(out).split(/\n+/)) { const x = l.match(/^\s*(\d+)\s*[:\-–=)]\s*(\d+)/); if (!x) continue; const i = +x[1] - 1, t = +x[2]; if (i >= 0 && i < nAnswers && !m.has(i)) m.set(i, ok.has(t) ? t : 0); }
+    return m;
+  }
+
   /* ================= runtime (browser only) ================= */
-  const R = { lib: null, device: null, gpu: null, pipes: {}, loading: {}, folder: new Map(), idbKeys: new Set(), server: null, packIdx: null, speed: {}, dl: null, cancel: false, stop: null, tier: 'light', force: 'auto', checked: false, err: '' };
+  const R = { lib: null, device: null, gpu: null, pipes: {}, loading: {}, folder: new Map(), idbKeys: new Set(), server: null, packIdx: null, speed: {}, dl: null, cancel: false, stop: null, tier: 'light', force: 'auto', checked: false, err: '', provider: null, policy: null, backend: 'auto',
+    native: { models: [], st: null, loaded: null, info: null, pick: null, err: '', speed: null, loading: null } };
   const KIND_OF = k => k === 'llm' ? (R.tier === 'full' ? 'llmFull' : 'llmLight') : k;
   const IDB = {
     db: null,
@@ -197,6 +337,7 @@
   };
   const isHttp = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
   async function lookup(k){
+    if (R.provider && R.provider.keys.has(k)) { try { const b = await R.provider.get(k); if (b) return b instanceof Blob ? b : new Blob([b]); } catch (e) {} }
     if (R.folder.has(k)) return R.folder.get(k);
     if (R.idbKeys.has(k)) { try { const b = await IDB.get(k); if (b) return b; } catch (e) {} }
     if (R.server && R.server.has(k)) { try { const r = await fetch(PACK_ROOT + '/' + k); if (r.ok) return await r.blob(); } catch (e) {} }
@@ -286,6 +427,7 @@
   // probe=true only after the user opened an AI tab: a missing ai-models/index.js logs a console error, so never at boot.
   async function refreshAvail(probe = false){
     try { R.idbKeys = new Set(await IDB.keys()); } catch (e) { R.idbKeys = new Set(); }
+    if (probe && !R.checked && typeof window !== 'undefined' && window.Capacitor) R.checked = true;
     if (probe && !R.checked) { R.checked = true;
       // A pack unzipped next to the app announces itself through ai-models/index.js (a script works even from file://).
       try { if (!window.MB_AI_PACK) await addScript(PACK_ROOT + '/index.js'); } catch (e) {}
@@ -294,8 +436,8 @@
     }
     await gpuOK();
   }
-  function have(kind){ const c = CATALOG[kind]; return c.files.every(f => { const k = c.id + '/' + f; return R.folder.has(k) || R.idbKeys.has(k) || (R.server && R.server.has(k)); }); }
-  function where(kind){ const c = CATALOG[kind], k = c.id + '/' + c.files[c.files.length - 1]; return R.folder.has(k) ? 'المجلد المختار' : R.idbKeys.has(k) ? 'مخزن المتصفح' : R.server && R.server.has(k) ? 'مجلد ai-models' : null; }
+  function have(kind){ const c = CATALOG[kind]; return c.files.every(f => { const k = c.id + '/' + f; return (R.provider && R.provider.keys.has(k)) || R.folder.has(k) || R.idbKeys.has(k) || (R.server && R.server.has(k)); }); }
+  function where(kind){ const c = CATALOG[kind], k = c.id + '/' + c.files[c.files.length - 1]; return R.provider && R.provider.keys.has(k) ? 'ذاكرة التطبيق' : R.folder.has(k) ? 'المجلد المختار' : R.idbKeys.has(k) ? 'مخزن المتصفح' : R.server && R.server.has(k) ? 'مجلد ai-models' : null; }
   async function pipe(kind0){
     const kind = KIND_OF(kind0); if (R.pipes[kind]) return kind;
     if (R.loading[kind]) return R.loading[kind];
@@ -329,8 +471,43 @@
     timed('embed', performance.now() - t0, texts.length); return out;
   }
   async function similar(A, B, threshold = 0.9){ const ea = await embed(A), eb = B ? await embed(B) : null; return similarPairs(ea, eb, threshold).map(x => ({ ...x, a: A[x.i], b: (B || A)[x.j] })); }
-  // onToken(text so far) streams partial output to the page.
-  async function generate(messages, max = 200, onToken){
+  /* ---- native backend (desktop app): window.mostabeenNative.ai ---- */
+  const NB = () => { try { const n = typeof window !== 'undefined' && window.mostabeenNative, a = n && n.ai; return a && typeof a.generate === 'function' && typeof a.models === 'function' ? a : null; } catch (e) { return null; } };
+  async function nativeRefresh(){
+    const nb = NB(); if (!nb) return null;
+    try { R.native.models = await nb.models() || []; R.native.st = await nb.status(); R.native.err = ''; } catch (e) { R.native.err = String(e && e.message || e); }
+    return R.native;
+  }
+  const nativeChat = () => (R.native.models || []).filter(m => m.complete && m.kind !== 'embed');
+  // Native is used when the bridge exists, a chat model is on disk, and the user did not force the browser tier.
+  const useNative = () => !!NB() && R.backend !== 'browser' && nativeChat().length > 0;
+  async function ensureNative(){
+    const nb = NB(); if (!nb) throw Object.assign(new Error('no native'), { ar: 'المحرك المحلي متاح في تطبيق سطح المكتب فقط.' });
+    if (!R.native.models.length) await nativeRefresh();
+    const ram = R.native.st && R.native.st.totalMem, m = pickNative(R.native.models, ram, R.native.pick);
+    if (!m) throw Object.assign(new Error('no gguf'), { ar: 'لا يوجد نموذج GGUF في مجلد النماذج. اختر المجلد من زر «اختر مجلد نماذج GGUF».' });
+    if (R.native.loaded === m.id) return m;
+    if (R.native.loading) return R.native.loading;
+    return (R.native.loading = (async () => {
+      const i = nativeInfo(m); busy(`جارٍ تحميل ${i ? i.ar : esc(m.name)} في الذاكرة…`);
+      const t0 = Date.now(); R.native.info = await nb.load(m.id); R.native.loaded = m.id; R.native.info.loadMs = R.native.info.loadMs || Date.now() - t0;
+      try { R.native.st = await nb.status(); } catch (e) {} return m;
+    })().finally(() => { R.native.loading = null; }));
+  }
+  async function generateNative(messages, max, onToken, temperature = 0){
+    await ensureNative(); const nb = NB(), t0 = Date.now(); let first = 0;
+    const r = await nb.generate({ messages, maxTokens: max, temperature }, (text, n) => { if (!first) first = Date.now(); busy(`النموذج المحلي يكتب… ${n} وحدة نصية`); const f = onToken || R.onToken; if (f) f(cleanGen(text)); });
+    const s = R.native.speed = R.native.speed || { calls: 0, toks: 0, genMs: 0 };
+    s.calls++; s.last = r.tokPerSec || null; s.ttft = r.promptMs != null ? r.promptMs : (first ? first - t0 : null); if (r.tokPerSec && r.tokens > 1) { s.toks += r.tokens - 1; s.genMs += 1000 * (r.tokens - 1) / r.tokPerSec; }
+    if (r.cancelled) throw Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' });
+    return cleanGen(r.text);
+  }
+  const backendName = () => useNative() ? 'native' : R.tier === 'full' ? 'browser-full' : 'browser-light';
+  // onToken(text so far) streams partial output to the page. opts.temperature applies to the native tier.
+  async function generate(messages, max = 200, onToken, opts = {}){
+    if (R.policy && R.policy.llm === false) throw Object.assign(new Error('llm disabled'), { ar: R.policy.reason || 'النموذج اللغوي غير متاح على هذا الجهاز.' });
+    if (NB() && R.backend !== 'browser' && !R.native.models.length) await nativeRefresh();
+    if (useNative()) { guard(); return generateNative(messages, max, onToken, opts.temperature || 0); }
     const kind = await pipe('llm'), c = CATALOG[kind], t0 = performance.now(); guard();
     const msgs = c.noThink ? messages.map((m, i) => i === messages.length - 1 && m.role === 'user' ? { ...m, content: m.content + ' /no_think' } : m) : messages;
     const r = await call('generate', { kind, messages: msgs, max, rep: c.rep || 1.1 }, { onToken: m => { busy(`النموذج اللغوي يكتب… ${m.n} وحدة نصية`); const f = onToken || R.onToken; if (f) f(cleanGen(m.text)); } });
@@ -354,32 +531,50 @@
   async function summarize(input, opts = {}){
     let ps = Array.isArray(input) ? normPassages(input) : chunkText(String(input || ''), 600);
     if (!ps.length) return { bullets: [], passages: [], used: [] };
-    const budget = opts.budget || (R.tier === 'full' ? 3200 : 1200); let used = ps;
-    if (ps.reduce((a, p) => a + p.text.length, 0) > budget) { const v = await embed(ps.map(p => p.text), { kind: 'passage' }); used = pickCentral(v, null, ps.map(p => p.text.length), budget).map(i => ps[i]); }
+    if (NB() && !R.native.models.length) await nativeRefresh();
+    const budget = opts.budget || (useNative() ? 9000 : R.tier === 'full' ? 3200 : 1200); let used = ps;
+    if (ps.reduce((a, p) => a + p.text.length, 0) > budget) {
+      if (have('embed')) { const v = await embed(ps.map(p => p.text), { kind: 'passage' }); used = pickCentral(v, null, ps.map(p => p.text.length), budget).map(i => ps[i]); }
+      else used = spread(ps, budget); }
     busy('النموذج اللغوي يلخّص…'); const out = await generate(summaryPrompt(used, opts.maxWords || 120, opts.lang), Math.round((opts.maxWords || 120) * 2.6));
     const bullets = parseBullets(out, used.map(p => p.id)).map(b => autoCite(b, used)).map(b => ({ ...b, grounded: b.cites.length ? overlap(b.text, b.cites.map(id => (used.find(p => p.id === id) || {}).text)) : 0 }));
     return { bullets, raw: out, passages: ps, used: used.map(p => p.id), coverage: used.length / ps.length };
   }
+  // Without an embedding model: passages evenly spread over the document within the budget (document order kept).
+  function spread(ps, budget){ const tot = ps.reduce((a, p) => a + p.text.length, 0), step = Math.max(1, tot / budget), out = []; let used = 0;
+    for (let i = 0; i < ps.length && used < budget; i += step) { const p = ps[Math.floor(i)]; if (!out.includes(p)) { out.push(p); used += p.text.length; } } return out; }
   async function ask(question, passages, opts = {}){
     const ps = normPassages(passages); if (!ps.length || !String(question || '').trim()) return { answer: null, refused: true, reason: 'لا نصوص أو لا سؤال', citations: [] };
+    if (NB() && !R.native.models.length) await nativeRefresh();
+    if (!have('embed') && !opts.vecs) {   // lexical retrieval (BM25) when no embedding model is available (e.g. desktop with GGUF only)
+      const top = bm25(question, ps.map(p => p.text), opts.k || (useNative() ? 6 : 4));
+      if (!top.length) return { answer: null, refused: true, reason: 'لا يشترك أي مقطع مع كلمات السؤال (بحث لفظي؛ نموذج التضمين غير متوفر)', citations: [], retrieved: [] };
+      return answerFrom(question, ps, top.map(t => ({ i: t.i, score: t.score })), opts, 'lexical');
+    }
     const vq = (await embed([question]))[0], vp = opts.vecs || await embed(ps.map(p => p.text), { kind: 'passage' });
     const top = retrieve(vq, vp, opts.k || 4), minSim = opts.minSim != null ? opts.minSim : 0.75;
     if (!top.length || top[0].score < minSim) return { answer: null, refused: true, reason: `لم يُعثر على مقطع قريب من السؤال (أعلى تشابه ${top[0] ? top[0].score.toFixed(2) : '—'} أقل من ${minSim})`, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
+    return answerFrom(question, ps, top, opts, 'semantic');
+  }
+  async function answerFrom(question, ps, top, opts, how){
     const ctx = top.map(t => ps[t.i]); const out = await generate(askPrompt(question, ctx), opts.max || 160);
     const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = /لا\s*(?:توجد|يوجد)\s*(?:أي\s*)?إجابة|ليست? (?:الإجابة )?موجودة/.test(out);
     const citations = cites.map(id => { const p = ctx.find(x => x.id === id); return { id, text: p.text, source: p.source, page: p.page }; });
     if (refusedByModel || !cites.length) return { answer: null, refused: true, reason: refusedByModel ? 'النموذج لم يجد الإجابة في المقاطع المسترجعة' : 'الإجابة لم تستشهد بأي مقطع فرُفضت', raw: out, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
-    return { answer: stripCites(out), raw: out, refused: false, citations, grounded: overlap(stripCites(out), citations.map(c => c.text)), retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
+    return { answer: stripCites(out), raw: out, refused: false, citations, retrieval: how, grounded: overlap(stripCites(out), citations.map(c => c.text)), retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
   }
   async function rewrite(text, instruction){
     return await generate([{ role: 'system', content: 'أعد صياغة النص بالعربية الفصحى وفق التعليمات. أعد النص المعاد صياغته فقط دون شرح.' }, { role: 'user', content: `التعليمات: ${instruction || 'اجعل الصياغة أوضح وأكثر حياداً'}\nالنص: ${String(text || '').slice(0, 1500)}` }], 160);
   }
   function status(){
     const kinds = Object.keys(CATALOG).map(k => ({ kind: k, id: CATALOG[k].id, available: have(k), where: where(k), loaded: !!R.pipes[k], bytes: SIZES[k], speed: R.speed[k] || null }));
-    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!(WK.lanes.enc.w || WK.lanes.llm.w), models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size };
+    return { device: R.device, webgpu: R.gpu, tier: R.tier, runtime: !!(WK.lanes.enc.w || WK.lanes.llm.w), models: kinds, pack: R.packIdx ? R.packIdx.tier : null, folderFiles: R.folder.size,
+      backend: backendName(), policy: R.policy, native: NB() ? { models: R.native.models, loaded: R.native.loaded, info: R.native.info, status: R.native.st, speed: R.native.speed, error: R.native.err } : null };
   }
-  const ready = kind => { try { if (!kind) return Object.keys(CATALOG).some(have); const k = KIND_OF(kind); return !!CATALOG[k] && have(k); } catch (e) { return false; } };
-  const cancel = () => { killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); };
+  const ready = kind => { try { if (R.policy && R.policy.llm === false && (kind === 'llm' || /^llm/.test(kind || ''))) return false; if ((!kind || kind === 'llm') && useNative()) return true; if (!kind) return Object.keys(CATALOG).some(have); const k = KIND_OF(kind); return !!CATALOG[k] && have(k); } catch (e) { return false; } };
+  function useFileProvider(keys, get){ R.provider = { keys: new Set(keys || []), get }; return R.provider.keys.size; }
+  function setPolicy(p){ R.policy = p && typeof p === 'object' ? { llm: p.llm !== false, reason: String(p.reason || '') } : null; rerender(); return R.policy; }
+  const cancel = () => { killWorker(); if (R.dl && R.dl.ctrl) R.dl.ctrl.abort(); const nb = NB(); if (nb) nb.cancel().catch(() => {}); };
 
   /* ---- getting models: explicit online download (opt-in) and folder loading ---- */
   async function download(kinds){
@@ -429,7 +624,8 @@
       <div class="row small">
         <label style="max-width:100%">المستوى <select id="${P}-tier" style="max-width:100%"><option value="light"${R.tier === 'light' ? ' selected' : ''}>خفيف (Gemma 3 بمليار معامل، يعمل على المعالج المركزي)</option><option value="full"${R.tier === 'full' ? ' selected' : ''}>بديل لمعالج الرسوميات (Qwen2.5 بـ 1.5 مليار معامل، يحتاج WebGPU)</option></select></label>
         <label style="max-width:100%">المعالج <select id="${P}-device" style="max-width:100%"><option value="auto"${R.force === 'auto' ? ' selected' : ''}>تلقائي (WebGPU إن توفّر)</option><option value="wasm"${R.force === 'wasm' ? ' selected' : ''}>WASM فقط</option></select></label>
-        <span>الجهاز المستخدم: <b>${esc(dev)}</b></span></div>
+        <span>الجهاز المستخدم: <b>${esc(useNative() ? 'المحرك الأصلي (llama.cpp)' : dev)}</b></span></div>
+      ${nativePanel(P)}
       <div class="scroll"><table><thead><tr><th>النموذج</th><th>الحجم</th><th>متوفر في</th><th>السرعة المقيسة هنا</th></tr></thead><tbody>
       ${st.models.map(m => `<tr><td>${esc(CATALOG[m.kind].ar)}<div class="muted small" dir="ltr">${esc(m.id)}</div></td><td><span class="stat">${fmtBytes(m.bytes)}</span></td><td>${m.available ? '<span class="pill ok">' + esc(m.where) + '</span>' : '<span class="pill">غير متوفر</span>'}${m.loaded ? ' <span class="pill ok">محمَّل</span>' : ''}</td><td class="small">${speedLine(m.kind)}</td></tr>`).join('')}
       </tbody></table></div>
@@ -477,6 +673,117 @@
   function surveyView(P){ const s = U[P].survey; if (!s) return '';
     return `${label()}<div class="scroll"><table><thead><tr><th>السؤال الحالي</th><th>الاقتراح</th><th></th></tr></thead><tbody>${s.map((x, i) => `<tr><td class="small">${esc(x.text)}</td><td class="small">${esc(x.sug)}</td><td>${x.applied ? '<span class="pill ok">اعتُمد</span>' : `<button type="button" id="${P}-apply-${i}" data-ai-apply="${i}">اعتمد</button>`}</td></tr>`).join('')}</tbody></table></div><p class="muted small">لا يُطبَّق أي اقتراح إلا بضغطك «اعتمد».</p>`; }
 
+  /* ---- native (desktop) panel ---- */
+  function nativePanel(P){
+    const nb = NB();
+    if (!nb) return `<p class="muted small">تطبيق مستبين لسطح المكتب (ويندوز ولينكس) يشغّل نماذج أكبر وأقوى بالعربية (Qwen2.5 بسبعة مليارات معامل) بسرعة المعالج الأصلية ومعالج الرسوميات، من ملفات GGUF على جهازك.</p>`;
+    const n = R.native, st = n.st || {}, ms = n.models || [], chat = ms.filter(m => m.kind !== 'embed'), cur = pickNative(ms, st.totalMem, n.pick);
+    const gpu = st.gpu ? `${String(st.gpu).toUpperCase()}${st.gpuNames && st.gpuNames.length ? ' — ' + esc(st.gpuNames.join('، ')) : ''}` : st.running === false || st.gpu == null ? 'يُحدَّد عند تحميل النموذج' : 'المعالج المركزي فقط (لا يوجد معالج رسوميات مدعوم)';
+    const sp = n.speed, tps = sp && sp.genMs ? sp.toks / (sp.genMs / 1000) : null;
+    return `<div class="paper" id="${P}-native"><h4>المحرك الأصلي على هذا الحاسوب (llama.cpp)</h4>
+      <div class="row small"><label style="max-width:100%">الخلفية <select id="${P}-backend" style="max-width:100%"><option value="auto"${R.backend !== 'browser' ? ' selected' : ''}>المحرك الأصلي إن وُجد نموذج (أسرع وأقوى)</option><option value="browser"${R.backend === 'browser' ? ' selected' : ''}>نماذج المتصفح فقط</option></select></label>
+      ${chat.length ? `<label style="max-width:100%">النموذج <select id="${P}-nmodel" style="max-width:100%">${chat.map(m => { const i = nativeInfo(m); return `<option value="${esc(m.id)}"${cur && cur.id === m.id ? ' selected' : ''}${m.complete ? '' : ' disabled'}>${esc(i ? i.ar : m.name)} — ${fmtBytes(m.bytes)}${m.complete ? '' : ' (ناقص ' + m.missing + ' جزء)'}</option>`; }).join('')}</select></label>` : ''}</div>
+      <div class="row"><button id="${P}-nfolder" type="button">اختر مجلد نماذج GGUF</button><button id="${P}-nload" type="button"${chat.some(m => m.complete) ? '' : ' disabled'}>حمّل النموذج الآن</button><button id="${P}-nrefresh" type="button">أعد الفحص</button></div>
+      <p class="small">الحالة: ${n.loaded ? `<span class="pill ok">محمَّل: ${esc((nativeInfo(ms.find(m => m.id === n.loaded) || {}) || {}).ar || n.loaded)}</span>` : chat.length ? '<span class="pill">غير محمَّل؛ يُحمَّل عند أول استخدام</span>' : '<span class="pill warn">لم يُعثر على نموذج GGUF</span>'}
+        · الجهاز: <b>${gpu}</b>${n.info && n.info.gpuLayers ? ` (طبقات على معالج الرسوميات: <span class="num">${n.info.gpuLayers}</span>)` : ''}${st.cpuCores ? ` · أنوية المعالج: <span class="num">${st.cpuCores}</span>` : ''}${st.totalMem ? ` · الذاكرة: <span class="num">${(st.totalMem / 1024 ** 3).toFixed(1)}</span> غ.ب` : ''}</p>
+      <p class="small">السرعة المقيسة هنا: ${tps ? `<span class="stat">${tps.toFixed(1)}</span> وحدة نصية/ث` : '<span class="muted">لم تُقس بعد</span>'}${sp && sp.ttft != null ? ` · زمن أول وحدة <span class="stat">${(sp.ttft / 1000).toFixed(2)}</span> ث` : ''}${n.info && n.info.loadMs ? ` · زمن التحميل <span class="stat">${(n.info.loadMs / 1000).toFixed(1)}</span> ث` : ''}${n.info && n.info.contextSize ? ` · سياق <span class="num">${n.info.contextSize}</span> وحدة` : ''}</p>
+      ${n.err ? `<p class="small"><span class="pill bad">${esc(n.err).slice(0, 200)}</span></p>` : ''}
+      <p class="muted small">ضع ملفات GGUF (أو أجزاءها ‎-00001-of-0000N‎ كلها) في مجلد ai-models بجوار البرنامج أو اختر أي مجلد؛ يُتذكّر اختيارك. النموذج يبقى في الذاكرة بين الطلبات، ويُعاد استخدام ما حُسب من السؤال السابق على المستند نفسه. يعمل دون إنترنت.</p></div>`;
+  }
+
+  /* ---- Arabic text tools (doc, table, corpus) ---- */
+  const TOOLS = [['correct', 'التدقيق الإملائي والنحوي'], ['formal', 'صياغة رسمية'], ['simple', 'صياغة مبسطة'], ['summary', 'تلخيص'], ['toEn', 'ترجمة إلى الإنجليزية'], ['toAr', 'ترجمة إلى العربية'], ['facts', 'الكيانات والحقائق'], ['dialect', 'اللهجة والسجل'], ['questions', 'توليد أسئلة']];
+  const toolLimit = () => useNative() ? 12000 : 2500;
+  function toolSource(P){
+    if (U[P].tText != null) return U[P].tText;
+    if (P === 'aid' && D) return D.blocks.map(b => b.text).join('\n').slice(0, toolLimit());
+    if (P === 'aic') { const c = MB.api.corpus && MB.api.corpus.current && MB.api.corpus.current(); const it = c && c.items.find(x => x.text && x.type !== 'table' && x.type !== 'skipped'); return it ? it.text.slice(0, toolLimit()) : ''; }
+    return '';
+  }
+  function toolsBox(P){
+    const u = U[P], r = u.tool, llmOff = R.policy && R.policy.llm === false;
+    if (llmOff) return `<h3>أدوات اللغة العربية</h3><p class="small"><span class="pill warn">${esc(R.policy.reason || 'النموذج اللغوي غير متاح على هذا الجهاز')}</span></p>`;
+    let out = '';
+    if (r && r.kind === 'correct') {
+      const acc = r.acc; out = `${label()}<p class="small">التغييرات المقترحة: <span class="num">${r.hunks.length}</span> · المقبولة: <span class="num">${acc.size}</span>${r.ratio > 0.35 ? ' <span class="pill warn">غيّر النموذج كثيراً من النص؛ ربما أعاد الصياغة لا التصحيح</span>' : ''}</p>
+        <div class="row"><button id="${P}-tacc-all" type="button">اقبل الكل</button><button id="${P}-tacc-none" type="button">ارفض الكل</button><button id="${P}-tapply" type="button">ضع النص المصحح في المربع</button><button id="${P}-tsave" type="button">احفظ النص (txt)</button></div>
+        <div class="scroll"><table><thead><tr><th>قبل</th><th>بعد</th><th>القرار</th></tr></thead><tbody>${r.hunks.slice(0, 300).map((h, i) => `<tr><td><del>${esc(h.del || '∅')}</del></td><td><ins>${esc(h.ins || '∅')}</ins></td><td><label class="check"><input type="checkbox" id="${P}-thunk-${i}" data-ai-hunk="${i}"${acc.has(i) ? ' checked' : ''}> اقبل</label></td></tr>`).join('') || '<tr><td colspan="3" class="muted">لم يقترح النموذج أي تصحيح.</td></tr>'}</tbody></table></div>`;
+    } else if (r && r.kind === 'facts') {
+      out = `${label()}<div class="scroll"><table><thead><tr><th>النوع</th><th>القيمة</th><th>الدليل</th><th>في النص؟</th></tr></thead><tbody>${r.rows.map(x => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td class="small">${esc(x[2])}</td><td>${x.found ? '<span class="pill ok">موجودة حرفياً</span>' : '<span class="pill warn">لم تُوجد حرفياً</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">لم يُخرج النموذج جدولاً قابلاً للقراءة.</td></tr>'}</tbody></table></div><div class="row"><button id="${P}-tcsv" type="button">احفظ الجدول (csv)</button></div>`;
+    } else if (r && r.kind === 'dialect') {
+      out = `${label()}<p>اللهجة: <b>${esc(r.d.dialect || 'غير محددة')}</b> · السجل: <b>${esc(r.d.register || 'غير محدد')}</b></p>${r.d.evidence ? `<p class="small">الدليل: ${esc(r.d.evidence)}</p>` : ''}<p class="muted small">تصنيف تقريبي من نموذج لغوي؛ النصوص القصيرة والمختلطة يصعب تصنيفها.</p>`;
+    } else if (r && r.kind === 'questions') {
+      out = `${label()}<ol>${r.qs.map(q => `<li>${esc(q.q)}${q.a ? ` <span class="muted small">— ${esc(q.a)}</span>` : ''}</li>`).join('') || '<li class="muted">لم تُستخرج أسئلة.</li>'}</ol><div class="row"><button id="${P}-tsave" type="button">احفظ الأسئلة (txt)</button></div>`;
+    } else if (r && r.text != null) {
+      out = `${label()}<div class="paper" ${r.kind === 'toEn' ? 'dir="ltr"' : ''} style="white-space:pre-wrap">${esc(r.text)}</div><div class="row"><button id="${P}-tsave" type="button">احفظ (txt)</button></div>`;
+    }
+    return `<h3>أدوات اللغة العربية</h3><textarea id="${P}-ttext" rows="6" style="width:100%" aria-label="النص">${esc(toolSource(P))}</textarea>
+      <p class="muted small">يُعالج حتى <span class="num">${toolLimit()}</span> حرف${useNative() ? ' بالمحرك الأصلي' : ' في المتصفح (المحرك الأصلي في تطبيق سطح المكتب يعالج أكثر)'}؛ النصوص الطويلة تُقسَّم إلى مقاطع.${r && r.cut ? ' <span class="pill warn">اقتُطع النص</span>' : ''}</p>
+      <div class="row">${TOOLS.map(([k, n]) => `<button id="${P}-tool-${k}" type="button">${n}</button>`).join('')}</div>${out}
+      <p class="muted small">كل ناتج اقتراح من نموذج لغوي محلي؛ لا يُطبَّق تصحيح إلا بقبولك، وتُعلَّم القيم التي لا توجد حرفياً في النص.</p>`;
+  }
+  async function runTool(P, kind){
+    const el = document.getElementById(P + '-ttext'), src0 = el ? el.value : toolSource(P); U[P].tText = src0;
+    if (!src0.trim()) throw Object.assign(new Error('empty'), { ar: 'اكتب نصاً أو افتح مستنداً أولاً.' });
+    const lim = toolLimit(), src = src0.slice(0, lim), cut = src0.length > lim;
+    const chunks = chunkText(src, useNative() ? 2400 : 900), mx = c => Math.min(2048, Math.round(c.length * (kind === 'toEn' ? 0.9 : 1.1)) + 64);
+    if (['correct', 'formal', 'simple', 'toEn', 'toAr'].includes(kind)) {
+      const outs = []; for (let i = 0; i < chunks.length; i++) { guard(); busy(`${TOOLS.find(t => t[0] === kind)[1]}: مقطع ${i + 1} من ${chunks.length}`); outs.push(await generate(TOOL_PROMPTS[kind](chunks[i].text), mx(chunks[i].text))); }
+      if (kind !== 'correct') { U[P].tool = { kind, text: outs.join('\n\n'), cut }; return; }
+      const hunks = []; let changed = 0;
+      chunks.forEach((c, i) => wordDiff(c.text, outs[i].trim()).forEach(h => { changed += (h.del ? h.del.split(' ').length : 0) + (h.ins ? h.ins.split(' ').length : 0); hunks.push({ ...h, s: h.s + c.start, e: h.e + c.start }); }));
+      U[P].tool = { kind, hunks, acc: new Set(hunks.map((_, i) => i).filter(i => !hunks[i].big)), src, ratio: changed / Math.max(1, 2 * words(src).length), cut }; return;
+    }
+    const head = chunks.length > 1 && kind !== 'facts' ? src.slice(0, useNative() ? 9000 : 2200) : src;
+    if (kind === 'facts') { const rows = []; for (let i = 0; i < chunks.length; i++) { guard(); busy(`استخراج الحقائق: مقطع ${i + 1} من ${chunks.length}`);
+        parsePipeTable(await generate(TOOL_PROMPTS.facts(chunks[i].text), 700)).forEach(x => { if (!rows.some(y => y[0] === x[0] && y[1] === x[1])) { x.found = inSource(x[1], src); rows.push(x); } }); }
+      U[P].tool = { kind, rows, cut }; return; }
+    if (kind === 'dialect') { U[P].tool = { kind, d: parseDialect(await generate(TOOL_PROMPTS.dialect(head.slice(0, 1500)), 120)), cut }; return; }
+    if (kind === 'questions') { U[P].tool = { kind, qs: parseQuestions(await generate(TOOL_PROMPTS.questions(head), 600)), cut }; return; }
+    if (kind === 'summary') { const s = await summarize(chunkText(src, 700)); U[P].tool = { kind, text: s.bullets.map(b => '- ' + b.text + (b.cites.length ? ' [' + b.cites.join(', ') + ']' : '')).join('\n') || s.raw || '', cut }; }
+  }
+  function toolSave(P){
+    const r = U[P].tool; if (!r) return;
+    if (r.kind === 'correct') return saveFile('mostabeen-corrected.txt', applyHunks(r.src, r.hunks, r.acc), 'text/plain');
+    if (r.kind === 'questions') return saveFile('mostabeen-questions.txt', LBL + '\n\n' + r.qs.map((q, i) => `${i + 1}. ${q.q}${q.a ? ' [' + q.a + ']' : ''}`).join('\n'), 'text/plain');
+    if (r.kind === 'facts') { const q = v => '"' + String(v).replace(/"/g, '""') + '"'; return saveFile('mostabeen-facts.csv', '﻿' + ['النوع,القيمة,الدليل,موجودة حرفياً'].concat(r.rows.map(x => [x[0], x[1], x[2], x.found ? 'نعم' : 'لا'].map(q).join(','))).join('\n'), 'text/csv'); }
+    if (r.text != null) return saveFile('mostabeen-ai-text.txt', LBL + '\n\n' + r.text, 'text/plain');
+  }
+
+  /* ---- tables: plain-Arabic explanation of the statistics, and AI coding of open answers ---- */
+  function tableAIBox(){
+    const u = U.ai, e = u.explain, c = u.coding, llmOff = R.policy && R.policy.llm === false;
+    if (llmOff) return '';
+    const cols = typeof byType === 'function' ? byType('text') : [];
+    return `<div class="sheet"><h3>شرح النتائج الإحصائية بلغة بسيطة</h3><button id="ai-explain" type="button">اشرح النتائج</button>
+      ${e ? `${label()}<ul>${e.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>${e.bad.length ? `<p class="small"><span class="pill warn">أرقام في الشرح لا توجد في النتائج: ${e.bad.map(esc).join('، ')} — تحقق منها</span></p>` : '<p class="small"><span class="pill ok">كل الأرقام في الشرح موجودة في النتائج</span></p>'}
+        <details><summary class="small">ما أُرسل إلى النموذج (ملخص إحصائي فقط، دون أي صف من البيانات)</summary><pre class="small" style="white-space:pre-wrap">${esc(e.digest)}</pre></details>` : ''}
+      <p class="muted small">يُرسل إلى النموذج المحلي ملخص النتائج المحسوبة فقط (الاختبارات وأحجام الأثر والاستنتاجات)، ولا يرى أي إجابة فردية. الشرح لا يضيف تحليلاً جديداً.</p></div>
+      ${cols.length ? `<div class="sheet"><h3>ترميز الإجابات المفتوحة في محاور</h3><div class="row"><label>عدد المحاور الأقصى <select id="ai-ck">${[4, 6, 8].map(k => `<option value="${k}"${(u.ck || 6) === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label><button id="ai-code" type="button">رمّز الإجابات</button>${c ? '<button id="ai-codecsv" type="button">احفظ الترميز (csv)</button>' : ''}</div>
+      ${c ? `${label()}<p class="small">العمود «${esc(c.col)}»: رُمّزت <span class="num">${c.coded}</span> من <span class="num">${c.n}</span> إجابة${c.total > c.n ? ` (عينة أولى من ${c.total})` : ''}.</p>
+        <div class="scroll"><table><thead><tr><th>المحور</th><th>العدد</th><th>النسبة</th><th>أمثلة</th></tr></thead><tbody>${c.rows.map(r => `<tr><td><b>${esc(r.name)}</b><div class="muted small">${esc(r.desc)}</div></td><td class="num">${r.count}</td><td><span class="stat">${c.coded ? pf(100 * r.count / c.coded) : '—'}%</span></td><td class="small">${r.ex.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <p class="muted small">يقترح النموذج المحاور من عينة ثم يصنّف كل إجابة؛ الإجابة قد تحمل أكثر من محور لكنها تُحسب هنا في محور واحد. البيانات الشخصية تُحجب قبل الإرسال. راجع عينة يدوياً قبل الاعتماد.</p></div>` : ''}`;
+  }
+  async function doExplain(){
+    const d = statsDigest(A, S); if (!d.lines.length) throw Object.assign(new Error('no stats'), { ar: 'لا توجد نتائج إحصائية لشرحها.' });
+    const out = await generate(explainPrompt(d.text), 700);
+    const bullets = String(out).split(/\n+/).map(l => l.replace(/\*\*/g, '').replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(l => l.length > 3);
+    U.ai.explain = { bullets, digest: d.text, bad: numbersNotIn(out, d.text) };
+  }
+  async function doCoding(){
+    const cols = byType('text'), col = cols[Math.min(U.ai.col || 0, cols.length - 1)], scr = typeof scrub === 'function' ? scrub : (s => s);
+    const all = textsOf(), cap = useNative() ? 400 : 80, xs = all.slice(0, cap).map(t => scr(t).replace(/\s+/g, ' ').slice(0, 300));
+    if (xs.length < 3) throw Object.assign(new Error('few'), { ar: 'الإجابات المفتوحة أقل من أن تُرمَّز.' });
+    busy('اقتراح المحاور…'); const sample = xs.filter((_, i) => i % Math.max(1, Math.floor(xs.length / 60)) === 0).slice(0, 60);
+    const themes = parseThemes(await generate(themesPrompt(sample, U.ai.ck || 6), 400)).slice(0, U.ai.ck || 6);
+    if (!themes.length) throw Object.assign(new Error('no themes'), { ar: 'لم يقترح النموذج محاور قابلة للقراءة؛ أعد المحاولة أو استخدم نموذجاً أكبر.' });
+    const code = new Array(xs.length).fill(null), B = useNative() ? 20 : 10;
+    for (let i = 0; i < xs.length; i += B) { guard(); busy(`ترميز الإجابات: ${Math.min(i + B, xs.length)} من ${xs.length}`);
+      const part = xs.slice(i, i + B), m = parseCodes(await generate(codePrompt(themes, part), part.length * 8 + 20), part.length, themes.map(t => t.id)); m.forEach((t, j) => { code[i + j] = t; }); }
+    const rows = [...themes, { id: 0, name: 'أخرى', desc: 'لا تناسب أي محور' }].map(t => ({ ...t, count: code.filter(c => c === t.id).length, ex: xs.filter((_, i) => code[i] === t.id).slice(0, 2).map(x => x.slice(0, 120)) })).filter(r => r.id !== 0 || r.count);
+    U.ai.coding = { col: col.name, total: all.length, n: xs.length, coded: code.filter(c => c != null).length, rows, code, xs, themes };
+  }
+
   /* ---- documents and corpus ---- */
   function docPassages(){ return D ? passagesFromBlocks(D.blocks, D.name) : []; }
   function corpusPassages(){
@@ -515,14 +822,16 @@
   function docTab(P){
     const ok = P === 'aid' ? !!D : !!(MB.api.corpus && MB.api.corpus.current && MB.api.corpus.current());
     if (!ok) return statusPanel(P) + '<div class="sheet"><p class="muted">افتح مستنداً أو مجموعة ملفات أولاً.</p></div>';
-    const u = U[P];
+    const u = U[P], off = R.policy && R.policy.llm === false;
+    if (off) return statusPanel(P) + `<div class="sheet"><p class="small"><span class="pill warn">${esc(R.policy.reason || 'النموذج اللغوي غير متاح على هذا الجهاز')}</span></p></div><div class="sheet"><h3>الأسماء والجهات والأماكن</h3><button id="${P}-ner" type="button">استخرج الأسماء</button>${nerView(P)}</div>`;
     return statusPanel(P) + `<div class="sheet"><h3>ملخص بالاستشهاد</h3><div class="row"><label>الحد الأقصى للكلمات <input id="${P}-maxw" type="number" min="40" max="400" value="${u.maxw || 120}" style="width:6em"></label><button id="${P}-sum" type="button">لخّص</button></div>${summaryView(P)}
       <p class="muted small">يختار المقاطع الأكثر تمثيلاً ثم يطلب من النموذج نقاطاً تنتهي برقم المقطع؛ نقطة بلا استشهاد تُعلَّم ولا يُعتمد عليها.</p></div>
       <div class="sheet"><h3>اسأل المستندات</h3><div class="row"><input id="${P}-q" type="text" style="flex:1;min-width:12em" placeholder="اكتب سؤالك" value="${esc(u.q || '')}"><button id="${P}-ask" type="button">أجب</button></div>${askView(P)}
       <p class="muted small">يسترجع أقرب المقاطع بالتضمينات ثم يجيب النموذج منها مع ذكر أرقامها؛ يرفض حين لا يوجد مقطع قريب أو حين لا تستشهد الإجابة بمقطع.</p></div>
       <div class="sheet"><h3>الأسماء والجهات والأماكن</h3><button id="${P}-ner" type="button">استخرج الأسماء</button>${nerView(P)}</div>
       ${P === 'aic' ? `<div class="sheet"><h3>تقارب المعنى وإعادة الصياغة بين الملفات</h3><div class="row"><label>عتبة التشابه <select id="${P}-th">${[0.88, 0.9, 0.92, 0.95].map(t => `<option value="${t}"${(u.th || 0.92) === t ? ' selected' : ''}>${t}</option>`).join('')}</select></label><button id="${P}-dup" type="button">ابحث عن التقارب</button></div>${dupView(P)}
-      <p class="muted small">يكمّل فحص التكرار الحرفي في تبويب «التكرار والتلاعب» ولا يحل محله.</p></div>` : `<div class="sheet">${rewriteBox(P)}</div>`}`;
+      <p class="muted small">يكمّل فحص التكرار الحرفي في تبويب «التكرار والتلاعب» ولا يحل محله.</p></div>` : `<div class="sheet">${rewriteBox(P)}</div>`}
+      <div class="sheet">${toolsBox(P)}</div>`;
   }
 
   /* ---- tables: AI sentiment and themes beside the lexicon ---- */
@@ -545,7 +854,7 @@
           <p class="muted small">الذكاء يقارن معنى كل إجابة باسم المحور وكلماته المفتاحية؛ قد يُلحق إجابة بمحور قريب المعنى دون أن تذكره صراحة.</p>`;
       if (u.tner) body += `${label()}<p>إجابات تذكر اسم شخص: <span class="stat">${u.tner.per}</span> · جهة: <span class="stat">${u.tner.org}</span> من <span class="stat">${u.tner.n}</span>.</p><p class="muted small">الأسماء لا تُعرض هنا حفاظاً على الخصوصية؛ احجبها قبل مشاركة البيانات.</p>`;
     }
-    return statusPanel(P) + `<div class="sheet"><h3>المشاعر والمحاور في الإجابات المفتوحة</h3>${body}<p class="muted small">يقارن نتائج المعجم (القواعد) بنتائج النموذج المحلي جنباً إلى جنب ولا يستبدلها.</p></div><div class="sheet">${rewriteBox(P)}</div>`;
+    return statusPanel(P) + `<div class="sheet"><h3>المشاعر والمحاور في الإجابات المفتوحة</h3>${body}<p class="muted small">يقارن نتائج المعجم (القواعد) بنتائج النموذج المحلي جنباً إلى جنب ولا يستبدلها.</p></div>${tableAIBox()}<div class="sheet">${R.policy && R.policy.llm === false ? '' : rewriteBox(P)}</div><div class="sheet">${toolsBox(P)}</div>`;
   }
   const textsOf = () => { const cols = byType('text'), c = cols[Math.min(U.ai.col || 0, cols.length - 1)]; return c ? c.raw.map(v => String(v == null ? '' : v).trim()).filter(Boolean) : []; };
   async function doSent(){
@@ -576,6 +885,7 @@
   function click(t){
     const id = t.id || ''; const m = id.match(/^(aid|aic|ai)-(.+)$/); if (!m && t.dataset.aiApply == null) return false;
     const P = m ? m[1] : PFX[S.mode], a = m ? m[2] : 'apply';
+    if (/^thunk-/.test(a)) return false;
     if (a === 'cancel') { cancel(); toast('سيتوقف التنفيذ عند أقرب نقطة'); return true; }
     if (a === 'folder-lbl') { const i = document.getElementById(P + '-folder'); if (i) i.click(); return true; }
     if (a === 'dl') { const kinds = PACKS[R.tier === 'full' ? 'full' : 'light'].concat(R.tier === 'full' ? ['ner', 'embed', 'sentiment'] : []).filter(k => !have(k)); if (!kinds.length) { toast('النماذج متوفرة بالفعل'); return true; }
@@ -583,6 +893,17 @@
       if (!confirm(`سيُنزَّل ${fmtBytes(size)} من huggingface.co ويُحفظ في هذا المتصفح. لا يُرسل أي من بياناتك. متابعة؟`)) return true;
       run(P, 'تنزيل النماذج', async () => { await download(kinds); await refreshAvail(); toast('اكتمل التنزيل؛ النماذج تعمل الآن دون إنترنت في هذا المتصفح'); }); return true; }
     if (a === 'clear') { if (!confirm('حذف النماذج المخزنة في هذا المتصفح؟')) return true; run(P, 'حذف', async () => { await IDB.clear(); R.idbKeys.clear(); Object.keys(R.pipes).forEach(k => { if (!have(k)) delete R.pipes[k]; }); }); return true; }
+    if (a === 'nfolder') { run(P, 'اختيار مجلد النماذج', async () => { const r = await NB().chooseFolder(); if (r) { R.native.loaded = null; await nativeRefresh(); toast(r.models.length ? `وُجد ${r.models.length} نموذجاً` : 'لا توجد ملفات GGUF في هذا المجلد'); } }); return true; }
+    if (a === 'nrefresh') { run(P, 'فحص النماذج', nativeRefresh); return true; }
+    if (a === 'nload') { run(P, 'تحميل النموذج', async () => { await ensureNative(); await generateNative([{ role: 'user', content: 'اكتب جملة واحدة عن أهمية القراءة.' }], 32); }); return true; }
+    if (a.startsWith('tool-')) { const k = a.slice(5); if (!TOOL_PROMPTS[k]) return true; run(P, TOOLS.find(x => x[0] === k)[1], () => runTool(P, k)); return true; }
+    if (a === 'tacc-all' || a === 'tacc-none') { const r = U[P].tool; if (r && r.hunks) r.acc = new Set(a === 'tacc-all' ? r.hunks.map((_, i) => i) : []); rerender(); return true; }
+    if (a === 'tapply') { const r = U[P].tool; if (r && r.hunks) { U[P].tText = applyHunks(r.src, r.hunks, r.acc); U[P].tool = null; toast('وُضع النص المصحح في المربع'); } rerender(); return true; }
+    if (a === 'tsave' || a === 'tcsv') { toolSave(P); return true; }
+    if (a === 'explain') { run(P, 'شرح النتائج', doExplain); return true; }
+    if (a === 'code') { run(P, 'ترميز الإجابات', doCoding); return true; }
+    if (a === 'codecsv') { const c = U.ai.coding; if (c) { const q = v => '"' + String(v).replace(/"/g, '""') + '"', nm = id => (c.rows.find(r => r.id === id) || { name: 'أخرى' }).name;
+      saveFile('mostabeen-ai-coding.csv', '\ufeff' + ['رقم,الإجابة (محجوبة البيانات الشخصية),المحور'].concat(c.xs.map((x, i) => [i + 1, x, c.code[i] == null ? '' : nm(c.code[i])].map(q).join(','))).join('\n'), 'text/csv'); } return true; }
     if (a === 'bench') { run(P, 'قياس السرعة', () => bench(P)); return true; }
     if (a === 'unmask') { U[P].unmask = !U[P].unmask; rerender(); return true; }
     if (a === 'redact') { redactExport(P).catch(e => toast(errAr(e))); return true; }
@@ -606,7 +927,12 @@
     if (a === 'tier') { R.tier = t.value === 'full' ? 'full' : 'light'; rerender(); return true; }
     if (a === 'device') { R.force = t.value === 'wasm' ? 'wasm' : 'auto'; R.pipes = {}; R.device = null; rerender(); return true; }
     if (a === 'folder') { const n = useFolder(t.files); toast(n ? `قُرئ ${n} ملفاً من مجلد النماذج` : 'لم يُعثر على ملفات نماذج معروفة في المجلد المختار'); rerender(); return true; }
-    if (a === 'col') { U.ai.col = +t.value || 0; U.ai.sent = U.ai.themes = U.ai.tner = null; rerender(); return true; }
+    if (a === 'col') { U.ai.col = +t.value || 0; U.ai.sent = U.ai.themes = U.ai.tner = U.ai.coding = null; rerender(); return true; }
+    if (a === 'backend') { R.backend = t.value === 'browser' ? 'browser' : 'auto'; rerender(); return true; }
+    if (a === 'nmodel') { R.native.pick = t.value; rerender(); return true; }
+    if (a === 'ck') { U.ai.ck = +t.value || 6; return true; }
+    if (a === 'ttext') { U[P].tText = t.value; return true; }
+    if (t.dataset && t.dataset.aiHunk != null) { const r = U[P].tool; if (r && r.acc) { const i = +t.dataset.aiHunk; t.checked ? r.acc.add(i) : r.acc.delete(i); } return true; }
     if (a === 'meth') { U.ai.meth = t.value; return true; }
     if (a === 'th') { U[P].th = +t.value; return true; }
     if (a === 'maxw') { U[P].maxw = Math.max(40, Math.min(400, +t.value || 120)); return true; }
@@ -614,7 +940,7 @@
     if (a === 'rwtext') { U[P].rwText = t.value; return true; }
     return false;
   }
-  function input(t){ const m = (t.id || '').match(/^(aid|aic|ai)-(q|rwtext)$/); if (!m) return false; if (m[2] === 'q') U[m[1]].q = t.value; else U[m[1]].rwText = t.value; return true; }
+  function input(t){ const m = (t.id || '').match(/^(aid|aic|ai)-(q|rwtext|ttext)$/); if (!m) return false; if (m[2] === 'q') U[m[1]].q = t.value; else if (m[2] === 'ttext') U[m[1]].tText = t.value; else U[m[1]].rwText = t.value; return true; }
   function report(P){
     const u = U[P], parts = [];
     if (u.sum && u.sum.bullets.length) parts.push(`<h4>ملخص بالاستشهاد</h4><ul>${u.sum.bullets.map(b => `<li>${esc(b.text)} ${b.cites.map(c => '[' + esc(c) + ']').join(' ')}</li>`).join('')}</ul>`);
@@ -623,12 +949,17 @@
     if (u.dup) parts.push(`<h4>تقارب المعنى بين الملفات</h4><p>أزواج فوق العتبة <span class="num">${u.dup.threshold}</span>: <span class="num">${u.dup.pairs.length}</span></p>`);
     if (u.sent) parts.push(`<h4>المشاعر: المعجم مقابل الذكاء</h4><p>اتفاق <span class="num">${u.sent.ag.agree == null ? '—' : pf(u.sent.ag.agree * 100) + '%'}</span>، كابا <span class="num">${u.sent.ag.kappa == null ? '—' : f(u.sent.ag.kappa, 2)}</span>، ن = <span class="num">${u.sent.ag.n}</span></p>`);
     if (u.themes) parts.push(`<h4>المحاور: المعجم مقابل الذكاء</h4><ul>${u.themes.rows.map(r => `<li>${esc(r.theme)}: المعجم <span class="num">${r.lex}</span>، الذكاء <span class="num">${r.ai}</span>، كلاهما <span class="num">${r.both}</span></li>`).join('')}</ul>`);
+    if (u.explain) parts.push(`<h4>شرح النتائج الإحصائية</h4><ul>${u.explain.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`);
+    if (u.coding) parts.push(`<h4>ترميز «${esc(u.coding.col)}» في محاور</h4><ul>${u.coding.rows.map(r => `<li>${esc(r.name)}: <span class="num">${r.count}</span></li>`).join('')}</ul>`);
     if (!parts.length) return '';
     const sp = Object.keys(R.speed).map(k => `${CATALOG[k].ar}: ${speedLine(k).replace(/<[^>]+>/g, '')}`).join('؛ ');
-    return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).join('، ') || '—'}. الجهاز: ${R.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
+    return `<div class="sheet"><h3>الذكاء الاصطناعي المحلي</h3><p class="small"><span class="pill warn">${LBL}</span> نماذج: ${Object.keys(R.pipes).map(k => esc(CATALOG[k].id)).concat(R.native.loaded ? [esc(((R.native.models.find(m => m.id === R.native.loaded)) || {}).name || '')] : []).join('، ') || '—'}. الجهاز: ${R.native.loaded ? 'المحرك الأصلي llama.cpp' : R.device === 'webgpu' ? 'معالج الرسوميات (WebGPU)' : 'المعالج المركزي (WASM)'}. ${esc(sp)}</p>${parts.join('')}<p class="muted small">نواتج نموذج لغوي صغير يعمل على الجهاز؛ قد تخطئ ولا تُعدّ نتيجة معتمدة.</p></div>`;
   }
   // Auto-probe only over http(s) (a local server); on file:// a missing folder would log an error, so the user picks it instead.
-  function probeOnce(){ if (!R.checked && isHttp()) refreshAvail(true).then(() => { if (R.packIdx) rerender(); }).catch(() => {}); }
+  let nativeChecked = false;
+  function probeOnce(){
+    if (!nativeChecked && NB()) { nativeChecked = true; nativeRefresh().then(rerender).catch(() => {}); try { NB().onChange && NB().onChange(() => { R.native.loaded = null; nativeRefresh().then(rerender); }); } catch (e) {} }
+    if (!R.checked && isHttp()) refreshAvail(true).then(() => { if (R.packIdx) rerender(); }).catch(() => {}); }
   function onData(){ const k = S.mode + ':' + (S.mode === 'doc' ? (D && D.name) : S.name) + ':' + (S.n || 0); if (k !== ctxKey) { ctxKey = k; const P = PFX[S.mode]; if (P) U[P] = { maxw: U[P].maxw, th: U[P].th }; } }
 
   if (typeof addModule === 'function') {
@@ -637,7 +968,8 @@
     addModule({ id: 'aid', label: 'الذكاء الاصطناعي', mode: 'doc', render(){ onData(); probeOnce(); return docTab('aid') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, onAnalyzeDoc(){ onData(); }, report: () => report('aid') });
     addModule({ id: 'aic', label: 'الذكاء الاصطناعي', mode: 'corpus', render(){ onData(); probeOnce(); return docTab('aic') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, report: () => report('aic') });
   }
-  if (typeof MB !== 'undefined' && MB.api) MB.api.ai = { status, ready, ner, embed, similar, summarize, ask, sentiment, rewrite, cancel, refresh: refreshAvail, useFolder, download, label: LBL };
+  if (typeof MB !== 'undefined' && MB.api) MB.api.ai = { status, ready, ner, embed, similar, summarize, ask, sentiment, rewrite, cancel, refresh: refreshAvail, useFolder, download, label: LBL,
+    generate, backend: backendName, useFileProvider, setPolicy, native: { available: () => !!NB(), refresh: nativeRefresh, load: ensureNative } };
   if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail(false).then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { NATIVE, NATIVE_PACKS, nativeInfo, pickNative, bm25, terms, TOOL_PROMPTS, words, wordDiff, applyHunks, parsePipeTable, inSource, parseDialect, parseQuestions, statsDigest, explainPrompt, numbersNotIn, themesPrompt, parseThemes, codePrompt, parseCodes, autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
 })();

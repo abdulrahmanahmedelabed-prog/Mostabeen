@@ -26,6 +26,7 @@ jobs:
         run: |
           for f in tests/*.test.js; do node "$f" || exit 1; done
           node apps/desktop/test-policy.js
+          node apps/desktop/test-ai.js
       - name: Build the web app with OCR and AI runtimes (same steps as pages.yml)
         run: |
           node tools/build-ai-runtime.js "$RUNNER_TEMP/ai-runtime"
@@ -136,6 +137,15 @@ jobs:
           node prepare.js
           npx electron-builder --win portable nsis --x64 --publish never
           ls -la dist
+          # the native AI engine (llama.cpp prebuilt binaries: CPU and Vulkan) must be inside the app, unpacked from the asar
+          ls dist/win-unpacked/resources/app.asar.unpacked/node_modules/@node-llama-cpp/
+          test -d dist/win-unpacked/resources/app.asar.unpacked/node_modules/@node-llama-cpp/win-x64
+          test -f dist/win-unpacked/resources/app.asar.unpacked/ai-host.mjs
+      - name: Native AI smoke test (Windows, small GGUF, CPU)
+        shell: bash
+        run: |
+          curl -sSL --fail --retry 5 -o q05.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          cd apps/desktop && node test-ai.js ../../q05.gguf
       - uses: actions/upload-artifact@v4
         with:
           name: mostabeen-windows-exe
@@ -161,6 +171,12 @@ jobs:
           node prepare.js
           npx electron-builder --linux AppImage --x64 --publish never
           ls -la dist
+          test -d dist/linux-unpacked/resources/app.asar.unpacked/node_modules/@node-llama-cpp/linux-x64
+      - name: Native AI smoke test (Linux, small GGUF, CPU) and Electron end-to-end bridge test
+        run: |
+          curl -sSL --fail --retry 5 -o q05.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          cd apps/desktop && node test-ai.js ../../q05.gguf
+          npm i --no-save playwright@1.49.1 && MOSTABEEN_TEST_GGUF=$PWD/../../q05.gguf xvfb-run -a node test-electron-ai.js
       - uses: actions/upload-artifact@v4
         with:
           name: mostabeen-linux-appimage

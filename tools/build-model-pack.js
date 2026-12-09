@@ -1,5 +1,9 @@
 // Builds the offline AI model packs (for computers that never had internet).
-//   node tools/build-model-pack.js light|full [--out dist] [--cache dir] [--no-zip]
+//   node tools/build-model-pack.js light|full|mobile|mobile-llm [--out dist] [--cache dir] [--no-zip]
+//   node tools/build-model-pack.js native|native-small|native-arabic|native-test [--out dist] [--cache dir]
+//     Desktop packs (GGUF for llama.cpp): downloads the GGUF files from NATIVE in 70-ai.js and re-splits them with
+//     tools/gguf-split.js into <out>/<tier>/ai-models/<name>-0000k-of-0000N.gguf (each part < 2 GiB, llama.cpp's own split
+//     format, loaded directly by the desktop app: no joining needed), plus MODELS-<tier>.txt with the licences.
 // Downloads the files listed in src/modules/70-ai.js (CATALOG/PACKS) from huggingface.co into
 //   <out>/<tier>/ai-models/<owner>/<model>/<file>   (the layout transformers.js and the app expect)
 // plus ai-models/index.js (window.MB_AI_PACK = {...}, loadable by a script tag from file://), MODELS.txt (licences), and zips it
@@ -9,6 +13,7 @@ global.addModule = () => {};
 const AI = require('../src/modules/70-ai.js');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const tier = process.argv[2];
+if (AI.NATIVE_PACKS[tier]) { nativePack(tier); process.exit(0); }
 if (!AI.PACKS[tier]) { console.error('usage: node tools/build-model-pack.js light|full [--out dist] [--cache dir] [--no-zip]'); process.exit(2); }
 const out = path.resolve(arg('--out', 'dist')), cache = arg('--cache', null);
 const root = path.join(out, tier), kinds = AI.PACKS[tier], files = AI.packFiles(kinds), sizes = {};
@@ -31,4 +36,27 @@ if (!process.argv.includes('--no-zip')) {
   execFileSync('zip', ['-0', '-q', '-r', zip, AI.PACK_ROOT], { cwd: root, stdio: 'inherit' });
   const z = fs.statSync(zip).size; console.log('zip', zip, (z / 1e6).toFixed(1), 'MB');
   if (z >= 2 * 1024 ** 3) { console.error('zip exceeds the 2 GiB GitHub release asset limit'); process.exit(1); }
+}
+
+function nativePack(tier){
+  const { split } = require('./gguf-split.js');
+  const out = path.resolve(arg('--out', 'dist')), cache = arg('--cache', null), dir = path.join(out, tier, AI.PACK_ROOT), src = path.join(out, tier, 'src');
+  fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(src, { recursive: true });
+  const notes = [];
+  for (const key of AI.NATIVE_PACKS[tier]) {
+    const c = AI.NATIVE[key]; if (c.noRedistribute || !c.out) { console.error(key + ': licence does not allow redistribution; skipped'); continue; }
+    const ins = c.src.map(f => { const local = cache && path.join(cache, f), dst = path.join(src, f);
+      if (local && fs.existsSync(local) && fs.statSync(local).size) return local;
+      if (!fs.existsSync(dst) || !fs.statSync(dst).size) { console.log('download', c.repo + '/' + f);
+        execFileSync('curl', ['-sSL', '--fail', '--retry', '5', '--retry-delay', '5', '-o', dst, `https://huggingface.co/${c.repo}/resolve/main/${f}`], { stdio: 'inherit' }); }
+      return dst; });
+    const parts = split(ins, path.join(dir, c.out), 1.9e9);
+    parts.forEach(p => { console.log(path.basename(p.file), (p.bytes / 1e9).toFixed(2), 'GB'); if (p.bytes >= 2 * 1024 ** 3) { console.error('part exceeds 2 GiB'); process.exit(1); } });
+    if (!cache) c.src.forEach(f => fs.rmSync(path.join(src, f), { force: true }));
+    notes.push(`${c.ar}\n  ${c.repo} (Q4_K_M) — licence: ${c.licence}\n  https://huggingface.co/${c.repo}\n  files: ${parts.map(p => path.basename(p.file)).join(', ')}`);
+  }
+  fs.rmSync(src, { recursive: true, force: true });
+  fs.writeFileSync(path.join(dir, `MODELS-${tier}.txt`), 'نماذج مستبين لتطبيق سطح المكتب (GGUF) — Mostabeen desktop AI models\n' +
+    'نزّل كل الأجزاء ‎-0000k-of-0000N.gguf‎ وضعها معاً في مجلد ai-models بجوار البرنامج (Mostabeen.exe) أو في أي مجلد ثم اختره من قائمة ملف ← مجلد نماذج الذكاء الاصطناعي.\n' +
+    'لا حاجة لدمج الأجزاء: يقرؤها المحرك مباشرة. Put all parts in one folder; no joining is needed (llama.cpp split format).\n\n' + notes.join('\n\n') + '\n');
 }

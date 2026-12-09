@@ -151,9 +151,13 @@ const f=(x,d=2)=>{ if(x==null||!isFinite(x)) return '—'; const s=Math.abs(x).t
 const pf=p=>p==null||!isFinite(p)?'—':p<.001?'< .001':p.toFixed(3).replace(/^0/,'');
 const pstr=p=>p<.001?'p < .001':'p = '+pf(p);
 const pc=(x,d=1)=>x==null||!isFinite(x)?'—':(100*x).toFixed(d)+'%';
-const AR_NORM=s=>String(s).replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase();
-const latin=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g,'.');
-function toNum(v){ if(v==null) return null; let s=latin(String(v).trim()).replace(/^\u2212/,'-').replace(/^\+/,'').replace(/\s?[%٪]$/,'');
+// Pure string functions are memoised for short inputs: survey columns repeat the same few answers thousands of times.
+const memo1=(fn,max=64)=>{ const m=new Map(); return s=>{ if(typeof s!=='string'||s.length>max) return fn(s); let r=m.get(s); if(r===undefined&&!m.has(s)){ r=fn(s); if(m.size>=60000) m.clear(); m.set(s,r); } return r; }; };
+const AR_NORM=memo1(s=>String(s).replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase());
+const latin=memo1(s=>/[٠-٩۰-۹٫]/.test(s)?s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g,'.'):s,256);
+const toNumS=memo1(v=>toNum0(v));
+function toNum(v){ return typeof v==='string'?toNumS(v):toNum0(v); }
+function toNum0(v){ if(v==null) return null; let s=latin(String(v).trim()).replace(/^\u2212/,'-').replace(/^\+/,'').replace(/\s?[%٪]$/,'');
   if(/^-?\d{1,3}([,٬]\d{3})+(\.\d+)?$/.test(s)) s=s.replace(/[,٬]/g,''); else if(/^-?\d+,\d+$/.test(s)) s=s.replace(',','.');
   if(!/^-?\d+(\.\d+)?$/.test(s)) return null; return +s; }
 const amin=a=>{ let m=Infinity; for(const x of a) if(x<m) m=x; return m; }, amax=a=>{ let m=-Infinity; for(const x of a) if(x>m) m=x; return m; };
@@ -179,7 +183,13 @@ const ST={
   desc(a){ const s=[...a].sort((x,y)=>x-y),n=a.length,m=ST.mean(a),sd=ST.sd(a); const se=sd/Math.sqrt(n),tc=n>1?ST.tCrit(n-1):NaN;
     let sk=NaN; if(n>2&&sd>0){ let c=0; for(const x of a) c+=((x-m)/sd)**3; sk=c*n/((n-1)*(n-2)); }
     return {n,mean:m,sd,median:ST.q(s,.5),q1:ST.q(s,.25),q3:ST.q(s,.75),min:s[0],max:s[n-1],lo:m-tc*se,hi:m+tc*se,skew:sk}; },
-  rank(a){ const idx=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(a.length),ties=[]; let i=0; while(i<idx.length){ let j=i; while(j+1<idx.length&&idx[j+1][0]===idx[i][0]) j++; const rk=(i+j)/2+1; for(let k=i;k<=j;k++) r[idx[k][1]]=rk; if(j>i) ties.push(j-i+1); i=j+1; } return {r,ties}; },
+  // Mid-ranks with tie sizes. Few distinct values (Likert, codes): counting, O(n + k log k); otherwise an index sort on a typed array. Same output as the plain sort.
+  rank(a){ const n=a.length; if(n>64){ const m=new Map(); let ok=true; for(let i=0;i<n;i++){ const v=a[i]; if(typeof v!=='number'||v!==v){ ok=false; break; } m.set(v,(m.get(v)||0)+1); if(m.size>256){ ok=false; break; } }
+      if(ok){ const ks=[...m.keys()].sort((x,y)=>x-y),rk=new Map(),ties=[]; let i=0; for(const k of ks){ const c=m.get(k),j=i+c-1; rk.set(k,(i+j)/2+1); if(c>1) ties.push(c); i=j+1; } const r=new Array(n); for(let t=0;t<n;t++) r[t]=rk.get(a[t]); return {r,ties}; }
+      let num=true; for(let i=0;i<n;i++){ const v=a[i]; if(typeof v!=='number'||v!==v){ num=false; break; } }
+      if(num){ const v=Float64Array.from(a),o=new Uint32Array(n); for(let i=0;i<n;i++) o[i]=i; o.sort((x,y)=>v[x]-v[y]||x-y); const r=new Array(n),ties=[]; let i=0; while(i<n){ let j=i; while(j+1<n&&v[o[j+1]]===v[o[i]]) j++; const rk=(i+j)/2+1; for(let k=i;k<=j;k++) r[o[k]]=rk; if(j>i) ties.push(j-i+1); i=j+1; } return {r,ties}; } }
+    return ST.rank0(a); },
+  rank0(a){ const idx=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(a.length),ties=[]; let i=0; while(i<idx.length){ let j=i; while(j+1<idx.length&&idx[j+1][0]===idx[i][0]) j++; const rk=(i+j)/2+1; for(let k=i;k<=j;k++) r[idx[k][1]]=rk; if(j>i) ties.push(j-i+1); i=j+1; } return {r,ties}; },
   pearson(x,y){ const n=x.length,mx=ST.mean(x),my=ST.mean(y); let sxy=0,sxx=0,syy=0; for(let i=0;i<n;i++){ sxy+=(x[i]-mx)*(y[i]-my); sxx+=(x[i]-mx)**2; syy+=(y[i]-my)**2; } const r=sxy/Math.sqrt(sxx*syy); const t=r*Math.sqrt((n-2)/(1-r*r)); return {r,n,p:n>2&&Math.abs(r)<1?ST.pT(t,n-2):(Math.abs(r)>=1?0:NaN)}; },
   spearman(x,y){ const o=ST.pearson(ST.rank(x).r,ST.rank(y).r); if(Math.abs(o.r)>=1&&o.n<=10){ let fct=1; for(let i=2;i<=o.n;i++) fct*=i; o.p=Math.min(1,2/fct); } return o; },
   welch(a,b){ const n1=a.length,n2=b.length,m1=ST.mean(a),m2=ST.mean(b),v1=ST.vari(a),v2=ST.vari(b); const se=Math.sqrt(v1/n1+v2/n2); if(!(se>0)){ const g=Math.sign(m1-m2); return g===0?{t:0,df:n1+n2-2,p:1,d:0}:{t:g*Infinity,df:n1+n2-2,p:0,d:g*Infinity,degenerate:true}; } const t=(m1-m2)/se; const df=(v1/n1+v2/n2)**2/((v1/n1)**2/(n1-1)+(v2/n2)**2/(n2-1)); const sp=Math.sqrt(((n1-1)*v1+(n2-1)*v2)/(n1+n2-2)); return {t,df,p:ST.pT(t,df),d:(m1-m2)/sp}; },
@@ -206,12 +216,13 @@ const RX={'بريد إلكتروني':/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p
 // A phone-shaped match counts only with 9–15 digits and when it is not a date.
 const piiOk=(k,m)=>{ if(k!=='رقم هاتف') return true; const d=m.replace(/\D/g,'').length; return d>=9&&d<=15&&!/^\d{4}[-.]\d{1,2}[-.]\d{1,2}|^\d{1,2}[-.]\d{1,2}[-.]\d{4}/.test(m.trim()); };
 const idCheck=s=>{ let t=0; for(let i=0;i<10;i++){ const d=+s[i]; if(i%2===0){ const x=d*2; t+=x>9?x-9:x; } else t+=d; } return t%10===0; };
-function piiKind(name,vals){ const dist=new Set(vals).size, closed=vals.length&&dist<=11&&vals.length>dist*2;   // few repeated values cannot be contact details
+function piiKind(name,vals,cnt){ cnt=cnt||countsOf(vals); const dist=cnt.size, closed=vals.length&&dist<=11&&vals.length>dist*2;   // few repeated values cannot be contact details
   if(!closed) for(const [rx,k] of PII_NAME) if(rx.test(name)) return k;
   if(!vals.length||closed) return null;
-  for(const k in RX){ let c=0; for(const v of vals){ const s=latin(v).trim(); RX[k].lastIndex=0; const m=RX[k].exec(s); if(m&&m[0].length>=s.length*.8&&piiOk(k,m[0])&&(k!=='رقم هوية'||idCheck(m[0]))) c++; else if(k==='رقم هاتف'&&/^5\d{8}$/.test(s)) c++; }
+  for(const k in RX){ let c=0; for(const [v,w] of cnt){ const s=latin(v).trim(); RX[k].lastIndex=0; const m=RX[k].exec(s); if(m&&m[0].length>=s.length*.8&&piiOk(k,m[0])&&(k!=='رقم هوية'||idCheck(m[0]))) c+=w; else if(k==='رقم هاتف'&&/^5\d{8}$/.test(s)) c+=w; }
     if(c/vals.length>=.5&&(k!=='رقم هوية'||dist/vals.length>.9)) return k; } return null; }
-function textPII(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; let m; while((m=RX[k].exec(s))){ if(piiOk(k,m[0])) return true; if(!m[0].length) RX[k].lastIndex++; } } return false; }
+const textPII=memo1(v=>textPII0(v),200);
+function textPII0(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; let m; while((m=RX[k].exec(s))){ if(piiOk(k,m[0])) return true; if(!m[0].length) RX[k].lastIndex++; } } return false; }
 function scrub(v){ let s=latin(v); for(const k in RX) s=s.replace(RX[k],m=>piiOk(k,m)?'[محذوف]':m); return s; }
 
 /* ============ data model ============ */
@@ -219,14 +230,15 @@ const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps
 const S={mode:'table',book:null,skipped:0,name:'',sample:false,cols:[],n:0,pop:null,qi:null,rel:null,checks:{},title:''};
 const MISSING=new Set(['','na','n/a','null','-','—']), NA_TOKENS=new Set(['لا يوجد','لا ينطبق','لا أعرف','لا اعرف']);
 const NPS_RX=/\bnps\b|توصي(?!ل|ات)|يوصي|recommend/i;
-function bestFam(vs){ let b=null,bs=0; for(const F of FAM){ const sh=vs.filter(v=>F.map[AR_NORM(v)]).length/(vs.length||1); if(sh>bs){bs=sh;b=F;} } return [b,bs]; }
+const countsOf=vs=>{ const m=new Map(); for(const v of vs) m.set(v,(m.get(v)||0)+1); return m; };
+function bestFam(vs,cnt){ let b=null,bs=0; const m=cnt||countsOf(vs),ks=[...m.keys()].map(v=>[AR_NORM(v),m.get(v)]); for(const F of FAM){ let h=0; for(const [k,c] of ks) if(F.map[k]) h+=c; const sh=h/(vs.length||1); if(sh>bs){bs=sh;b=F;} } return [b,bs]; }
 function makeCol(name,raw){ const c={name,raw:raw.map(v=>{ const s=v==null?'':String(v).trim(); return MISSING.has(s.toLowerCase())?'':s; }),type:'categorical',num:null,fam:null,pii:null,unmapped:0}; autoType(c); return c; }
-function autoType(c){ const all=c.raw.filter(v=>v!==''); c.pii=piiKind(c.name,all);
+function autoType(c){ const all=c.raw.filter(v=>v!==''), cnt0=countsOf(all); c.pii=piiKind(c.name,all,cnt0);
   if(c.pii) return setType(c,'pii'); if(!all.length) return setType(c,'ignore');
-  const vals=all.filter(v=>!NA_TOKENS.has(v)),n=vals.length||1,dist=new Set(vals).size;      // "not applicable" answers do not decide the type
+  const vals=all.filter(v=>!NA_TOKENS.has(v)),n=vals.length||1,cnt=new Map([...cnt0].filter(([v])=>!NA_TOKENS.has(v))),dist=cnt.size;      // "not applicable" answers do not decide the type
   const DT=/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}( \d{1,2}:\d{2}(:\d{2})?( ?[AaPp][Mm]|\s?[صم])?)?$/;
-  if(vals.length&&vals.filter(v=>DT.test(latin(v).trim())).length/vals.length>=.9) return setType(c,'date');
-  const [best,bs]=bestFam(vals);
+  if(vals.length){ let h=0; for(const [v,w] of cnt) if(DT.test(latin(v).trim())) h+=w; if(h/vals.length>=.9) return setType(c,'date'); }
+  const [best,bs]=bestFam(vals,cnt);
   if(bs>=.9&&dist>=2){ c.fam=best; return setType(c,'scale'); }
   const nums=vals.map(toNum).filter(x=>x!=null);
   if(nums.length&&nums.length/n>=.95){ const ints=nums.every(Number.isInteger),mn=amin(nums),mx=amax(nums),nd=new Set(nums).size,uniq=nd===nums.length;
@@ -329,7 +341,7 @@ function analyze(){
   const closed=use.filter(c=>c.type!=='text'); let cells=0,miss=0,full=0; const rowMiss=new Array(S.n).fill(0);
   closed.forEach(c=>c.raw.forEach((v,i)=>{ cells++; if(v===''){ miss++; rowMiss[i]++; } })); full=rowMiss.filter(x=>x===0).length;
   const dur=S.cols.find(c=>c.type==='numeric'&&/(مدة|مده|زمن|duration|time taken|seconds)/i.test(c.name));
-  const key=i=>use.filter(c=>c!==dur).map(c=>c.raw[i]).join('\u0001'), seen=new Map(); let dup=0; for(let i=0;i<S.n;i++){ const k=key(i); if(seen.has(k)) dup++; else seen.set(k,i); }
+  const kc=use.filter(c=>c!==dur).map(c=>c.raw), key=i=>kc.map(r=>r[i]).join('\u0001'), seen=new Map(); let dup=0; for(let i=0;i<S.n;i++){ const k=key(i); if(seen.has(k)) dup++; else seen.set(k,i); }
   let straight=0; if(scales.length>=5) for(let i=0;i<S.n;i++){ const xs=scales.map(c=>c.num[i]).filter(x=>x!=null); if(xs.length>=5&&xs.every(x=>x===xs[0])) straight++; }
   let speed=null; if(dur){ const xs=vals(dur),med=ST.q([...xs].sort((a,b)=>a-b),.5); speed={col:dur.name,med,cut:med/3,n:xs.filter(x=>x<med/3).length}; }
   A.q={cells,miss,missRate:cells?miss/cells:0,full,dup,straight,speed,dur};

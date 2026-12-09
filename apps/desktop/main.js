@@ -142,7 +142,7 @@ function create(){
   // Links leave the app only to the default browser; the window itself never navigates away from the bundled files.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!/^file:/i.test(url)) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
-  win.loadFile(path.join(__dirname, 'www', 'app.html'));
+  win.loadFile(process.env.MOSTABEEN_APP_HTML || path.join(__dirname, 'www', 'app.html')); // env: automated tests only
 }
 
 app.whenReady().then(() => { netPolicy(session.defaultSession); aiIpc(); menu(); create(); });
