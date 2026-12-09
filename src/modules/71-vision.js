@@ -261,7 +261,7 @@
   function stop(){ R.cancel = true; if (R.dl) R.dl.ctrl.abort(); const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' });
     for (const L of Object.values(WK.lanes)) { if (!L.w || !L.calls.size) continue; L.w.terminate(); L.calls.forEach(c => c.no(err)); L.calls.clear(); L.w = null; L.up = null; L.loaded = {}; L.busy = 0; } R.loaded = {}; }
   const missing = kind => Object.assign(new Error('missing ' + kind), { ar: `النموذج «${VCATALOG[kind].ar}» غير موجود على هذا الجهاز. اختر مجلد النماذج أو نزّله.`, missing: kind });
-  async function load(kind){ await refresh(true); if (!have(kind)) throw missing(kind); R.loaded[kind] = true; }
+  async function load(kind){ if (R.loaded[kind]) return; await refresh(true); if (!have(kind)) throw missing(kind); R.loaded[kind] = true; }
   async function ensureLoaded(lane, kind){
     const L = WK.lanes[lane] || (await worker(lane), WK.lanes[lane]); if (L.loaded[kind] === true) return; if (L.loaded[kind]) return L.loaded[kind];
     if (!have(kind)) throw missing(kind);
@@ -399,7 +399,11 @@
   async function analyzeAll(P){ await run(P, async s => {
     const items = await collect(P), o = V.o, n = Math.min(items.length, Math.max(1, o.max | 0)); if (!items.length) throw Object.assign(new Error('none'), { ar: 'لا صور لتحليلها.' });
     const labels = o.cls ? await (async () => { try { return await labelVecs(V.labels); } catch (e) { if (e.missing) return null; throw e; } })() : null; if (o.cls && !labels) o.cls = false;
-    for (let i = 0; i < n; i++) { s.prog = `تحليل الصورة ${i + 1} من ${n}…`; busy(s.prog); const el = document.getElementById(P + '-prog'); if (el) el.textContent = s.prog; await analyzeOne(items[i], o, labels); await new Promise(r => setTimeout(r, 0)); }
+    const t0 = performance.now(), sub = items.slice(0, n);
+    if (labels) { await embedMany(sub.map(x => x.blob), (d, m) => { s.prog = `تصنيف الصور: ${d} من ${m}…`; busy(s.prog); const el = document.getElementById(P + '-prog'); if (el) el.textContent = s.prog; }); }
+    const heavy = o.cap || o.od || o.ocr;
+    for (let i = 0; i < n; i++) { if (heavy) { s.prog = `وصف الصورة ${i + 1} من ${n}…`; busy(s.prog); const el = document.getElementById(P + '-prog'); if (el) el.textContent = s.prog; } await analyzeOne(items[i], o, labels); await new Promise(r => setTimeout(r, 0)); }
+    s.batchMs = performance.now() - t0; s.batchN = n;
     if (o.cls === false && V.o.cls === false && !labels) V.o.cls = true;
   }); }
   const pct = x => `<span class="stat">${Math.round(100 * x)}%</span>`;
@@ -442,7 +446,7 @@
         <label>أقصى عدد صور <input type="number" id="${P}-o-max" data-vision-opt="max" min="1" max="500" value="${o.max}" style="width:5em"></label></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="primary" id="${P}-run" ${s.running || !list.length ? 'disabled' : ''}>حلّل الصور</button>${s.running ? `<button type="button" id="${P}-stop">إيقاف</button>` : ''}
         ${done.length && !s.running ? `<button type="button" id="${P}-csv">تنزيل النتائج CSV</button><button type="button" id="${P}-json">تنزيل النتائج JSON</button>` : ''}</div>
-        <p class="small" id="${P}-prog" aria-live="polite">${esc(s.prog)}</p>${s.err ? `<p class="pill bad" style="white-space:normal">${esc(s.err)}</p>` : ''}</fieldset>
+        <p class="small" id="${P}-prog" aria-live="polite">${esc(s.prog)}</p>${s.batchN && !s.running ? `<p class="small muted">آخر دفعة: <span class="stat">${s.batchN}</span> صورة في <span class="stat">${(s.batchMs / 1000).toFixed(1)}</span> ث (<span class="stat">${Math.round(s.batchMs / s.batchN)}</span> م.ث لكل صورة). الوصف وكشف الأشياء يُحسبان عند فتح «التفاصيل» ما لم تُفعّلهما للدفعة.</p>` : ''}${s.err ? `<p class="pill bad" style="white-space:normal">${esc(s.err)}</p>` : ''}</fieldset>
       <details><summary>الفئات (عربي | أوصاف إنجليزية للنموذج، سطر لكل فئة)</summary><textarea id="${P}-labels" data-vision-labels="1" rows="8" style="width:100%" dir="auto">${esc(V.labels)}</textarea>
         <button type="button" id="${P}-labels-reset">استعد الفئات الافتراضية</button><p class="muted small">النموذج يفهم الإنجليزية: اكتب بعد «|» وصفاً أو أكثر مفصولاً بـ«;». الفئة بلا وصف إنجليزي تُترجم بالقاموس المدمج أو بالنموذج اللغوي إن توفّر، وإلا تُهمل. النسب تُقارن الفئات المكتوبة فقط: صورة لا تنتمي لأيّ منها ستُنسب لأقربها.</p></details>
       ${done.length ? `<div class="tiles"><div class="tile"><b class="num">${done.length}</b><span>صورة حُلّلت</span></div><div class="tile"><b class="num">${faces}</b><span>وجهاً مكتشفاً</span></div><div class="tile"><b class="num">${flags}</b><span>صورة بتنبيه خصوصية</span></div><div class="tile"><b class="num">${Object.keys(cats).length}</b><span>فئة ظاهرة</span></div></div>
@@ -476,7 +480,9 @@
     if (a === 'labels-reset') { V.labels = labelsText(DEFAULT_LABELS); rerender(); return true; }
     if (a === 'csv') { saveFile('mostabeen-vision.csv', toCSV(s.items.filter(x => x.res.done).map(x => x.res)), 'text/csv'); return true; }
     if (a === 'json') { saveFile('mostabeen-vision.json', JSON.stringify({ note: LBL, models: Object.values(VCATALOG).map(c => c.id), images: s.items.filter(x => x.res.done).map(x => { const { thumb, ...r } = x.res; return r; }) }, null, 1), 'application/json'); return true; }
-    if (t.dataset.visionShow != null) { const i = +t.dataset.visionShow; s.sel = s.sel === i ? -1 : i; rerender(); return true; }
+    if (t.dataset.visionShow != null) { const i = +t.dataset.visionShow; s.sel = s.sel === i ? -1 : i; rerender();
+      const it = s.items[i]; if (s.sel === i && it && it.res.cap == null && !running && have('florence')) run(P, async () => { const L = it.res.cls ? null : await labelVecs(V.labels).catch(() => null); const keep = it.res.cls; await analyzeOne(it, { cap: true, od: true, detail: V.o.detail, ocr: V.o.ocr, cls: !keep && !!L, ar: V.o.ar }, L); if (keep) { it.res.cls = keep; it.res.flags = privacyFlags(it.res); } });
+      return true; }
     if (t.dataset.visionTr != null) { const it = s.items[+t.dataset.visionTr]; run(P, async () => { it.res.capAr = await toArabic(it.res.cap); if (!it.res.capAr) throw Object.assign(new Error('tr'), { ar: 'تعذّرت الترجمة بالنموذج اللغوي.' }); }); return true; }
     if (t.dataset.visionAsk != null) { const i = +t.dataset.visionAsk, inp = document.getElementById(`${P}-q-${i}`), q = inp ? inp.value : ''; s.vqa[i] = { q };
       run(P, async () => { s.vqa[i] = { q, ...await askImage(s.items[i].blob, q) }; }); return true; }
