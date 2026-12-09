@@ -10,7 +10,8 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win portable nsis --x64 --publish never",
-    "dist:linux": "electron-builder --linux AppImage --x64 --publish never"
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never",
+    "test:ai": "node test-ai.js"
   },
   "devDependencies": {
     "electron": "37.2.0",
@@ -21,20 +22,55 @@
     "productName": "مستبين",
     "executableName": "Mostabeen",
     "copyright": "MIT",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "net-policy.js", "icon.png", "package.json", "www/**/*"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "net-policy.js",
+      "preload.js",
+      "ai-models.js",
+      "ai-host.mjs",
+      "icon.png",
+      "package.json",
+      "www/**/*",
+      "!node_modules/@node-llama-cpp/*cuda*{,/**/*}",
+      "!node_modules/@node-llama-cpp/*arm*{,/**/*}",
+      "!node_modules/@node-llama-cpp/mac-*{,/**/*}",
+      "!node_modules/node-llama-cpp/llama/gitRelease.bundle",
+      "!node_modules/node-llama-cpp/llama/llama.cpp{,/**/*}",
+      "!node_modules/node-llama-cpp/llama/localBuilds{,/**/*}"
+    ],
     "asar": true,
-    "win": { "icon": "build/icon.ico" },
-    "portable": { "artifactName": "Mostabeen-${version}-portable.exe" },
+    "win": {
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Mostabeen-${version}-portable.exe"
+    },
     "nsis": {
       "artifactName": "Mostabeen-${version}-setup.exe",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "installerLanguages": ["ar_SA"],
+      "installerLanguages": [
+        "ar_SA"
+      ],
       "language": "1025",
       "shortcutName": "مستبين"
     },
-    "linux": { "icon": "build/icon.png", "category": "Office", "artifactName": "Mostabeen-${version}-x86_64.AppImage" }
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Office",
+      "artifactName": "Mostabeen-${version}-x86_64.AppImage"
+    },
+    "asarUnpack": [
+      "ai-host.mjs",
+      "node_modules/**/*"
+    ]
+  },
+  "dependencies": {
+    "node-llama-cpp": "3.22.3"
   }
 }
