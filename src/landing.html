@@ -92,12 +92,21 @@ footer p{max-width:90ch}
   .nav nav{display:none}
 }
 @media (prefers-reduced-motion:no-preference){ .spec{transition:transform .3s} .spec:hover{transform:rotate(0)} }
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.dl a.card{display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);text-decoration:none}
+.dl a.card:hover{border-color:var(--accent)}
+.dl a.card.rec{border:2px solid var(--accent)}
+.dl a.card b{font-family:var(--display);font-size:1.05rem}
+.dl a.card .sz{font-size:.82rem;color:var(--muted)}
+.dl a.card .go{margin-top:auto;font-weight:600;color:var(--accent)}
+.dl .tag{font-size:.75rem;background:var(--accent);color:var(--accent-ink);padding:1px 8px;border-radius:99px;align-self:flex-start}
+.dl .tag[hidden]{display:none}
 </style>
 
 <div dir="rtl" lang="ar">
 <header class="nav"><div class="in">
   <span class="logo">مُستبين</span>
-  <nav><a href="#install">التثبيت دون إنترنت</a><a href="#how">ماذا يحلل</a><a href="#weak">حدودنا</a><a href="#compare">المقارنة</a></nav>
+  <nav><a href="#download">التنزيل</a><a href="#install">التثبيت دون إنترنت</a><a href="#how">ماذا يحلل</a><a href="#weak">حدودنا</a><a href="#compare">المقارنة</a></nav>
   <a class="btn primary" href="__APP_URL__">افتح التطبيق</a>
 </div></header>
 
@@ -106,7 +115,7 @@ footer p{max-width:90ch}
     <span class="eyebrow">ملفات · مجلدات · استبانات · مستندات · صور · صفحات ويب · قوائم فحص</span>
     <h1>حلّل كل ملفاتك على جهازك <mark>دون إنترنت</mark></h1>
     <p class="lede">ارفع ملفاً أو عدة ملفات أو مجلداً كاملاً أو أرشيف ZIP. يقرأ مستبين الجداول والاستبانات وملفات Word و PDF و PowerPoint والصور والصفحات المحفوظة، ثم يعطيك ملخصاً شاملاً، ودرجات لكل معيار، ونقاط القوة والضعف بدرجاتها، والفجوات، ومؤشرات التلاعب، وفحص الامتثال. ملفاتك لا تغادر جهازك.</p>
-    <div class="cta"><a class="btn primary" href="__APP_URL__">افتح التطبيق</a><a class="btn" href="#install">ثبّته للعمل دون إنترنت</a></div>
+    <div class="cta"><a class="btn primary" href="#download">نزّل مستبين</a><a class="btn" href="__APP_URL__">افتحه في المتصفح</a></div>
     <p class="note">نسخة أولى. كل المؤشرات آلية تقيس ما يمكن حسابه، ولا تغني عن حكم مختص. اقرأ حدودنا أدناه.</p>
   </div>
   <div class="spec" aria-label="عيّنة من مخرجات التطبيق على بيانات تجريبية">
@@ -115,6 +124,22 @@ footer p{max-width:90ch}
     <div class="lk"><span>أرى فرصاً واضحة للتطور المهني</span><div class="stack"><i style="flex:16;background:var(--neg3)"></i><i style="flex:22;background:var(--neg1)"></i><i style="flex:33;background:var(--mid)"></i><i style="flex:21;background:var(--pos1)"></i><i style="flex:8;background:var(--pos3)"></i></div></div>
     <div class="out">Cronbach α = 0.905, k = 8, n = 195<br>H(4) = 29.38, p &lt; .001, ε² = 0.125<br>BH-adjusted: 9 / 33 significant<br>Benford · duplicates · PDF revisions</div>
   </div>
+</div></section>
+
+<section class="band" id="download"><div class="in">
+  <h2>التنزيل</h2>
+  <p>اضغط على ما يناسب جهازك ويبدأ التنزيل مباشرة. كل الإصدارات تعمل دون إنترنت بعد التنزيل.</p>
+  <div class="dl">
+    <a class="card" data-os="win" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-1.0.0-portable.exe"><span class="tag" hidden>مناسب لجهازك</span><b>ويندوز — دون تثبيت</b><span>ملف واحد يعمل بنقرة مزدوجة، مناسب للنقل على فلاشة.</span><span class="sz">EXE · نحو 99 ميغابايت</span><span class="go">نزّل</span></a>
+    <a class="card" data-os="win" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-1.0.0-setup.exe"><span class="tag" hidden>مناسب لجهازك</span><b>ويندوز — مثبّت</b><span>يضيف مستبين إلى قائمة ابدأ وسطح المكتب.</span><span class="sz">EXE · نحو 99 ميغابايت</span><span class="go">نزّل</span></a>
+    <a class="card" data-os="android" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen.apk"><span class="tag" hidden>مناسب لجهازك</span><b>أندرويد</b><span>اسمح بالتثبيت من مصادر غير معروفة عند الطلب.</span><span class="sz">APK · نحو 33 ميغابايت</span><span class="go">نزّل</span></a>
+    <a class="card" data-os="linux" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-1.0.0-x86_64.AppImage"><span class="tag" hidden>مناسب لجهازك</span><b>لينكس</b><span>اجعله قابلاً للتنفيذ ثم شغّله.</span><span class="sz">AppImage · نحو 145 ميغابايت</span><span class="go">نزّل</span></a>
+    <a class="card" data-os="any" href="mostabeen-offline.zip"><span class="tag" hidden>مناسب لجهازك</span><b>أي جهاز فيه متصفح</b><span>فك الضغط وافتح app.html. مناسب لأجهزة ماك والأجهزة المعزولة.</span><span class="sz">ZIP · نحو 29 ميغابايت</span><span class="go">نزّل</span></a>
+    <a class="card" data-os="ai" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-light.zip"><b>حزمة الذكاء الاصطناعي</b><span>اختيارية. فك ضغطها بجوار التطبيق ثم اضغط «حمّل مجلد النماذج».</span><span class="sz">ZIP · نحو 1.6 غيغابايت</span><span class="go">نزّل</span></a>
+    <a class="card" data-os="ai" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-full.zip"><b>حزمة الذكاء الكاملة</b><span>لأجهزة فيها كرت شاشة يدعم WebGPU فقط.</span><span class="sz">ZIP · نحو 1.2 غيغابايت</span><span class="go">نزّل</span></a>
+    <a class="card" data-os="web" href="__APP_URL__"><b>بلا تنزيل</b><span>افتح التطبيق في المتصفح، ويُحفظ للعمل دون اتصال بعد أول زيارة.</span><span class="sz">من المتصفح مباشرة</span><span class="go">افتح</span></a>
+  </div>
+  <p class="note">الملفات غير موقّعة بشهادة ناشر: سيحذّر ويندوز عند أول تشغيل، فاضغط «مزيد من المعلومات» ثم «تشغيل على أي حال».</p>
 </div></section>
 
 <section class="band" id="install"><div class="in">
@@ -194,4 +219,6 @@ footer p{max-width:90ch}
   <p>الأسماء التجارية المذكورة ملك لأصحابها، ولا علاقة لهم بهذه الصفحة.</p>
 </div></footer>
 </div>
+<script>(function(){ var u=navigator.userAgent, os=/Android/i.test(u)?'android':/Windows/i.test(u)?'win':/Linux/i.test(u)?'linux':'any';
+  var cs=document.querySelectorAll('.dl a.card[data-os="'+os+'"]'); for(var i=0;i<cs.length;i++){ cs[i].classList.add('rec'); var t=cs[i].querySelector('.tag'); if(t) t.hidden=false; } })();</script>
 <script>document.documentElement.dir='rtl';document.documentElement.lang='ar';</script>

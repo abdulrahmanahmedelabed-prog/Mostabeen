@@ -122,7 +122,7 @@ jobs:
           path: apps/desktop/dist/*.AppImage
 
   release:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wip/v4'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wip/v5'
     needs: [android, windows, linux]
     permissions:
       contents: write
