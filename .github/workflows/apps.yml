@@ -2,7 +2,7 @@ name: Build apps (Android APK, Windows EXE, Linux AppImage)
 
 on:
   push:
-    branches: [main, wip/v4]
+    branches: [main, wip/v4, wip/v5]
     paths: ['src/**', 'apps/**', 'vendor/**', 'tools/**', 'build.js', '.github/workflows/apps.yml']
   workflow_dispatch:
 
@@ -58,7 +58,7 @@ jobs:
           name: web-stage
           path: apps
       - run: cd apps && npm ci --no-audit --no-fund
-      - name: Build and sign the APK (release build, throwaway key generated in this job)
+      - name: Build and sign the APK (release build; fixed key from secrets ANDROID_KEYSTORE_B64/PASS, else a throwaway key)
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -68,6 +68,51 @@ jobs:
         with:
           name: mostabeen-android-apk
           path: Mostabeen.apk
+
+  android-smoke:
+    # Installs a debug-enabled copy of the APK in an Android emulator, opens the app and drives its WebView over the
+    # Chrome DevTools protocol (apps/android/smoke.js): boot, sample analysis, document, export through the share bridge, OCR.
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-stage
+          path: apps
+      - run: cd apps && npm ci --no-audit --no-fund
+      - name: Build the smoke-test APK (WebView debugging on, throwaway key)
+        env:
+          MB_SMOKE: '1'
+        run: sh apps/android/build-apk.sh && mv apps/android/mostabeen.apk smoke.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: npm install --no-audit --no-fund playwright-core@1.49.1
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node apps/android/smoke.js smoke.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke-results
+          path: smoke-out
+          retention-days: 7
 
   windows:
     needs: web
@@ -149,6 +194,15 @@ jobs:
           1. نزّل الملف على الهاتف وافتحه.
           2. إن ظهر تنبيه، اسمح للمتصفح أو مدير الملفات بـ«تثبيت التطبيقات من مصادر غير معروفة» ثم أكمل التثبيت.
           3. الملفات التي تصدّرها تُحفظ في مجلد المستندات/Mostabeen وتُفتح نافذة المشاركة لفتحها أو إرسالها.
+          4. كل التحليل يعمل دون إنترنت: الجداول والمستندات والصور والتعرّف الضوئي على النصوص وعدة ملفات معاً عبر ملف ZIP ونماذج الاستبيانات.
+
+          ### الذكاء الاصطناعي على الهاتف (اختياري، دون إنترنت)
+          النماذج غير مضمّنة في التطبيق حتى يبقى صغيراً. لتثبيتها:
+          1. انقل ملف حزمة النماذج (mostabeen-ai-mobile.zip، أو الحزمة الخفيفة، أو أجزاءها .zip.001 و .zip.002 …) إلى الهاتف بأي طريقة: كابل أو بطاقة ذاكرة أو تطبيق ملفات.
+          2. افتح التطبيق، ثم تبويب «نماذج الهاتف»، واختر الملف (أو كل الأجزاء معاً)، ثم اضغط «ثبّت النماذج من الملف المختار».
+          3. يُفك الملف إلى ذاكرة التطبيق الخاصة مع شريط تقدّم وفحص للمساحة الحرة وللسلامة (CRC-32)، ثم يمكنك حذف ملف ZIP الأصلي.
+          4. حزمة الهاتف: كشف الأسماء والتضمين وتصنيف المشاعر (نحو 0.61 غ.ب). النموذج اللغوي الخفيف (نحو 0.88 غ.ب) يُوقف تلقائياً على الأجهزة التي تقل ذاكرتها عن 6 غيغابايت.
+          5. بديلاً عن الملف: زر «نزّل نماذج الهاتف» ينزّلها من الإنترنت مباشرة (اختياري). زر «احذف النماذج» يحرّر المساحة.
 
           ## ويندوز
           - **Mostabeen-*-portable.exe**: يعمل مباشرة دون تثبيت.
@@ -160,8 +214,9 @@ jobs:
           اجعل الملف قابلاً للتنفيذ (chmod +x) ثم شغّله.
 
           ## حدود معروفة
-          - الملفات غير موقّعة بشهادة ناشر: نسخة أندرويد موقّعة بمفتاح مؤقت يُولَّد في كل بناء، لذلك يتطلب التحديث إلى نسخة أحدث إزالة النسخة السابقة أولاً (تُحذف بياناتها المحلية).
+          - الملفات غير موقّعة بشهادة ناشر. نسخة أندرويد موقّعة بمفتاح ثابت إن ضُبط في المستودع فيُثبَّت التحديث فوق السابق مع بقاء البيانات والنماذج؛ وإلا فبمفتاح مؤقت يتطلب إزالة النسخة السابقة أولاً (تُحذف بياناتها ونماذجها).
           - لا يدعم أندرويد رفع مجلد كامل: اضغط المجلد في ملف ZIP وحمّله.
+          - الذكاء على الهاتف: النموذج اللغوي بطيء (كلمات قليلة في الثانية) وقد يُغلق النظام التطبيق إن نفدت الذاكرة؛ النماذج الأكبر التي تحتاج WebGPU لا تُثبَّت على الهاتف.
           - التعرّف الضوئي والذكاء الاصطناعي أبطأ على الهواتف والأجهزة القديمة، وقد لا يكفي الذاكرة لملفات كبيرة جداً.
           - لا توجد نسخة لنظام iOS ولا macOS في هذا الإصدار.
           EOF

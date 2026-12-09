@@ -17,9 +17,9 @@ async function llama(){
   catch (e) { S.gpuError = String(e && e.message || e); S.llama = await getLlama({ build: 'never', gpu: false, logLevel: 'error', progressLogs: false, skipDownload: true }); }
   return S.llama;
 }
-async function devices(){ const l = await llama(); let names = []; try { names = await l.getGpuDeviceNames(); } catch (e) {} return { gpu: l.gpu || false, gpuNames: names, cpuCores: l.cpuMathCores || null }; }
+async function devices(){ const l = await llama(); let names = []; try { names = await l.getGpuDeviceNames(); } catch (e) {} const os = await import('node:os'); return { gpu: l.gpu || false, gpuNames: names, cpuCores: l.cpuMathCores || null, totalMem: os.totalmem(), freeMem: os.freemem() }; }
 
-async function unload(slot){ const s = S[slot]; S[slot] = null; if (!s) return; try { await (s.ctx && s.ctx.dispose()); } catch (e) {} try { await s.model.dispose(); } catch (e) {} }
+async function unload(slot){ const s = S[slot]; S[slot] = null; if (!s) return; try { s.session && s.session.dispose({ disposeSequence: true }); } catch (e) {} try { await (s.ctx && s.ctx.dispose()); } catch (e) {} try { await s.model.dispose(); } catch (e) {} }
 async function load({ path, kind, name, contextSize }){
   const slot = kind === 'embed' ? 'embed' : 'chat';
   if (S[slot] && S[slot].path === path) return info(slot);
@@ -44,7 +44,10 @@ export function toHistory(messages){
 async function generate({ rid, messages, maxTokens, temperature }){
   if (!S.chat) throw Object.assign(new Error('no model loaded'), { code: 'NO_MODEL' });
   const { LlamaChatSession } = await lib();
-  const seq = S.chat.ctx.getSequence(), session = new LlamaChatSession({ contextSequence: seq, autoDisposeSequence: true });
+  // One sequence and session stay alive between calls: llama.cpp keeps the KV cache and only evaluates the part of the
+  // prompt that differs from the previous call, so repeated questions over the same document start much faster.
+  if (!S.chat.session) { const seq = S.chat.ctx.getSequence(); S.chat.session = new LlamaChatSession({ contextSequence: seq, autoDisposeSequence: false }); }
+  const session = S.chat.session;
   const { history, prompt } = toHistory(messages);
   session.setChatHistory(history);
   const ac = new AbortController(); S.abort = ac;
@@ -59,7 +62,7 @@ async function generate({ rid, messages, maxTokens, temperature }){
     send({ type: 'token', rid, text: out, n });
     S.last = { tokens: r.tokens, tokPerSec: r.tokPerSec, promptMs: r.promptMs, at: Date.now() };
     return r;
-  } finally { S.abort = null; try { session.dispose({ disposeSequence: true }); } catch (e) {} }
+  } finally { S.abort = null; }
 }
 async function embed({ texts }){
   if (!S.embed) throw Object.assign(new Error('no embedding model loaded'), { code: 'NO_MODEL' });

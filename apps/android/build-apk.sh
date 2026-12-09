@@ -5,6 +5,8 @@ set -e
 cd "$(dirname "$0")"
 npm ci --no-audit --no-fund
 rm -rf www android && cp -r ../www www
+# MB_SMOKE=1 builds a separate test APK with WebView debugging on (for the emulator smoke test in CI); never released.
+if [ -n "$MB_SMOKE" ]; then node -e "const f='capacitor.config.json',c=JSON.parse(require('fs').readFileSync(f));c.android.webContentsDebuggingEnabled=true;require('fs').writeFileSync(f,JSON.stringify(c,null,2))"; fi
 npx cap add android
 node ../icons.js android/app/src/main/res
 M=android/app/src/main/AndroidManifest.xml
