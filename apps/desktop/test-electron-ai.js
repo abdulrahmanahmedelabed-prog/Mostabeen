@@ -6,6 +6,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 let pw; try { pw = require('playwright'); } catch (e) { pw = require(process.env.PLAYWRIGHT_PATH || '/opt/node-tools/node_modules/playwright'); }
 const gguf = process.env.MOSTABEEN_TEST_GGUF;
 if (!gguf || !fs.existsSync(gguf)) { console.error('set MOSTABEEN_TEST_GGUF to a small GGUF file'); process.exit(2); }
+const T = +process.env.MOSTABEEN_E2E_TIMEOUT || 300000;   // generous: shared CI runners are slow
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 
 (async () => {
@@ -41,18 +42,18 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   // The AI tab uses the native tier.
   const tab = await page.$('#tab-ai'); ok(!!tab, 'AI tab exists');
   if (tab) {
-    await tab.click(); await page.waitForSelector('#ai-native', { timeout: 15000 });
-    await page.waitForFunction(() => /qwen2\.5|Qwen2\.5/i.test((document.getElementById('ai-native') || {}).textContent || ''), null, { timeout: 15000 });
+    await tab.click(); await page.waitForSelector('#ai-native', { timeout: T });
+    await page.waitForFunction(() => /qwen2\.5|Qwen2\.5/i.test((document.getElementById('ai-native') || {}).textContent || ''), null, { timeout: T });
     ok(true, 'native panel lists the model');
     await page.fill('#ai-ttext', 'وش رايك نروح السوق بكرة الصبح؟ والله الجو حلو.'); await page.click('#ai-tool-dialect');
-    await page.waitForFunction(() => /اللهجة:/.test(document.body.textContent) && !/جارٍ: /.test(document.body.textContent), null, { timeout: 120000 });
+    await page.waitForFunction(() => /اللهجة:/.test(document.body.textContent) && !/جارٍ: /.test(document.body.textContent), null, { timeout: T });
     ok(/المحرك الأصلي/.test(await page.textContent('body')), 'AI tab says it runs on the native engine');
     const sp = await page.textContent('#ai-native'); ok(/وحدة نصية\/ث/.test(sp) && /زمن أول وحدة/.test(sp), 'tokens/s and time to first token shown');
     await page.fill('#ai-ttext', 'ذهبت الى المدرسه في الصباح وكانت الشمس مشرقه.'); await page.click('#ai-tool-correct');
-    await page.waitForFunction(() => document.getElementById('ai-tacc-all') || /لم يقترح النموذج/.test(document.body.textContent), null, { timeout: 120000 });
+    await page.waitForFunction(() => document.getElementById('ai-tacc-all') || /لم يقترح النموذج/.test(document.body.textContent), null, { timeout: T });
     ok(true, 'correction tool returns a diff');
     await page.click('#ai-explain');
-    await page.waitForFunction(() => /ما أُرسل إلى النموذج/.test(document.body.textContent), null, { timeout: 180000 });
+    await page.waitForFunction(() => /ما أُرسل إلى النموذج/.test(document.body.textContent), null, { timeout: T });
     ok(true, 'statistics explanation produced from aggregates');
     const txt = await page.evaluate(() => document.body.innerText); ok(!/\b(NaN|undefined|Infinity)\b|\[object Object\]/.test(txt), 'no NaN/undefined in visible text');
   }

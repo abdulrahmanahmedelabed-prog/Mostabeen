@@ -253,8 +253,9 @@
   const fixCard = (c, kind, name) => { if (!c || typeof c !== 'object') return null; ['strengths', 'weaknesses', 'gaps', 'manipulation', 'compliance', 'summary', 'dims'].forEach(k => { if (!Array.isArray(c[k])) c[k] = []; }); c.kind = c.kind || kind; c.name = c.name || name; if (c.overall != null && !isFinite(c.overall)) c.overall = null; c.grade = c.grade || gradeOf(c.overall); return c; };
   const flagsOf = r => r && Array.isArray(r.flags) ? r.flags.filter(x => x && x.t) : [];
 
-  function tableItem(it, rows, name){
-    const snap = MB.analyzeTableData(rows, name);
+  // Table typing and analysis run in the core's worker pool when available (MB.analyzeTableDataAsync), so several files are analysed in parallel.
+  async function tableItem(it, rows, name){
+    const snap = MB.analyzeTableDataAsync ? await MB.analyzeTableDataAsync(rows, name) : MB.analyzeTableData(rows, name);
     if (!snap || !snap.S || !snap.S.n){ it.type = 'table'; it.status = 'empty'; it.stats = { rows: 0, cols: 0 }; it.card = fallbackCard('table', name, null, [], 0); it.card.gaps.push({ t: 'جدول فارغ أو غير صالح للتحليل', e: 'يلزم صف عناوين وصفّا بيانات على الأقل', severity: 3 }); return; }
     it.type = 'table'; it.stats = { rows: snap.S.n, cols: snap.S.cols.length };
     const sc = api('score'); it.card = fixCard(sc && sc.table ? safe(() => sc.table(snap), null) : null, 'table', name) || fallbackCard('table', name, snap.A.ins, snap.A.comp && snap.A.comp.auto);
@@ -309,8 +310,8 @@
     try {
       if (r.type === 'table'){
         const sheets = r.sheets && Object.keys(r.sheets).length > 1 ? Object.keys(r.sheets) : null;
-        if (!sheets){ tableItem(it, r.rows, path); out.push(it); return; }
-        for (const sn of sheets){ const si = newItem(path + ' › ' + sn, 0); si.file = file; si.sheet = sn; si.workbook = path; si.folder = it.folder; si.hash = null; si.hashOfFile = it.hash; tableItem(si, typeof tableFrom === 'function' ? tableFrom(r.sheets[sn]) : r.sheets[sn], path + ' · ' + sn); out.push(si); await tick(); }
+        if (!sheets){ await tableItem(it, r.rows, path); out.push(it); return; }
+        for (const sn of sheets){ const si = newItem(path + ' › ' + sn, 0); si.file = file; si.sheet = sn; si.workbook = path; si.folder = it.folder; si.hash = null; si.hashOfFile = it.hash; await tableItem(si, typeof tableFrom === 'function' ? tableFrom(r.sheets[sn]) : r.sheets[sn], path + ' · ' + sn); out.push(si); await tick(); }
         out[out.length - sheets.length].size = file.size; return;
       }
       if (r.type === 'doc'){ docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
@@ -344,12 +345,15 @@
         if (job.cancel) break;
       }
       const items = skippedZip.map(s => { const it = newItem(s.path, 0); it.reason = s.reason; return it; });
-      for (let i = 0; i < flat.length; i++){
-        if (job.cancel){ notes.push(`أُلغي التحليل بطلب المستخدم بعد ${i} من ${flat.length} ملف.`); break; }
-        progress(i, flat.length, `جارٍ تحليل الملف ${i + 1} من ${flat.length}: ${flat[i].path}`); await tick();
-        const before = items.length; await processFile(flat[i].file, flat[i].path, items);
-        for (let k = before; k < items.length; k++){ if (items[k].rowsDropped && flat[i].fromZip) items[k].file = null; }
-      }
+      // Several files at once (reading, parsing and table analysis overlap; tables go to the worker pool). Items keep the file order.
+      const outs = new Array(flat.length), K = Math.max(2, Math.min(8, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) + 1)); let next = 0, done = 0;
+      await Promise.all(Array.from({ length: Math.min(K, flat.length) }, async () => {
+        while (next < flat.length && !job.cancel){ const i = next++, o = outs[i] = [];
+          progress(done, flat.length, `جارٍ تحليل الملفات: ${done} من ${flat.length} · ${flat[i].path}`); await tick();
+          await processFile(flat[i].file, flat[i].path, o);
+          for (const x of o){ if (x.rowsDropped && flat[i].fromZip) x.file = null; } done++; } }));
+      if (job.cancel) notes.push(`أُلغي التحليل بطلب المستخدم بعد ${done} من ${flat.length} ملف.`);
+      outs.forEach(o => { if (o) items.push(...o); });
       await finish(items, notes, !!opts.sample);
     } finally { job = null; updateStrip(); }
   }
@@ -358,7 +362,7 @@
     for (const x of list || []){
       const path = x.path || x.name || 'بلا اسم', it = newItem(path, x.size || 0);
       try {
-        if (x.type === 'table' && x.rows){ it.keepRows = true; it.hash = await hashOf(JSON.stringify(x.rows)); tableItem(it, x.rows, path); }
+        if (x.type === 'table' && x.rows){ it.keepRows = true; it.hash = await hashOf(JSON.stringify(x.rows)); await tableItem(it, x.rows, path); }
         else if (x.type === 'doc' && x.doc){ it.keepDoc = true; it.hash = await hashOf(x.doc.blocks.map(b => b.text).join('\n')); docItem(it, x.doc, x.doc.web ? 'html' : 'doc'); }
         else if (x.type === 'image' && x.file){ it.file = x.file; it.size = x.file.size; it.hash = await hashOf(x.file); await imageItem(it, x.file, false); }
         else if (x.file){ await processFile(x.file, path, items); continue; }

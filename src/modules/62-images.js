@@ -271,14 +271,31 @@
   // Measured on the 18-image benchmark the float model was not more accurate (mean CER .038 vs .036), so best_int is the default; 'best' is used only if a pack provides it.
   async function pickModel(){ return araModel || (araModel = (window.MB_OCR || {})['ara-best'] ? 'best' : 'int'); }
   async function getWorker(model){ model = model || await pickModel(); if (workers[model]) return workers[model]; if (workerPs[model]) return workerPs[model];
-    workerPs[model] = (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
+    workerPs[model] = makeWorker(model).then(w => (workers[model] = w));
+    return workerPs[model]; }
+  function makeWorker(model){
+    return (async () => { await MB.lib('tesseract'); const T = window.Tesseract, base = location.href;
       let pk = null; try { pk = await packed(model); } catch (e) { if (location.protocol === 'file:') throw new Error('file'); }
       const opt = { logger: () => {}, errorHandler: () => {} };
       const mk = pk ? T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: pk.workerPath, workerBlobURL: false, cacheMethod: 'none', langPath: PACK_LANG, gzip: true })
         : T.createWorker(['ara', 'eng'], 1, { ...opt, workerPath: new URL('vendor/tesseract.worker.min.js', base).href, corePath: new URL('vendor/', base).href, langPath: new URL('vendor/tessdata', base).href, gzip: true });
       const w = await Promise.race([mk, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 180000))]);
-      workers[model] = w; return w; })().catch(e => { workerPs[model] = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); });
-    return workerPs[model]; }
+      return w; })().catch(e => { workerPs[model] = null; throw new Error(e && e.message === 'file' ? FILE_MSG : 'تعذّر تشغيل محرك التعرّف الضوئي من ملفات التطبيق: ' + (e && e.message || e)); }); }
+  // A small pool of Tesseract workers (2–4, by CPU count): concurrent ocrBlob calls each get their own worker.
+  // The first worker is the shared one; more are created only while calls overlap.
+  const POOL = Math.max(2, Math.min(4, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) - 1)), pools = {};
+  async function acquire(model){ model = model || await pickModel(); const P = pools[model] || (pools[model] = { n: 0, free: [], q: [] });
+    if (P.free.length) return [model, P.free.pop()];
+    if (P.n === 0){ P.n = 1; try { return [model, await getWorker(model)]; } catch (e) { P.n = 0; throw e; } }
+    if (P.n < POOL){ P.n++; try { return [model, await makeWorker(model)]; } catch (e) { P.n--; } }
+    return new Promise(r => P.q.push(w => r([model, w]))); }
+  function release(model, w){ const P = pools[model], next = P.q.shift(); if (next) next(w); else P.free.push(w); }
+  // Ordered map with limited concurrency.
+  async function pmap(list, fn, conc){ const out = new Array(list.length); let k = 0;
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(conc, list.length)) }, async () => { while (k < list.length){ const i = k++; out[i] = await fn(list[i], i); } })); return out; }
+  // Analyses several images, OCR running on the worker pool in parallel. Same result per image as analyze().
+  async function analyzeMany(files, opts = {}, onDone){ let done = 0;
+    return pmap(files, async f => { let r; try { r = await analyze(f, { name: (f && (f.relPath || f.name)) || 'صورة', ...opts }); } catch (e) { r = { name: (f && f.name) || 'صورة', error: 'تعذّر التحليل', issues: [] }; } if (onDone) onDone(++done, files.length); return r; }, opts.ocr ? POOL : 2); }
   // Canvas preprocessing: grayscale, denoise when noisy, contrast stretch, upscale small text to ~300 dpi line height,
   // deskew, optional binarisation. Returns a canvas plus what was done.
   const MAXPIX = 6e6; // ~A4 at 250 dpi; bounds memory (Sauvola integral images are 16 bytes per pixel)
@@ -302,7 +319,9 @@
   // opts: {pre:true, layout:true, bin:'auto'|false|'sauvola'|'otsu', psm:'auto'|'3'|'4'|'6', model:'best'|'int'}
   // 'auto' tries the cheap path first and only re-runs (adaptive binarisation, then other segmentation modes) when
   // Tesseract's mean confidence is below 75 or the page looks like a table; the most confident reading wins.
-  async function ocrBlob(blob, opts){ const o = { pre: true, layout: true, psm: 'auto', bin: 'auto', ...(opts || {}) }, w = await getWorker(o.model);
+  async function ocrBlob(blob, opts){ const o = { pre: true, layout: true, psm: 'auto', bin: 'auto', ...(opts || {}) }, [mdl, w] = await acquire(o.model);
+    try { return await ocrWith(w, blob, o); } finally { release(mdl, w); } }
+  async function ocrWith(w, blob, o){
     const tries = [], made = [];
     const run = async (bin, psm) => { let src = blob, prep = null; if (o.pre){ try { prep = await prepare(blob, { ...o, bin }); src = prep.canvas; made.push(prep.canvas); } catch (_) { prep = null; } }
       await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); const d = (await w.recognize(src, {}, { text: true, blocks: true })).data || {};
@@ -332,6 +351,7 @@
   function render(info){ if (!info) return ''; const m = info.metrics, ex = info.exif || {};
     const metaRows = Object.entries(EXL).filter(([k]) => ex[k] != null).map(([k, l]) => [l, k === 'ExposureTime' && ex[k] < 1 ? '1/' + Math.round(1 / ex[k]) + ' ث' : Array.isArray(ex[k]) ? ex[k].join(', ') : String(typeof ex[k] === 'number' ? +ex[k].toFixed(3) : ex[k])])
       .concat(Object.entries(info.text || {}).map(([k, v]) => ['نص PNG: ' + k, v])).concat(Object.entries(info.xmp || {}).map(([k, v]) => ['XMP: ' + k, v]));
+    const vision = MB.api.vision && MB.api.vision.panel ? (() => { try { return MB.api.vision.panel(info) || ''; } catch (_) { return ''; } })() : '';
     const card = MB.api.score && MB.api.score.image ? (() => { try { return MB.api.score.render(MB.api.score.image(info)); } catch (_) { return ''; } })() : '';
     return `<div class="sheet"><h2>${esc(info.name)}</h2>
       ${info.error ? `<p class="pill warn">${esc(info.error)}</p>` : ''}
@@ -357,9 +377,9 @@
       ${info.ocr ? `<h3>النص المستخرج ضوئياً</h3><p>${n(info.ocr.words, 0)} كلمة · الثقة ${n(info.ocr.confidence, 0)}% ${info.ocr.pii ? '<span class="pill bad">بيانات شخصية</span>' : ''}</p><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(info.ocr.scrubbed || info.ocr.text) || '<span class="muted">لا نص</span>'}</div>${info.ocr.pii ? '<p class="muted small">طُمست البيانات الشخصية في العرض.</p>' : ''}
         ${(info.ocr.steps || []).length ? `<p class="muted small">المعالجة قبل التعرّف: ${esc(info.ocr.steps.join('، '))}${info.ocr.columns > 1 ? ` · ${n(info.ocr.columns, 0)} أعمدة رُتّبت من اليمين` : ''}${info.ocr.table ? ' · جدول قُرئ صفاً صفاً' : ''}.</p>` : ''}
         ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : aiReady() && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
-      <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}`; }
+      <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}${vision}`; }
 
-  MB.api.image = { analyze, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
+  MB.api.image = { analyze, analyzeMany, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
 
   /* ---------- shared list view ---------- */
   function listHTML(list, prefix, sel){ if (!list.length) return '';
@@ -376,9 +396,10 @@
   function corpusImages(){ let cur = null; try { cur = MB.api.corpus && MB.api.corpus.current && MB.api.corpus.current(); } catch (_) {}
     const items = Array.isArray(cur) ? cur : cur && (cur.items || cur.files) || []; return items.filter(it => it && (it.type === 'image' || (it.file && /^image\//.test(it.file.type || ''))) && (it.file || it.blob)); }
   async function runCorpus(){ const imgs = corpusImages(); C.running = true; C.cancel = false; C.list = []; rerender();
-    for (let i = 0; i < imgs.length && !C.cancel; i++){ C.prog = `جارٍ تحليل الصورة ${i + 1} من ${imgs.length}…`; setProg('image-prog', C.prog); busy(C.prog);
-      try { C.list.push(await analyze(imgs[i].file || imgs[i].blob, { name: imgs[i].name || (imgs[i].file && (imgs[i].file.relPath || imgs[i].file.name)), ocr: C.ocr })); } catch (e) { C.list.push({ name: imgs[i].name || 'صورة', error: 'تعذّر التحليل', issues: [] }); }
-      await tick(); }
+    let done = 0; const res = await pmap(imgs, async (im) => { if (C.cancel) return null; let r;
+      try { r = await analyze(im.file || im.blob, { name: im.name || (im.file && (im.file.relPath || im.file.name)), ocr: C.ocr }); } catch (e) { r = { name: im.name || 'صورة', error: 'تعذّر التحليل', issues: [] }; }
+      C.prog = `حُلّلت ${++done} من ${imgs.length} صورة…`; setProg('image-prog', C.prog); busy(C.prog); await tick(); return r; }, C.ocr ? POOL : 2);
+    res.forEach(r => { if (r) C.list.push(r); });
     withDups(C.list); C.running = false; C.prog = C.cancel ? 'أُوقف التحليل.' : ''; rerender(); }
   const setProg = (id, t) => { const e = typeof document !== 'undefined' && document.getElementById(id); if (e) e.textContent = t; };
   const rerender = () => { if (!MB.quiet && typeof window.render === 'function') window.render(); };
@@ -407,11 +428,16 @@
   async function runPdfOcr(){ const d = docOf(); if (!d || !d.pdf || Dd.running) return; Dd.running = true; Dd.cancel = false; Dd.err = ''; Dd.pages = []; rerender();
     try { await getWorker(); } catch (e) { Dd.err = e.message; Dd.running = false; rerender(); return; }
     const N = d.pdf.numPages;
-    for (let p = 1; p <= N && !Dd.cancel; p++){ Dd.prog = `جارٍ التعرّف الضوئي على الصفحة ${p} من ${N}…`; setProg('imagedoc-prog', Dd.prog); busy(Dd.prog);
-      try { const page = await d.pdf.getPage(p), vp = page.getViewport({ scale: 2 }), c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
-        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise;
-        const r = await ocrBlob(await toBlob(c, 'image/png')); Dd.pages.push({ page: p, ...r }); c.width = c.height = 0; }
-      catch (e) { Dd.pages.push({ page: p, text: '', confidence: null, words: 0, error: true }); } }
+    let done = 0, next = 1; const got = [];
+    // pages are rasterised one at a time (pdf.js), then recognised on the worker pool, POOL pages at once
+    const pageBlob = async p => { const page = await d.pdf.getPage(p), vp = page.getViewport({ scale: 2 }), c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; const b = await toBlob(c, 'image/png'); c.width = c.height = 0; return b; };
+    let chain = Promise.resolve();
+    await Promise.all(Array.from({ length: Math.min(POOL, N) }, async () => { while (next <= N && !Dd.cancel){ const p = next++;
+      try { let b; const step = chain.catch(() => {}).then(async () => { b = await pageBlob(p); }); chain = step; await step; const r = await ocrBlob(b); got.push({ page: p, ...r }); }
+      catch (e) { got.push({ page: p, text: '', confidence: null, words: 0, error: true }); }
+      Dd.prog = `التعرّف الضوئي: ${++done} من ${N} صفحة…`; setProg('imagedoc-prog', Dd.prog); busy(Dd.prog); } }));
+    got.sort((a, b) => a.page - b.page).forEach(x => Dd.pages.push(x));
     Dd.running = false; Dd.prog = Dd.cancel ? `أُوقف بعد ${Dd.pages.length} صفحة.` : ''; rerender(); }
   async function runDocImages(){ const d = docOf(); if (!d || !d.bytes || Dd.running) return; Dd.running = true; Dd.cancel = false; Dd.list = []; Dd.err = ''; rerender();
     try { await MB.lib('jszip'); const z = await JSZip.loadAsync(d.bytes), files = Object.keys(z.files).filter(n => /^(word|ppt|xl)\/media\/[^/]+$/i.test(n) && !/\.(emf|wmf)$/i.test(n)).sort();

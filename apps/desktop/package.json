@@ -68,9 +68,16 @@
     "asarUnpack": [
       "ai-host.mjs",
       "node_modules/**/*"
+    ],
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/abdulrahmanahmedelabed-prog/mostabeen/releases/download/latest-apps"
+      }
     ]
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "node-llama-cpp": "3.22.3"
   }
 }

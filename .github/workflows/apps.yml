@@ -133,6 +133,7 @@ jobs:
         run: |
           cd apps/desktop
           npm ci --no-audit --no-fund
+          npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
           node prepare.js
           npx electron-builder --win portable nsis --x64 --publish never
           ls -la dist
@@ -140,16 +141,13 @@ jobs:
           ls dist/win-unpacked/resources/app.asar.unpacked/node_modules/@node-llama-cpp/
           test -d dist/win-unpacked/resources/app.asar.unpacked/node_modules/@node-llama-cpp/win-x64
           test -f dist/win-unpacked/resources/app.asar.unpacked/ai-host.mjs
-      - name: Native AI smoke test (Windows, small GGUF, CPU)
-        shell: bash
-        run: |
-          curl -sSL --fail --retry 5 -o q05.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
-          cd apps/desktop && node test-ai.js ../../q05.gguf
       - uses: actions/upload-artifact@v4
         with:
           name: mostabeen-windows-exe
           path: |
             apps/desktop/dist/*.exe
+            apps/desktop/dist/*.exe.blockmap
+            apps/desktop/dist/latest.yml
 
   linux:
     needs: web
@@ -167,19 +165,42 @@ jobs:
         run: |
           cd apps/desktop
           npm ci --no-audit --no-fund
+          npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
           node prepare.js
           npx electron-builder --linux AppImage --x64 --publish never
           ls -la dist
           test -d dist/linux-unpacked/resources/app.asar.unpacked/node_modules/@node-llama-cpp/linux-x64
-      - name: Native AI smoke test (Linux, small GGUF, CPU) and Electron end-to-end bridge test
-        run: |
-          curl -sSL --fail --retry 5 -o q05.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
-          cd apps/desktop && node test-ai.js ../../q05.gguf
-          npm i --no-save playwright@1.49.1 && MOSTABEEN_TEST_GGUF=$PWD/../../q05.gguf xvfb-run -a node test-electron-ai.js
+
       - uses: actions/upload-artifact@v4
         with:
           name: mostabeen-linux-appimage
-          path: apps/desktop/dist/*.AppImage
+          path: |
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/latest-linux.yml
+
+  # Native AI end-to-end test with a real small GGUF downloaded from Hugging Face. Network-dependent and slow on shared
+  # runners, so it is informative only: it never blocks the build or the release.
+  desktop-ai-smoke:
+    needs: web
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-stage
+          path: apps
+      - name: Native AI host test and Electron bridge end-to-end test (Qwen2.5 0.5B Q4_K_M, CPU, offline after download)
+        run: |
+          curl -sSL --fail --retry 5 --max-time 900 -o q05.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          cd apps/desktop && npm ci --no-audit --no-fund && node prepare.js
+          node test-ai.js ../../q05.gguf
+          npm i --no-save playwright@1.49.1
+          MOSTABEEN_TEST_GGUF=$PWD/../../q05.gguf MOSTABEEN_E2E_TIMEOUT=600000 xvfb-run -a node test-electron-ai.js
 
   release:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wip/v5'
@@ -232,6 +253,10 @@ jobs:
 
           ## لينكس (AppImage)
           اجعل الملف قابلاً للتنفيذ (chmod +x) ثم شغّله.
+
+          ## الذكاء الاصطناعي والتحديثات في نسخة الحاسوب
+          - المحرك الأصلي يشغّل نماذج GGUF من مجلد ai-models بجوار البرنامج (أو أي مجلد تختاره من قائمة ملف). النماذج في إصدار ai-models-v1 (ملفات ‎-0000k-of-0000N.gguf‎؛ ضع كل الأجزاء معاً دون دمج).
+          - يسألك البرنامج مرة واحدة إن كنت تسمح بالبحث عن التحديثات؛ المثبّت يُحدَّث تلقائياً، والنسخة المحمولة تعرض رابط التنزيل.
 
           ## حدود معروفة
           - التحديث على أندرويد: كل بناء يحمل رقم إصدار أعلى من سابقه. إن كان مفتاح التوقيع الثابت مضبوطاً في المستودع (${SIGN_NOTE}) يُثبَّت الملف الجديد فوق القديم مع بقاء البيانات والنماذج؛ أما مع المفتاح المؤقت فيجب إزالة النسخة السابقة أولاً (تُحذف بياناتها ونماذجها). زر «تحقّق من التحديثات» في تبويب «نماذج الهاتف» يقارن نسختك بآخر إصدار عند طلبك فقط ويفتح رابط التنزيل في المتصفح.

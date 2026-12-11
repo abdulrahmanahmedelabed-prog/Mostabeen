@@ -19,6 +19,9 @@ async function llama(){
 }
 async function devices(){ const l = await llama(); let names = []; try { names = await l.getGpuDeviceNames(); } catch (e) {} const os = await import('node:os'); return { gpu: l.gpu || false, gpuNames: names, cpuCores: l.cpuMathCores || null, totalMem: os.totalmem(), freeMem: os.freemem() }; }
 
+// One core is left free: llama.cpp's worker threads spin, and competing with any other busy process (the page, an
+// antivirus scan) on all cores slowed generation ~50x in our tests (0.4 vs 24 tokens/s). MOSTABEEN_AI_THREADS overrides.
+function threads(l){ const env = +process.env.MOSTABEEN_AI_THREADS; if (env > 0) return env; const c = l.cpuMathCores || 4; return c > 2 ? c - 1 : c; }
 async function unload(slot){ const s = S[slot]; S[slot] = null; if (!s) return; try { s.session && s.session.dispose({ disposeSequence: true }); } catch (e) {} try { await (s.ctx && s.ctx.dispose()); } catch (e) {} try { await s.model.dispose(); } catch (e) {} }
 async function load({ path, kind, name, contextSize }){
   const slot = kind === 'embed' ? 'embed' : 'chat';
@@ -27,7 +30,7 @@ async function load({ path, kind, name, contextSize }){
   const l = await llama(), t0 = performance.now();
   const model = await l.loadModel({ modelPath: path, gpuLayers: l.gpu ? 'auto' : 0 });
   const train = model.trainContextSize || 4096, max = Math.min(train, contextSize || 8192);
-  const ctx = slot === 'embed' ? await model.createEmbeddingContext({ contextSize: Math.min(train, 512) }) : await model.createContext({ contextSize: { min: Math.min(2048, max), max } });
+  const ctx = slot === 'embed' ? await model.createEmbeddingContext({ contextSize: Math.min(train, 512) }) : await model.createContext({ contextSize: { min: Math.min(2048, max), max }, threads: threads(l) });
   S[slot] = { path, name: name || path.split(/[\\/]/).pop(), model, ctx, loadMs: performance.now() - t0, gpuLayers: model.gpuLayers, ctxSize: ctx.contextSize || null };
   return info(slot);
 }
@@ -62,7 +65,7 @@ async function generate({ rid, messages, maxTokens, temperature }){
     try { n = Math.max(n, S.chat.model.tokenize(out).length); } catch (e) {}
     const r = { text: out, tokens: n, ms: Math.round(end - t0), promptMs: Math.round((first || end) - t0), tokPerSec: genMs > 0 && n > 1 ? (n - 1) / (genMs / 1000) : null, cancelled: ac.signal.aborted };
     send({ type: 'token', rid, text: out, n });
-    S.last = { tokens: r.tokens, tokPerSec: r.tokPerSec, promptMs: r.promptMs, at: Date.now() };
+    if (!r.cancelled || r.tokens > 1) S.last = { tokens: r.tokens, tokPerSec: r.tokPerSec, promptMs: r.promptMs, at: Date.now() };
     return r;
   } finally { S.abort = null; if (ac.signal.aborted && S.chat && S.chat.session) { try { S.chat.session.dispose({ disposeSequence: true }); } catch (e) {} S.chat.session = null; } }
 }

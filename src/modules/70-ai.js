@@ -563,6 +563,12 @@
     if (refusedByModel || !cites.length) return { answer: null, refused: true, reason: refusedByModel ? 'النموذج لم يجد الإجابة في المقاطع المسترجعة' : 'الإجابة لم تستشهد بأي مقطع فرُفضت', raw: out, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     return { answer: stripCites(out), raw: out, refused: false, citations, retrieval: how, grounded: overlap(stripCites(out), citations.map(c => c.text)), retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
   }
+  // Faithful translation, chunked for long texts. to: 'ar' | 'en'.
+  async function translate(text, to = 'ar'){
+    const k = to === 'en' ? 'toEn' : 'toAr', cs = chunkText(String(text || ''), useNative() ? 2400 : 900), out = [];
+    for (const c of cs) { guard(); out.push(await generate(TOOL_PROMPTS[k](c.text), Math.min(2048, Math.round(c.text.length * 1.1) + 64))); }
+    return out.join('\n');
+  }
   async function rewrite(text, instruction){
     return await generate([{ role: 'system', content: 'أعد صياغة النص بالعربية الفصحى وفق التعليمات. أعد النص المعاد صياغته فقط دون شرح.' }, { role: 'user', content: `التعليمات: ${instruction || 'اجعل الصياغة أوضح وأكثر حياداً'}\nالنص: ${String(text || '').slice(0, 1500)}` }], 160);
   }
@@ -969,7 +975,11 @@
     addModule({ id: 'aic', label: 'الذكاء الاصطناعي', mode: 'corpus', render(){ onData(); probeOnce(); return docTab('aic') + `<p class="muted small">${tail}</p>`; }, click: () => false, change: () => false, report: () => report('aic') });
   }
   if (typeof MB !== 'undefined' && MB.api) MB.api.ai = { status, ready, ner, embed, similar, summarize, ask, sentiment, rewrite, cancel, refresh: refreshAvail, useFolder, download, label: LBL,
-    generate, backend: backendName, useFileProvider, setPolicy, native: { available: () => !!NB(), refresh: nativeRefresh, load: ensureNative } };
+    generate, backend: backendName, useFileProvider, setPolicy, native: { available: () => !!NB(), refresh: nativeRefresh, load: ensureNative }, translate,
+    // For other AI modules (71-vision.js): model-file lookup (provider / folder / IndexedDB / local server) and a Blob worker
+    // built from the same bundled runtime (vendor/ai/worker-src.js) plus the given function's source. Resolves to a Worker.
+    runtime: { lookup, async spawn(mainFn){ if (!window.MB_AI_WORKER_SRC) await addScript('vendor/ai/worker-src.js');
+      const u = URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', String(mainFn), ')();'], { type: 'text/javascript' })); return new Worker(u); } } };
   if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail(false).then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
   if (typeof module !== 'undefined' && module.exports) module.exports = { NATIVE, NATIVE_PACKS, nativeInfo, pickNative, bm25, terms, TOOL_PROMPTS, words, wordDiff, applyHunks, parsePipeTable, inSource, parseDialect, parseQuestions, statsDigest, explainPrompt, numbersNotIn, themesPrompt, parseThemes, codePrompt, parseCodes, autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
 })();

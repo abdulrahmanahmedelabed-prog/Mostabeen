@@ -93,6 +93,80 @@ ok('worker bootstrap is self-contained source', (() => { try { new Function('(' 
 ok('light pack under 2 GiB with int8 gemma', AI.PACKS.light.reduce((a, k) => a + AI.SIZES[k], 0) < 2 * 1024 ** 3 && AI.CATALOG.llmLight.files.includes('onnx/model_int8.onnx') && AI.CATALOG.llmLight.ext === false);
 
 /* cache adapter (Node 18+ has Response) */
+/* ---- native desktop tier, Arabic tools (pure helpers) ---- */
+{
+  // catalogue and packs: every shipped GGUF part stays < 2 GiB after splitting; non-redistributable models are never packed
+  ok('native packs reference known models', Object.values(AI.NATIVE_PACKS).flat().every(k => AI.NATIVE[k]));
+  ok('qwen2.5-3b (research licence) is not in any pack', !Object.values(AI.NATIVE_PACKS).flat().includes('qwen2.5-3b') && AI.NATIVE['qwen2.5-3b'].noRedistribute);
+  ok('every packed model has a licence', Object.values(AI.NATIVE_PACKS).flat().every(k => /Apache-2\.0/.test(AI.NATIVE[k].licence)));
+  ok('nativeInfo by file name', AI.nativeInfo({ file: 'qwen2.5-7b-instruct-q4_k_m.gguf' }).key === 'qwen2.5-7b' && AI.nativeInfo({ file: 'foo.gguf' }) === null);
+  const ms = [{ id: 'a', file: 'qwen2.5-7b-instruct-q4_k_m.gguf', bytes: 4.7e9, complete: true, kind: 'chat' }, { id: 'b', file: 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf', bytes: 2.5e9, complete: true, kind: 'chat' },
+    { id: 'c', file: 'mystery.gguf', bytes: 9e9, complete: true, kind: 'chat' }, { id: 'd', file: 'x-e5.gguf', bytes: 1e8, complete: true, kind: 'embed' }, { id: 'e', file: 'allam-7b-instruct-preview-q4_k_m.gguf', bytes: 4e9, complete: false, kind: 'chat' }];
+  ok('pick: strongest known model with 16 GB', AI.pickNative(ms, 16 * 1024 ** 3).id === 'a');
+  ok('pick: small model on an 8 GB laptop', AI.pickNative(ms, 8 * 1024 ** 3).id === 'b');
+  ok('pick: user choice wins, incomplete sets never picked', AI.pickNative(ms, null, 'c').id === 'c' && AI.pickNative(ms, null, 'e').id === 'a');
+  ok('pick: none without chat models', AI.pickNative([ms[3]]) === null);
+  // BM25 retrieval
+  const docs = ['تصرف الرواتب في اليوم الخامس والعشرين من كل شهر', 'يستحق الموظف إجازة سنوية مدتها ثلاثون يوماً', 'تقدم طلبات الإجازة عبر النظام الإلكتروني'];
+  const b = AI.bm25('متى تُصرف الرواتب؟', docs); ok('bm25 finds the salary passage first', b[0].i === 0 && b.length === 1);
+  const b2 = AI.bm25('كم مدة الإجازة السنوية', docs); ok('bm25 ranks annual leave first', b2[0].i === 1 && b2.length === 2);
+  ok('bm25 returns nothing for unrelated words', AI.bm25('الطقس في لندن', docs).length === 0);
+  // word diff and applying accepted changes
+  const src = 'ذهبت الى المدرسه  في الصباح.', cor = 'ذهبت إلى المدرسة في الصباح.';
+  const h = AI.wordDiff(src, cor); ok('diff: one hunk for two adjacent words', h.length === 1 && h[0].del === 'الى المدرسه' && h[0].ins === 'إلى المدرسة');
+  ok('apply all keeps original spacing elsewhere', AI.applyHunks(src, h) === 'ذهبت إلى المدرسة  في الصباح.');
+  ok('apply none returns the original', AI.applyHunks(src, h, []) === src);
+  const h2 = AI.wordDiff('أ ب ج د', 'أ س ج د هـ'); ok('diff: substitution and insertion at end', h2.length === 2 && h2[0].del === 'ب' && h2[0].ins === 'س' && h2[1].insert && h2[1].ins === 'هـ');
+  ok('apply only the second change', AI.applyHunks('أ ب ج د', h2, [1]) === 'أ ب ج د هـ');
+  const h3 = AI.wordDiff('قال الرجل', 'قال لي الرجل'); ok('diff: insertion in the middle', AI.applyHunks('قال الرجل', h3) === 'قال لي الرجل');
+  ok('diff: identical texts give no hunks', AI.wordDiff('نص سليم.', 'نص سليم.').length === 0);
+  // facts table
+  const t = AI.parsePipeTable('| النوع | القيمة | الدليل |\n|---|---|---|\n| رقم | 25 | تصرف في اليوم 25 |\n| جهة | **وزارة الصحة** | أعلنت وزارة الصحة |\nكلام آخر');
+  ok('pipe table parsed, header skipped', t.length === 2 && t[0][1] === '25' && t[1][1] === 'وزارة الصحة');
+  ok('inSource ignores hamza and digits', AI.inSource('٢٥', 'في اليوم 25') && AI.inSource('الى المدرسة', 'إلى المدرسه') && !AI.inSource('الرياض', 'في جدة'));
+  // dialect, questions
+  const d = AI.parseDialect('اللهجة: خليجية\nالسجل: عامي\nالدليل: «وش»، «بكرة»'); ok('dialect parsed', d.dialect === 'خليجية' && d.register === 'عامي' && /وش/.test(d.evidence));
+  ok('register "شبه رسمي" not confused with "رسمي"', AI.parseDialect('اللهجة: فصحى\nالسجل: شبه رسمي').register === 'شبه رسمي');
+  const q = AI.parseQuestions('1. متى تصرف الرواتب؟ [اليوم 25]\n2) ما مدة الإجازة؟\nملاحظة عامة'); ok('questions parsed with answers', q.length === 2 && q[0].a === 'اليوم 25' && q[1].q === 'ما مدة الإجازة؟');
+  // statistics digest: aggregates only, small groups suppressed
+  const Afake = { q: { missRate: 0.04 }, rel: { alpha: 0.8765, k: 8, n: 230 }, nps: { name: 'التوصية', score: 12.5, lo: 3.1, hi: 21.9, n: 240 },
+    scan: [{ test: 'اختبار ت لويلش', a: 'الجنس', b: 'الرضا', line: 't(200.1) = 2.31, p = 0.022, d = 0.31', padj: 0.044, esName: 'd كوهين', esL: 'صغير', detail: { kind: 'groups', rows: [{ g: 'ذكر', n: 120, mean: 3.9 }, { g: 'أنثى', n: 118, mean: 3.6 }, { g: 'آخر', n: 2, mean: 1 }] } }],
+    ins: { cn: [{ t: 'الرضا العام مرتفع' }], st: [], wk: [], df: [] } };
+  const dg = AI.statsDigest(Afake, { n: 242 });
+  ok('digest has n, alpha, NPS, test and finding', /242/.test(dg.text) && /0\.877/.test(dg.text) && /12\.5/.test(dg.text) && /0\.044/.test(dg.text) && /الرضا العام مرتفع/.test(dg.text));
+  ok('digest suppresses groups with n < 5', /ذكر = 3\.9/.test(dg.text) && !/آخر/.test(dg.text));
+  ok('numbersNotIn flags invented numbers only', JSON.stringify(AI.numbersNotIn('ألفا 0.877 وNPS 12.5 والفرق 0.73 بين 242 شخصاً و3 فئات', dg.text)) === '["0.73"]');
+  ok('numbersNotIn accepts percentages of shares', AI.numbersNotIn('نسبة المفقود 4%', 'نسبة الخلايا المفقودة: 4%').length === 0);
+  // coding open answers
+  const th = AI.parseThemes('1. الرواتب: شكاوى من الأجور\n2. بيئة العمل: الزملاء والمكان\n٣. الترقية\nمقدمة لا تُحسب');
+  ok('themes parsed (Arabic-Indic numbering too)', th.length === 3 && th[0].name === 'الرواتب' && th[2].name === 'الترقية');
+  const cm = AI.parseCodes('1: 2\n2 - 1\n٣: ٩\n4: 0\n9: 1', 4, [1, 2, 3]);
+  ok('codes parsed; unknown theme -> other; out-of-range answer ignored', cm.get(0) === 2 && cm.get(1) === 1 && cm.get(2) === 0 && cm.get(3) === 0 && !cm.has(8));
+  ok('code prompt lists themes and "other"', /0\. أخرى/.test(AI.codePrompt(th, ['أ']).map(m => m.content).join()));
+  ok('tool prompts exist for every tool', ['correct', 'formal', 'simple', 'toEn', 'toAr', 'facts', 'dialect', 'questions', 'summary'].every(k => AI.TOOL_PROMPTS[k]('نص').slice(-1)[0].role === 'user'));
+}
+/* ---- GGUF splitter (tools/gguf-split.js) on a synthetic model ---- */
+{
+  const G = require('../tools/gguf-split.js'), os = require('os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gguf-'));
+  const enc = (k, v) => { const t = Buffer.alloc(4); t.writeUInt32LE(8); return Buffer.concat([G.encStr(k), t, G.encStr(v)]); };
+  const ts = [0, 1, 2, 3].map(i => ({ name: 'blk.' + i + '.w', dims: [64, 4], type: 0, data: Buffer.alloc(1024, i + 1) }));   // F32 64x4 = 1024 bytes
+  let off = 0; const infos = ts.map(t => { const b = G.encTensor(t, off); off += 1024; return b; });
+  const h = Buffer.alloc(24); h.writeUInt32LE(G.MAGIC, 0); h.writeUInt32LE(3, 4); h.writeBigUInt64LE(4n, 8); h.writeBigUInt64LE(1n, 16);
+  let head = Buffer.concat([h, enc('general.name', 'اختبار'), ...infos]); head = Buffer.concat([head, Buffer.alloc(Math.ceil(head.length / 32) * 32 - head.length)]);
+  const src = path.join(tmp, 'm.gguf'); fs.writeFileSync(src, Buffer.concat([head, ...ts.map(t => t.data)]));
+  const hh = G.readHeader(src); ok('gguf header parsed', hh.tensors.length === 4 && hh.kv[0].value === 'اختبار');
+  const parts = G.split([src], path.join(tmp, 'out'), 3000);
+  ok('split into 2 parts', parts.length === 2 && /out-00001-of-00002\.gguf$/.test(parts[0].file));
+  const p1 = G.readHeader(parts[0].file), p2 = G.readHeader(parts[1].file), kv = (x, k) => (x.kv.find(e => e.key === k) || {}).value;
+  ok('part 1 keeps metadata and split keys', kv(p1, 'general.name') === 'اختبار' && kv(p1, 'split.no') === 0 && kv(p1, 'split.count') === 2 && kv(p1, 'split.tensors.count') === 4);
+  ok('part 2 has split keys only', p2.kv.length === 3 && kv(p2, 'split.no') === 1);
+  const back = []; [p1, p2].forEach(p => G.withSizes(p).forEach(t => { const fd = fs.openSync(p.file, 'r'), b = Buffer.alloc(t.size); fs.readSync(fd, b, 0, t.size, t.abs); fs.closeSync(fd); back.push([t.name, b[0], b[1023]]); }));
+  ok('tensor bytes copied exactly', JSON.stringify(back) === JSON.stringify(ts.map((t, i) => [t.name, i + 1, i + 1])));
+  ok('a re-split of the parts gives the same tensors', G.split(parts.map(p => p.file), path.join(tmp, 'again'), 1e9).length === 1);
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 (async () => {
   const store = new Map([[K, new Blob([new Uint8Array([1, 2, 3])])]]); const put = new Map();
   const c = AI.makeCache(async k => store.get(k) || null, async (k, bl) => put.set(k, bl));

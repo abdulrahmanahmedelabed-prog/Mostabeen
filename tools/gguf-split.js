@@ -61,7 +61,7 @@ function encTensor(t, off){ const parts = [encStr(t.name)], n = Buffer.alloc(4);
 function plan(tensors, maxBytes, headerFirst){
   const parts = []; let cur = [], size = headerFirst;
   for (const t of tensors) { const add = t.padded + 64 + t.name.length + 8 * t.dims.length;
-    if (cur.length && size + add > maxBytes) { parts.push(cur); cur = []; size = 4096; }
+    if (cur.length && size + add > maxBytes) { parts.push(cur); cur = []; size = 512; }
     if (add > maxBytes) throw new Error(`tensor ${t.name} alone is larger than the part limit`);
     cur.push(t); size += add; }
   if (cur.length) parts.push(cur); return parts;

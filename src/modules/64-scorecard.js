@@ -299,8 +299,12 @@
     const mean = W ? cards.reduce((a, c) => a + w(c) * c.overall, 0) / W : 0;
     const worst = cards.slice().sort((a, b) => a.overall - b.overall);
     // cross-file duplication: identical fingerprints, or perceptual hashes within 6 bits for images
-    const dupPairs = []; for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++){ const a = cards[i], b = cards[j];
-      if (a.fp && a.fp === b.fp || (a.kind === 'image' && b.kind === 'image' && hamming(a.fp, b.fp) <= 6)) dupPairs.push([a.name, b.name]); }
+    // Same pairs, in the same (i, j) order, as testing every pair: equal fingerprints by grouping, perceptual hashes only among images.
+    const pij = [], byFp = new Map(), ims = [];
+    cards.forEach((c, i) => { if (c.fp){ if (!byFp.has(c.fp)) byFp.set(c.fp, []); byFp.get(c.fp).push(i); } if (c.kind === 'image') ims.push(i); });
+    byFp.forEach(g => { for (let x = 0; x < g.length; x++) for (let y = x + 1; y < g.length; y++) pij.push([g[x], g[y]]); });
+    for (let x = 0; x < ims.length; x++) for (let y = x + 1; y < ims.length; y++){ const a = cards[ims[x]], b = cards[ims[y]]; if (!(a.fp && a.fp === b.fp) && hamming(a.fp, b.fp) <= 6) pij.push([ims[x], ims[y]]); }
+    pij.sort((p, q) => p[0] - q[0] || p[1] - q[1]); const dupPairs = pij.map(([i, j]) => [cards[i].name, cards[j].name]);
     const kinds = {}; cards.forEach(c => kinds[c.kind] = (kinds[c.kind] || 0) + 1);
     const ids = [...new Set(cards.flatMap(c => c.dims.map(d => d.id)))], dims = [];
     ids.forEach(id => { const ds = cards.map(c => ({ c, d: c.dims.find(x => x.id === id) })).filter(x => x.d && x.d.score != null);

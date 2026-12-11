@@ -41,6 +41,8 @@
   const safe = fn => { try { const r = fn(); return r === undefined ? null : r; } catch (e) { console.error('overview', e); return null; } };
   const has = id => typeof TABS !== 'undefined' && TABS.some(t => t[0] === id);
   const pick = (...ids) => ids.find(has) || '';
+  // One expert switch for the whole app: follow the shell's mode when it exists.
+  const shellExpert = () => !!(typeof MB !== 'undefined' && MB.api && MB.api.shell && MB.api.shell.mode && MB.api.shell.mode() === 'expert');
   let expert = false, aiText = '', aiBusy = false, cache = { key: null, m: null }, pend = false;
 
   function gather(){
@@ -113,7 +115,7 @@
   </style>`;
   const lv = (n, kind) => `<span class="ov-lv ${kind}${n}">${kind === 'd' ? 'قوة' : 'خطورة'} ${n} من 5 · ${(kind === 'd' ? DEG_L : SEV_L)[n - 1]}</span>`;
   const goBtn = id => id && has(id) ? ` <button class="ov-go" type="button" data-overview-go="${E(id)}">التفاصيل</button>` : '';
-  const ev = x => expert && x.e ? `<br><span class="small muted">${E(x.e)}</span>` : '';
+  const ev = x => (expert = expert || shellExpert()) && x.e ? `<br><span class="small muted">${E(x.e)}</span>` : '';
   function guided(){ const mode = S.mode || 'table';
     const ch = [['table', 'استبانة أو جدول', 'Excel أو CSV أو تصدير منصة استبيانات'], ['doc', 'مستند', 'Word أو PDF أو PowerPoint أو نص'], ['folder', 'عدة ملفات أو مجلد', 'تحليل كل ملف ثم نتائج مجمّعة'],
       ['image', 'صورة', 'جودة الصورة وبياناتها ونصها'], ['web', 'صفحة ويب محفوظة', 'ملف HTML محفوظ من المتصفح'], ['check', 'قائمة فحص', 'تدقيق بنود ومتطلبات'], ['survey', 'إنشاء استبانة', 'تصميم أسئلة وجمع إجابات']];

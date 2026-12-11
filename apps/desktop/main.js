@@ -90,6 +90,36 @@ function aiIpc(){
   h('ai:status', async () => HOST.proc ? { running: true, ...(await hostCall('status', {})) } : { running: false });
 }
 
+/* ---------- updates (electron-updater; feed: the GitHub "latest-apps" release) ---------- */
+// Never automatic without consent: settings.updates is 'ask' (default: asked once), 'on' or 'off'. Checks only when online.
+const RELEASES = 'https://github.com/abdulrahmanahmedelabed-prog/mostabeen/releases/tag/latest-apps';
+const isPortable = () => !!process.env.PORTABLE_EXECUTABLE_DIR;
+function updater(){
+  if (!app.isPackaged || process.env.MOSTABEEN_NO_UPDATES) return null;
+  try { const { autoUpdater } = require('electron-updater');
+    autoUpdater.setFeedURL({ provider: 'generic', url: 'https://github.com/abdulrahmanahmedelabed-prog/mostabeen/releases/download/latest-apps' });
+    autoUpdater.autoDownload = !isPortable() && (process.platform === 'win32' || !!process.env.APPIMAGE); autoUpdater.autoInstallOnAppQuit = true; return autoUpdater; } catch (e) { return null; }
+}
+async function checkUpdates(manual){
+  const u = updater(); const { net } = require('electron');
+  if (!u) { if (manual) dialog.showMessageBox(win, { type: 'info', message: 'التحديث التلقائي غير متاح في هذه النسخة.', detail: 'نزّل أحدث نسخة من: ' + RELEASES }); return; }
+  if (!net.isOnline()) { if (manual) dialog.showMessageBox(win, { type: 'info', message: 'لا يوجد اتصال بالإنترنت؛ لا يمكن البحث عن تحديث الآن.' }); return; }
+  try {
+    const r = await u.checkForUpdates(), v = r && r.updateInfo && r.updateInfo.version, newer = v && v !== app.getVersion() && r.isUpdateAvailable !== false;
+    if (!newer) { if (manual) dialog.showMessageBox(win, { type: 'info', message: 'لديك أحدث نسخة (' + app.getVersion() + ').' }); return; }
+    if (u.autoDownload) { u.once('update-downloaded', async () => { const b = await dialog.showMessageBox(win, { type: 'info', buttons: ['أعد التشغيل الآن', 'لاحقاً'], message: `نُزّلت النسخة ${v}.`, detail: 'تُثبَّت عند إعادة التشغيل أو عند إغلاق البرنامج.' }); if (b.response === 0) u.quitAndInstall(); }); return; }
+    const b = await dialog.showMessageBox(win, { type: 'info', buttons: ['افتح صفحة التنزيل', 'لاحقاً'], message: `تتوفر نسخة أحدث: ${v} (لديك ${app.getVersion()}).`, detail: 'النسخة المحمولة لا تُحدَّث تلقائياً؛ نزّل الملف الجديد واستبدل به القديم.' });
+    if (b.response === 0) shell.openExternal(RELEASES);
+  } catch (e) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'تعذّر البحث عن تحديث.', detail: String(e && e.message || e).slice(0, 300) }); }
+}
+async function updatesAtStart(){
+  const s = settings(); let mode = s.updates || 'ask';
+  if (mode === 'ask' && updater()) { const b = await dialog.showMessageBox(win, { type: 'question', buttons: ['نعم، ابحث عن التحديثات', 'لا'], defaultId: 0, cancelId: 1, title: 'التحديثات',
+      message: 'هل تسمح لمستبين بالبحث عن نسخة أحدث عند اتصال الجهاز بالإنترنت؟', detail: 'يتصل فقط بصفحة إصدارات مستبين على GitHub ولا يرسل أي بيانات من ملفاتك. يمكنك تغيير ذلك من قائمة مساعدة.' });
+    mode = b.response === 0 ? 'on' : 'off'; s.updates = mode; AIM.writeSettings(settingsFile(), s); menu(); }
+  if (mode === 'on') checkUpdates(false);
+}
+
 function menu(){
   const t = [
     { label: 'ملف', submenu: [
@@ -108,8 +138,11 @@ function menu(){
       { label: 'تكبير النص', role: 'zoomIn' }, { label: 'تصغير النص', role: 'zoomOut' }, { label: 'الحجم الأصلي', role: 'resetZoom' },
       { label: 'ملء الشاشة', role: 'togglefullscreen' } ] },
     { label: 'مساعدة', submenu: [
-      { label: 'عن مستبين', click: () => dialog.showMessageBox(win, { type: 'info', title: 'مستبين', message: 'مستبين ' + app.getVersion(),
+      { label: 'عن مستبين (النسخة ' + app.getVersion() + ')', click: () => dialog.showMessageBox(win, { type: 'info', title: 'مستبين', message: 'مستبين ' + app.getVersion(),
         detail: 'يحلّل الملفات على هذا الجهاز دون إنترنت. لا يتصل بالشبكة إلا عند طلبك: تنزيل نموذج الذكاء الاصطناعي الاختياري أو تحليل رابط تكتبه.' }) },
+      { label: 'ابحث عن تحديث الآن', click: () => checkUpdates(true) },
+      { label: 'البحث التلقائي عن التحديثات', type: 'checkbox', checked: settings().updates === 'on', click: i => { const s = settings(); s.updates = i.checked ? 'on' : 'off'; AIM.writeSettings(settingsFile(), s); } },
+      { type: 'separator' },
       { label: 'أدوات المطوّر', accelerator: 'F12', click: () => win && win.webContents.toggleDevTools() } ] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
@@ -137,7 +170,7 @@ function create(){
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') }
   });
   if (st && st.maximized) win.maximize();
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { win.show(); setTimeout(() => updatesAtStart().catch(() => {}), 8000); });
   win.on('close', saveState);
   // Links leave the app only to the default browser; the window itself never navigates away from the bundled files.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
