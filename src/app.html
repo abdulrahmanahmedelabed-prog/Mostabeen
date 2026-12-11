@@ -241,23 +241,24 @@ function autoType(c){ const all=c.raw.filter(v=>v!==''), cnt0=countsOf(all); c.p
   if(vals.length){ let h=0; for(const [v,w] of cnt) if(DT.test(latin(v).trim())) h+=w; if(h/vals.length>=.9) return setType(c,'date'); }
   const [best,bs]=bestFam(vals,cnt);
   if(bs>=.9&&dist>=2){ c.fam=best; return setType(c,'scale'); }
-  const nums=vals.map(toNum).filter(x=>x!=null);
-  if(nums.length&&nums.length/n>=.95){ const ints=nums.every(Number.isInteger),mn=amin(nums),mx=amax(nums),nd=new Set(nums).size,uniq=nd===nums.length;
+  // numeric summary over distinct values (weighted by their counts): same result as mapping every cell
+  let nl=0,ints=true,mn=Infinity,mx=-Infinity; const nset=new Set(); for(const [v,w] of cnt){ const x=toNum(v); if(x==null) continue; nl+=w; if(!Number.isInteger(x)) ints=false; if(x<mn) mn=x; if(x>mx) mx=x; nset.add(x); }
+  if(nl&&nl/n>=.95){ const nd=nset.size,uniq=nd===nl,nums={length:nl};
     const seq=uniq&&ints&&nums.length>=10&&mx-mn===nums.length-1;                                // 1,2,3… row counters
     if(/^(id|#|م|رقم|رقم الاستجابة|رقم المستجيب|respondent ?id|response ?id)$/i.test(c.name.trim())||seq||(uniq&&(/(^|[^a-z])id($|[^a-z])|معرف|معرّف|رقم\s+(ال)?(موظف|طالب|ملف|عضوية|وظيفي|جامعي|مستجيب|استجابة)|الرقم\s+(الوظيفي|الجامعي)/i.test(c.name)||/[a-z]ID$/.test(c.name)))) return setType(c,'id');
     if(ints&&mn>=0&&mx<=10&&((mn===0&&mx===10)||(mx>7&&NPS_RX.test(c.name)))) return setType(c,'nps');
     if(ints&&mn>=0&&mx<=7&&nd>=3&&nd<=8) return setType(c,'scale');
     if(ints&&nd<=2) return setType(c,'categorical');                                              // 1/2 codes are almost always nominal
     return setType(c,'numeric'); }
-  const avg=vals.reduce((a,v)=>a+v.length,0)/n;
+  let sl=0,sw=0; for(const [v,w] of cnt){ sl+=v.length*w; sw+=v.split(/\s+/).length*w; } const avg=sl/n;
   if(dist===vals.length&&vals.length>=10&&avg<24&&!/\s/.test(vals[0])) return setType(c,'id');
-  const wc=vals.reduce((a,v)=>a+v.split(/\s+/).length,0)/n;
+  const wc=sw/n;
   if(dist>Math.max(12,.4*n)||avg>40||(wc>=3&&dist>=8)) return setType(c,'text');
   setType(c,'categorical'); }
 function setType(c,t){ c.type=t; c.num=null; c.unmapped=0;
   if(t==='scale'&&!c.fam){ const vs=c.raw.filter(v=>v!==''&&!NA_TOKENS.has(v)),[b,bs]=bestFam(vs); if(bs>=.5) c.fam=b; }
   if(t==='scale'||t==='numeric'||t==='nps'){ const fam=t==='scale'?c.fam:null;
-    c.num=c.raw.map(v=>{ if(v==='') return null; const x=(fam&&fam.map[AR_NORM(v)])||toNum(v); if(x==null&&!NA_TOKENS.has(v)) c.unmapped++; return x; });
+    const lc=new Map(); c.num=c.raw.map(v=>{ if(v==='') return null; let x=lc.get(v); if(x===undefined){ x=(fam&&fam.map[AR_NORM(v)])||toNum(v); lc.set(v,x); } if(x==null&&!NA_TOKENS.has(v)) c.unmapped++; return x; });
     const xs=c.num.filter(x=>x!=null);
     if(t==='scale'){ const mx=xs.length?amax(xs):5,mn=xs.length?amin(xs):1; c.lo=fam?1:(mn<1?0:1); c.obs=Math.ceil(mx); c.hi=fam?5:Math.max(c.obs,c.lo+1); } } }
 // Can this column be shown as an ordinal scale? Integers only, at most 11 points.
@@ -276,7 +277,11 @@ function tableCols(rows,name,sample){
 function parseCSV(text){ text=text.replace(/^﻿/,'').replace(/\r\n?/g,'\n');
   const cnt={'\t':0,';':0,',':0}; for(let i=0,q=false;i<text.length;i++){ const ch=text[i]; if(ch==='"') q=!q; else if(!q){ if(ch==='\n') break; if(ch in cnt) cnt[ch]++; } }
   const delim=['\t',';',','].sort((a,b)=>cnt[b]-cnt[a])[0];
-  const rows=[]; let row=[],cur='',q=false; for(let i=0;i<text.length;i++){ const ch=text[i]; if(q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; } else if(ch==='"'&&cur==='') q=true; else if(ch===delim){ row.push(cur); cur=''; } else if(ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; } else cur+=ch; }
+  // Lines without any quote are split directly (same result as the character loop, several times faster).
+  const rows=[]; let row=[],cur='',q=false,nq=text.indexOf('"'); for(let i=0;i<text.length;i++){
+    if(!q&&cur===''&&!row.length){ if(nq>=0&&nq<i) nq=text.indexOf('"',i); const j=text.indexOf('\n',i),e=j<0?text.length:j;
+      if(nq<0||nq>=e){ rows.push(text.slice(i,e).split(delim)); if(j<0) return rows; i=e; continue; } }
+    const ch=text[i]; if(q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; } else if(ch==='"'&&cur==='') q=true; else if(ch===delim){ row.push(cur); cur=''; } else if(ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; } else cur+=ch; }
   if(cur!==''||row.length){ row.push(cur); rows.push(row); } return rows; }
 const extOf=n=>(String(n).match(/\.([^./\\]+)$/)||['',''])[1].toLowerCase();
 const IMG_EXT=['jpg','jpeg','png','webp','gif','bmp','tif','tiff','heic','avif'];
@@ -370,8 +375,11 @@ function analyzeCore(){
   if(!S.qi) S.qi=new Set(cats.slice(0,3).map(c=>c.name)); else S.qi=new Set(cats.filter(c=>S.qi.has(c.name)).map(c=>c.name));
   A.comp=compliance(); A.ins=insights(); }
 function nps(c){ const xs=vals(c),n=xs.length,p=xs.filter(x=>x>=9).length/n,d=xs.filter(x=>x<=6).length/n,se=Math.sqrt((p+d-(p-d)**2)/n); return {name:c.name,n,p,d,pa:1-p-d,score:100*(p-d),lo:Math.max(-100,100*(p-d-1.96*se)),hi:Math.min(100,100*(p-d+1.96*se))}; }
+// ST.alpha without item j, with the same arithmetic in the same order (precomputed column variances, row sums skipping j).
+function alphaDel(M,j,cv){ const k=cv.length-1; if(k<2||M.length<3) return NaN; let sv=0; for(let c=0;c<cv.length;c++) if(c!==j) sv+=cv[c];
+  const rs=new Array(M.length); for(let i=0;i<M.length;i++){ const r=M[i]; let t=0; for(let c=0;c<r.length;c++) if(c!==j) t+=r[c]; rs[i]=t; } const tv=ST.vari(rs); return k/(k-1)*(1-sv/tv); }
 function reliability(items){ if(items.length<2) return null; const M=[]; for(let i=0;i<S.n;i++){ const r=items.map(c=>c.num[i]); if(r.every(x=>x!=null)) M.push(r); } if(M.length<3) return null;
-  const a=ST.alpha(M); if(!isFinite(a)) return null; const tot=M.map(r=>r.reduce((x,y)=>x+y,0)); const rows=items.map((c,j)=>{ const col=M.map(r=>r[j]),rest=tot.map((t,i)=>t-col[i]); return {name:c.name,mean:ST.mean(col),sd:ST.sd(col),rit:ST.pearson(col,rest).r,del:items.length>2?ST.alpha(M.map(r=>r.filter((_,k)=>k!==j))):NaN}; });
+  const a=ST.alpha(M); if(!isFinite(a)) return null; const cv=items.map((_,j)=>ST.vari(M.map(r=>r[j]))); const tot=M.map(r=>r.reduce((x,y)=>x+y,0)); const rows=items.map((c,j)=>{ const col=M.map(r=>r[j]),rest=tot.map((t,i)=>t-col[i]); return {name:c.name,mean:ST.mean(col),sd:ST.sd(col),rit:ST.pearson(col,rest).r,del:items.length>2?alphaDel(M,j,cv):NaN}; });
   return {alpha:a,n:M.length,k:items.length,rows}; }
 const alphaLabel=a=>a>=.9?'ممتاز':a>=.8?'جيد':a>=.7?'مقبول':a>=.6?'مشكوك فيه':'ضعيف';
 function groups(a,b,minN){ const m=new Map(); for(let i=0;i<S.n;i++){ const g=a.raw[i],v=b.num[i]; if(g===''||v==null) continue; if(!m.has(g)) m.set(g,[]); m.get(g).push(v); } return [...m].filter(([,x])=>x.length>=minN); }

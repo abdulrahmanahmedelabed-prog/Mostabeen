@@ -64,7 +64,7 @@ async function generate({ rid, messages, maxTokens, temperature }){
     send({ type: 'token', rid, text: out, n });
     S.last = { tokens: r.tokens, tokPerSec: r.tokPerSec, promptMs: r.promptMs, at: Date.now() };
     return r;
-  } finally { S.abort = null; }
+  } finally { S.abort = null; if (ac.signal.aborted && S.chat && S.chat.session) { try { S.chat.session.dispose({ disposeSequence: true }); } catch (e) {} S.chat.session = null; } }
 }
 async function embed({ texts }){
   if (!S.embed) throw Object.assign(new Error('no embedding model loaded'), { code: 'NO_MODEL' });
