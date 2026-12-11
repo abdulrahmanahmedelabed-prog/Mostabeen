@@ -1,7 +1,7 @@
 // End-to-end test of the desktop app's native AI bridge with a real small GGUF model, fully offline:
 //   MOSTABEEN_TEST_GGUF=/path/qwen2.5-0.5b-instruct-q4_k_m.gguf [MOSTABEEN_APP_HTML=/path/app.html] xvfb-run -a node test-electron-ai.js
 // Launches Electron (Playwright _electron), checks that the page sees only window.mostabeenNative.ai (no Node), lists the
-// model from a models folder, streams a generation, cancels one, and drives the AI tab (native panel, Arabic tools, explain).
+// model from a models folder (MOSTABEEN_E2E_EXE=<packaged app executable> tests the packaged build), streams a generation, cancels one, and drives the AI tab (native panel, Arabic tools, explain).
 const fs = require('fs'), os = require('os'), path = require('path');
 let pw; try { pw = require('playwright'); } catch (e) { pw = require(process.env.PLAYWRIGHT_PATH || '/opt/node-tools/node_modules/playwright'); }
 const gguf = process.env.MOSTABEEN_TEST_GGUF;
@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-e2e-')), models = path.join(tmp, 'models'), netlog = path.join(tmp, 'net.log');
   fs.mkdirSync(models); fs.symlinkSync(path.resolve(gguf), path.join(models, path.basename(gguf)));
   const env = { ...process.env, MOSTABEEN_MODELS: models, MOSTABEEN_USERDATA: path.join(tmp, 'profile'), MOSTABEEN_NETLOG: netlog, MOSTABEEN_AI_GPU: 'off' };
-  const app = await pw._electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, 'main.js'), '--no-sandbox'], env, cwd: __dirname });
+  const app = await pw._electron.launch(process.env.MOSTABEEN_E2E_EXE ? { executablePath: process.env.MOSTABEEN_E2E_EXE, args: ['--no-sandbox'], env } : { executablePath: require('electron'), args: [path.join(__dirname, 'main.js'), '--no-sandbox'], env, cwd: __dirname });
   const page = await app.firstWindow(), errors = [];
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.waitForLoadState('domcontentloaded'); await page.waitForTimeout(1500);
@@ -46,14 +46,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await page.waitForFunction(() => /qwen2\.5|Qwen2\.5/i.test((document.getElementById('ai-native') || {}).textContent || ''), null, { timeout: T });
     ok(true, 'native panel lists the model');
     await page.fill('#ai-ttext', 'وش رايك نروح السوق بكرة الصبح؟ والله الجو حلو.'); await page.click('#ai-tool-dialect');
-    await page.waitForFunction(() => /اللهجة:/.test(document.body.textContent) && !/جارٍ: /.test(document.body.textContent), null, { timeout: T });
+    await page.waitForFunction(() => /اللهجة:/.test(document.body.innerText) && !/جارٍ: /.test(document.body.innerText), null, { timeout: T });
     ok(/المحرك الأصلي/.test(await page.textContent('body')), 'AI tab says it runs on the native engine');
     const sp = await page.textContent('#ai-native'); ok(/وحدة نصية\/ث/.test(sp) && /زمن أول وحدة/.test(sp), 'tokens/s and time to first token shown');
     await page.fill('#ai-ttext', 'ذهبت الى المدرسه في الصباح وكانت الشمس مشرقه.'); await page.click('#ai-tool-correct');
-    await page.waitForFunction(() => document.getElementById('ai-tacc-all') || /لم يقترح النموذج/.test(document.body.textContent), null, { timeout: T });
+    await page.waitForFunction(() => document.getElementById('ai-tacc-all') || /لم يقترح النموذج/.test(document.body.innerText), null, { timeout: T });
     ok(true, 'correction tool returns a diff');
     await page.click('#ai-explain');
-    await page.waitForFunction(() => /ما أُرسل إلى النموذج/.test(document.body.textContent), null, { timeout: T });
+    await page.waitForFunction(() => /ما أُرسل إلى النموذج/.test(document.body.innerText), null, { timeout: T });
     ok(true, 'statistics explanation produced from aggregates');
     const txt = await page.evaluate(() => document.body.innerText); ok(!/\b(NaN|undefined|Infinity)\b|\[object Object\]/.test(txt), 'no NaN/undefined in visible text');
   }

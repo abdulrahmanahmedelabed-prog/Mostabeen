@@ -10,9 +10,10 @@ const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.arg
 const only = arg('--only'), out = arg('--out');
 // The analysis worker parses XLSX off the main thread. A worker made from a Blob cannot load vendor files from file://,
 // so the library's source text is also shipped as a plain script that sets window.MB_SRC.xlsx (loaded only on demand).
-{ const lib = path.join('vendor', 'xlsx.full.min.js'), dst = path.join('vendor', 'xlsx.src.js');
-  if (fs.existsSync(lib)){ const txt = 'window.MB_SRC=window.MB_SRC||{};window.MB_SRC.xlsx=' + JSON.stringify(fs.readFileSync(lib, 'utf8')) + ';\n';
-    if (!fs.existsSync(dst) || fs.readFileSync(dst, 'utf8') !== txt) fs.writeFileSync(dst, txt); } }
+// The same for the pdf.js worker, so PDF parsing also runs in a real worker from file:// (instead of pdf.js's main-thread fallback).
+for (const [lib, dst, key] of [['xlsx.full.min.js', 'xlsx.src.js', 'xlsx'], ['pdf.worker.min.js', 'pdf.worker.src.js', 'pdfw']]){ const L = path.join('vendor', lib), T = path.join('vendor', dst);
+  if (fs.existsSync(L)){ const txt = 'window.MB_SRC=window.MB_SRC||{};window.MB_SRC.' + key + '=' + JSON.stringify(fs.readFileSync(L, 'utf8')) + ';\n';
+    if (!fs.existsSync(T) || fs.readFileSync(T, 'utf8') !== txt) fs.writeFileSync(T, txt); } }
 const dir = path.join('src', 'modules');
 const mods = (fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort() : []).filter(f => !only || only.split(',').some(o => f.includes(o)));
 const code = mods.map(f => `/* ---- module: ${f} ---- */\n` + fs.readFileSync(path.join(dir, f), 'utf8').replace(/<\/script/gi, '<\\/script')).join('\n');

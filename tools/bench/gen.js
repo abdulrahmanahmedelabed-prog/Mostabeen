@@ -16,9 +16,10 @@ function survey(n){ const rows = [HEAD]; for (let i = 0; i < n; i++) rows.push(s
 const quick = process.argv.includes('--quick');
 const XLSX = require('xlsx');
 for (const [n, tag] of [[100000, '100k'], [500000, '500k']]){ if (quick && n > 100000) continue;
-  const f = path.join(out, `survey-${tag}.csv`); if (fs.existsSync(path.join(out, `survey-${tag}.xlsx`))) continue;
+  const f = path.join(out, `survey-${tag}.csv`); if (fs.existsSync(f) && (n > 100000 || fs.existsSync(path.join(out, `survey-${tag}.xlsx`)))) continue;
   seed = 7 + n; const rows = survey(n); fs.writeFileSync(f, '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\n'));
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Survey'); XLSX.writeFile(wb, path.join(out, `survey-${tag}.xlsx`), { compression: true });
+  // The 500k XLSX (9M cells) takes over 15 min to write with SheetJS here, so it is built only with --xlsx500k.
+  if (n <= 100000 || process.argv.includes('--xlsx500k')){ const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Survey'); XLSX.writeFile(wb, path.join(out, `survey-${tag}.xlsx`), { compression: true }); }
   console.log('survey', tag); }
 const WORDS = 'the policy shall apply to all employees and contractors who process personal data within the organisation every department must keep records of processing activities review access rights each quarter and report incidents within seventy two hours to the data protection officer training is mandatory for new staff'.split(' ');
 const sentence = () => { const k = 8 + Math.floor(rnd() * 14); const w = Array.from({ length: k }, () => pick(WORDS)); w[0] = w[0][0].toUpperCase() + w[0].slice(1); return w.join(' ') + '.'; };

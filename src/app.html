@@ -732,7 +732,12 @@ async function readDocxXml(buf,name,why){ let z,x; try{ await loadLib('jszip'); 
     else if(k==='tbl'){ const rows=kids(c).filter(e=>ln(e)==='tr').map(tr=>kids(tr).filter(e=>ln(e)==='tc').map(tc=>kids(tc).filter(e=>ln(e)==='p').map(parText).join(' ').trim())); if(rows.length) tables.push({rows,at:blocks.length}); }
     else if(k!=='sectPr') visit(c); } };
   visit(body); return {name,kind:'Word',blocks,tables,images:[],pages:null,meta:null,bytes:new Uint8Array(buf.slice(0)),fallback:true}; }
-async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf'); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc=window.pdfjsWorker?'':new URL(LIB.pdf[0][0],location.href).href; const pdf=await lib.getDocument({data:buf,isEvalSupported:false}).promise,lines=[];
+// pdf.js in a real worker made from a Blob of its source (vendor/pdf.worker.src.js), so parsing leaves the main thread even
+// from file://. Without that file, pdf.js keeps its own fallback (parsing on the main thread). Set once; every later getDocument uses it.
+let pdfPortP=null;
+function pdfPort(lib){ return pdfPortP||(pdfPortP=(async()=>{ try{ if(!(window.MB_SRC&&window.MB_SRC.pdfw)) await addScript('vendor/pdf.worker.src.js'); const src=window.MB_SRC&&window.MB_SRC.pdfw; if(!src||typeof Worker==='undefined') return;
+  lib.GlobalWorkerOptions.workerPort=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'}))); if(window.MB_SRC) delete window.MB_SRC.pdfw; }catch(e){ console.warn('pdf.js worker unavailable, parsing on the main thread',e); } })()); }
+async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf'); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc=window.pdfjsWorker?'':new URL(LIB.pdf[0][0],location.href).href; await pdfPort(lib); const pdf=await lib.getDocument({data:buf,isEvalSupported:false}).promise,lines=[];
   // Text of up to 8 pages is requested at once (pdf.js extracts it in its worker); lines are then built page by page in order.
   const N=pdf.numPages,TC=new Array(N+1); let nx=1,got=0;
   await Promise.all(Array.from({length:Math.min(8,N)},async()=>{ while(nx<=N){ const p=nx++; const pg=await pdf.getPage(p); TC[p]=await pg.getTextContent(); if(pg.cleanup) pg.cleanup(); if(++got%20===0) busy(`جارٍ قراءة الصفحة ${got} من ${N}…`); } }));
