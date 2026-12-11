@@ -90,5 +90,16 @@ const N = require('../src/modules/05-native.js');
   ok('uses useFileProvider when the AI layer has it', r1.mode === 'provider' && used[0].length === 2);
   let folder = null; const r2 = await N.attachModels(man, get, { useFolder: l => { folder = l; return l.length; } });
   ok('falls back to useFolder with relPath', r2.mode === 'folder' && folder.every(f => /^ai-models\/Xenova\/m\//.test(f.relPath)));
+
+  // ===== update check =====
+  const relJson = { html_url: 'https://github.com/x/y/releases/tag/latest-apps', body: '# t\n<!-- mostabeen-android-build: 57 -->', assets: [{ name: 'Mostabeen.apk', browser_download_url: 'https://github.com/x/y/releases/download/latest-apps/Mostabeen.apk' }, { name: 'a.exe', browser_download_url: 'https://github.com/a.exe' }] };
+  const rel = N.parseRelease(relJson);
+  ok('release parsed', rel.build === 57 && rel.version === '1.0.57' && /Mostabeen\.apk$/.test(rel.apk));
+  ok('release without marker -> null', N.parseRelease({ body: 'x' }) === null && N.parseRelease(null) === null);
+  ok('non-github link refused', N.parseRelease({ body: 'mostabeen-android-build: 3', html_url: 'https://evil.example/', assets: [{ name: 'a.apk', browser_download_url: 'https://evil.example/a.apk' }] }).apk === null);
+  ok('newer / same / unknown', N.updateState('56', rel) === 'newer' && N.updateState(57, rel) === 'same' && N.updateState(58, rel) === 'same' && N.updateState(undefined, rel) === 'unknown');
+  let asked = null; const u = await N.checkUpdate({ getInfo: async () => ({ version: '1.0.50', build: '50' }) }, async (url) => { asked = url; return { ok: true, json: async () => relJson }; });
+  ok('checkUpdate compares with installed build', u.state === 'newer' && u.installed.build === '50' && /api\.github\.com\/repos\/.+\/releases\/tags\/latest-apps$/.test(asked));
+  threw = ''; try { await N.checkUpdate(null, async () => ({ ok: false, status: 403 })); } catch (e) { threw = e.ar; } ok('http error reported in Arabic', /403/.test(threw));
   done();
 })();

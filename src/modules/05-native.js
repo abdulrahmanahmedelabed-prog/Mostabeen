@@ -219,8 +219,27 @@
     return { mode: 'folder', n: ai.useFolder(list) };
   }
 
+  /* ---- optional update check (on request only, needs internet) ---- */
+  const RELEASE_API = 'https://api.github.com/repos/abdulrahmanahmedelabed-prog/Mostabeen/releases/tags/latest-apps';
+  // GitHub release JSON -> { build, version, apk, page } (build from the marker the CI writes into the notes).
+  function parseRelease(j){
+    if (!j || typeof j !== 'object') return null;
+    const m = String(j.body || '').match(/mostabeen-android-build:\s*(\d+)/), a = (j.assets || []).find(x => /\.apk$/i.test(x.name || ''));
+    const page = /^https:\/\/github\.com\//.test(j.html_url || '') ? j.html_url : null, apk = a && /^https:\/\/github\.com\//.test(a.browser_download_url || '') ? a.browser_download_url : null;
+    return m ? { build: Number(m[1]), version: '1.0.' + m[1], apk, page } : null;
+  }
+  // installed versionCode (string or number) vs release -> 'newer' | 'same' | 'unknown'
+  function updateState(installed, rel){ const i = Number(installed); if (!rel || !(rel.build > 0) || !(i > 0)) return 'unknown'; return rel.build > i ? 'newer' : 'same'; }
+  async function checkUpdate(App, fetchFn){
+    let info = null; try { info = App && App.getInfo ? await App.getInfo() : null; } catch (e) {}
+    const r = await fetchFn(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (!r.ok) throw zerr('تعذّر الوصول إلى صفحة الإصدارات (' + r.status + ').');
+    const rel = parseRelease(await r.json()); if (!rel) throw zerr('لم يُعثر على رقم إصدار أندرويد في آخر إصدار منشور.');
+    return { installed: info ? { version: info.version, build: info.build } : null, rel, state: updateState(info && info.build, rel) };
+  }
+
   /* ---- UI (Android only): tab «نماذج الهاتف» in each view ---- */
-  const NA = { man: undefined, busy: false, cancel: false, prog: '', err: '', free: null, quota: null, override: false, attached: null, picked: [] };
+  const NA = { upd: null, updBusy: false, man: undefined, busy: false, cancel: false, prog: '', err: '', free: null, quota: null, override: false, attached: null, picked: [] };
   try { NA.override = localStorage.getItem('mb-native-llm') === '1'; } catch (e) {}
   const gb = b => (b / 1e9).toFixed(2) + ' غ.ب';
   const devMem = () => (typeof navigator !== 'undefined' && navigator.deviceMemory) || null;
@@ -272,6 +291,10 @@
         <button type="button" id="native-delete"${NA.busy || !files.length ? ' disabled' : ''}>احذف النماذج</button></div>
       ${NA.busy ? `<progress id="native-prog" max="1" value="0" style="width:100%"></progress>` : ''}
       ${NA.err ? `<p class="small"><span class="pill warn">تنبيه</span> ${esc(NA.err)}</p>` : ''}
+      <h3>تحديث التطبيق</h3>
+      <p class="muted small">لا يتصل التطبيق بالإنترنت للتحقق من التحديثات إلا عند ضغط الزر. التثبيت فوق النسخة الحالية يحتاج أن تكون النسختان موقّعتين بالمفتاح نفسه؛ وإلا أزل النسخة الحالية أولاً (تُحذف بياناتها ونماذجها).</p>
+      <div class="row"><button type="button" id="native-upd"${NA.updBusy ? ' disabled' : ''}>تحقّق من التحديثات</button>${NA.upd && NA.upd.state === 'newer' && (NA.upd.rel.apk || NA.upd.rel.page) ? ` <button type="button" id="native-updget">نزّل الإصدار ${esc(NA.upd.rel.version)} من المتصفح</button>` : ''}</div>
+      ${NA.upd ? `<p class="small">${NA.upd.err ? `<span class="pill warn">تعذّر التحقق</span> ${esc(NA.upd.err)}` : `نسختك: <span class="num">${esc(NA.upd.installed ? NA.upd.installed.version + ' (' + NA.upd.installed.build + ')' : 'غير معروفة')}</span> · آخر إصدار: <span class="num">${esc(NA.upd.rel.version + ' (' + NA.upd.rel.build + ')')}</span> — ${NA.upd.state === 'newer' ? '<span class="pill warn">يتوفر إصدار أحدث</span>' : NA.upd.state === 'same' ? '<span class="pill ok">لديك أحدث إصدار</span>' : '<span class="pill">تعذّرت المقارنة</span>'}`}</p>` : ''}
       <h3>أو التنزيل من الإنترنت</h3>
       <p class="muted small">اختياري ويستعمل الإنترنت: يُنزّل النماذج من Hugging Face إلى مخزن التطبيق مباشرة. لا يُرسل أي نص من ملفاتك.</p>
       <div class="row"><button type="button" id="native-dl"${NA.busy ? ' disabled' : ''}>نزّل نماذج الهاتف (<span class="num">${gb(MOBILE.bytes.encoders + (pol.llm ? MOBILE.bytes.llm : 0))}</span>)</button></div>
@@ -282,6 +305,9 @@
     if (t.id === 'native-install') doInstall();
     else if (t.id === 'native-cancel') { NA.cancel = true; toast('جارٍ الإلغاء…'); }
     else if (t.id === 'native-delete') doDelete();
+    else if (t.id === 'native-upd') { if (typeof navigator !== 'undefined' && navigator.onLine === false) { NA.upd = { err: 'الجهاز غير متصل بالإنترنت.' }; render(); return true; }
+      NA.updBusy = true; render(); checkUpdate(plugin('App'), (...a) => fetch(...a)).then(u => { NA.upd = u; }).catch(e => { NA.upd = { err: (e && e.ar) || 'تحقق من الاتصال بالإنترنت.' }; }).finally(() => { NA.updBusy = false; render(); }); }
+    else if (t.id === 'native-updget') { const u = NA.upd && NA.upd.rel && (NA.upd.rel.apk || NA.upd.rel.page); if (u) { toast('يُفتح الرابط في المتصفح؛ بعد التنزيل افتح الملف لتثبيته.'); location.href = u; } }
     else if (t.id === 'native-dl') { const ai = MB.api.ai; if (!ai || !ai.download) { toast('طبقة الذكاء غير متاحة'); return true; }
       const kinds = ['ner', 'embed', 'sentiment'].concat(mobilePolicy(devMem(), NA.override).llm ? ['llmLight'] : []);
       NA.busy = true; render(); ai.download(kinds).then(() => toast('اكتمل التنزيل')).catch(e => { NA.err = (e && e.ar) || 'تعذّر التنزيل (تحقق من الاتصال)'; }).finally(() => { NA.busy = false; busy(null); render(); }); }
@@ -300,5 +326,5 @@
   }
   if (typeof MB !== 'undefined' && MB.api) MB.api.native = { isAndroid, save: nativeSave, models: () => NA.man || null, refreshModels, mobilePolicy: () => mobilePolicy(devMem(), NA.override) };
   if (typeof module !== 'undefined' && module.exports) module.exports = { safeName, toBytes, b64, backTarget, nativeSave, _plugins: plugins,
-    zipEntries, dataStart, modelKey, orderParts, mobilePolicy, crc32, installPack, readManifest, fileProvider, attachModels, MOBILE };
+    parseRelease, updateState, checkUpdate, zipEntries, dataStart, modelKey, orderParts, mobilePolicy, crc32, installPack, readManifest, fileProvider, attachModels, MOBILE };
 })();
