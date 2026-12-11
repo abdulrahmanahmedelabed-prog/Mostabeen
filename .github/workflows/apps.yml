@@ -59,6 +59,12 @@ jobs:
           name: web-stage
           path: apps
       - run: cd apps && npm ci --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/package-lock.json') }}
       - name: Build and sign the APK (release build; fixed key from secrets ANDROID_KEYSTORE_B64/PASS, else a throwaway key)
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -90,6 +96,12 @@ jobs:
           name: web-stage
           path: apps
       - run: cd apps && npm ci --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/package-lock.json') }}
       - name: Build the smoke-test APK (WebView debugging on, throwaway key)
         env:
           MB_SMOKE: '1'

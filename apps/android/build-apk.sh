@@ -22,7 +22,8 @@ grep -q 'android:supportsRtl="true"' $M
 # Arabic as the app's declared language for the launcher label
 mkdir -p android/app/src/main/res/values-ar && cp android/app/src/main/res/values/strings.xml android/app/src/main/res/values-ar/strings.xml
 npx cap sync android
-(cd android && ./gradlew --no-daemon assembleRelease)
+# Maven Central sometimes answers 429 (rate limit) to CI runners: retry twice with a pause before giving up.
+for i in 1 2 3; do (cd android && ./gradlew --no-daemon assembleRelease) && break; [ $i = 3 ] && exit 1; echo "gradle failed, retry $i in 60 s"; sleep 60; done
 BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
 U=android/app/build/outputs/apk/release/app-release-unsigned.apk
 # A fixed key (repository secrets ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASS) lets a new APK install over the old one and keep its data.
