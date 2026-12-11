@@ -1,6 +1,7 @@
 <title>مستبين</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a6b6b">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="vendor/fonts.css">
@@ -91,7 +92,7 @@ ul.clean{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;g
 .drop{border:2px dashed var(--line);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:10px}
 .drop.over{border-color:var(--accent);background:var(--accent-soft)}
 #tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);padding:4px 9px;border-radius:5px;font-size:.8rem;max-width:260px}
-#toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));inset-inline:0;margin-inline:auto;width:fit-content;max-width:90%;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:6px;z-index:60}
+#toast{position:fixed;bottom:calc(var(--toast-b,20px) + env(safe-area-inset-bottom,0px));inset-inline:0;margin-inline:auto;width:fit-content;max-width:90%;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:6px;z-index:60}
 .paper{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:clamp(18px,4vw,44px);display:flex;flex-direction:column;gap:20px}
 .paper h1{font-size:1.6rem} .paper h2{border-bottom:2px solid var(--accent);padding-bottom:4px}
 .paper section{display:flex;flex-direction:column;gap:10px}
@@ -120,6 +121,7 @@ label.pill{min-height:36px}
 @media print{ nav.tabs,header.top,.noprint,.banner{display:none!important} body{background:#fff} .paper{border:0;padding:0} section.panel[hidden]{display:none!important} }
 </style>
 
+<div id="sh-root"></div>
 <div class="wrap" dir="rtl" lang="ar">
   <header class="top">
     <div class="brand"><b>مُستبين</b><span class="muted">تحليل الملفات والمجلدات والمواقع · الإحصاء · النزاهة · الامتثال · التقارير</span></div>
@@ -315,7 +317,7 @@ function libError(e){ return e&&e.message==='lib'?'تعذّر تحميل مكت�
 // One file of a table or document opens in its own view; several files, a folder, an image, a zip or a web page go to the multi-file view.
 async function readFiles(list){ const files=[...list].filter(f=>f&&!/(^|\/)(\.|__MACOSX)/.test(f.relPath||f.webkitRelativePath||f.name)); if(!files.length){ toast('لا ملفات صالحة'); return; }
   const one=files.length===1&&!['zip','html','htm'].includes(extOf(files[0].name))&&!IMG_EXT.includes(extOf(files[0].name));
-  if(!one){ if(MB.api.corpus) return MB.api.corpus.load(files); toast('تحليل عدة ملفات غير متاح في هذه النسخة'); return; }
+  if(!one){ if(MB.api.corpus) return await MB.api.corpus.load(files); toast('تحليل عدة ملفات غير متاح في هذه النسخة'); return; }
   busy('جارٍ قراءة الملف…'); await new Promise(z=>setTimeout(z,20)); let r;
   const f0=files[0],ext=extOf(f0.name),big=f0.size>1.5e6&&['csv','tsv','xlsx','xls','ods'].includes(ext); let wp=null; mark('start');
   try{ if(big){ busy('جارٍ قراءة الملف في الخلفية…'); wp=await parseInWorker(f0,ext==='csv'||ext==='tsv'?'csv':'xlsx'); }
@@ -714,7 +716,7 @@ const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
 function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
 let D=null,DA=null;
-const busy=m=>{ const b=$('#banner'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
+const busy=m=>{ try{ document.dispatchEvent(new CustomEvent('mb-busy',{detail:m})); }catch(_){} const b=$('#banner'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
 async function readDocx(buf,name){ if(!(buf instanceof ArrayBuffer)) buf=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength); let r; try{ await loadLib('mammoth'); r=await window.mammoth.convertToHtml({arrayBuffer:buf}); }catch(e){ if(e&&e.message==='lib') throw e; return readDocxXml(buf,name,e); } const dom=new DOMParser().parseFromString(r.value,'text/html'),blocks=[],tables=[];
   const walk=el=>{ for(const n of el.children){ const tag=n.tagName,tx=n.textContent.replace(/\s+/g,' ').trim(); if(/^H[1-6]$/.test(tag)){ if(tx) blocks.push({t:'h',level:+tag[1],text:tx}); } else if(tag==='TABLE'){ const rows=[...n.rows].map(tr=>[...tr.cells].map(c=>c.textContent.replace(/\s+/g,' ').trim())); if(rows.length) tables.push({rows,at:blocks.length}); } else if(tag==='P'){ if(tx) blocks.push({t:'p',text:tx}); } else if(tag==='LI'&&!n.querySelector('ul,ol,p')){ if(tx) blocks.push({t:'p',text:tx,li:true}); } else walk(n); } };
   walk(dom.body); const bytes=new Uint8Array(buf.slice(0)); const images=[...dom.querySelectorAll('img')].map(im=>({alt:(im.getAttribute('alt')||'').trim(),src:im.getAttribute('src')||''})); return {name,kind:'Word',blocks,tables,images,pages:null,meta:null,bytes}; }
@@ -871,7 +873,7 @@ function docReport(){ const a=DA,I=a.ins,today=new Date().toISOString().slice(0,
 P.ins=()=>insightsHTML(A.ins,false); Object.assign(P,PD);
 
 /* ============ rendering & events ============ */
-function showTab(){ setTimeout(()=>{ const t=$('#tab-'+cur); if(t&&t.scrollIntoView) t.scrollIntoView({inline:'nearest',block:'nearest'}); },0); TABS.forEach(([k])=>{ const p=$('#p-'+k),t=$('#tab-'+k); if(p&&k===cur&&p.dataset.stale){ p.innerHTML=panelHTML(k); delete p.dataset.stale; if(k==='data'&&$('#paste')) $('#paste').value=S.pasted||''; if(k==='rel'&&S.pair&&$('#va')&&$('#va').querySelector(`option[value="${S.pair[0]}"]`)&&$('#vb').querySelector(`option[value="${S.pair[1]}"]`)){ $('#va').value=S.pair[0]; $('#vb').value=S.pair[1]; if(S.hadTest) runTest(); } } if(p) p.hidden=k!==cur; if(t){ t.setAttribute('aria-selected',k===cur); t.tabIndex=k===cur?0:-1; } }); }
+function showTab(){ setTimeout(()=>{ const t=$('#tab-'+cur); if(t&&t.scrollIntoView) t.scrollIntoView({inline:'nearest',block:'nearest'}); },0); TABS.forEach(([k])=>{ const p=$('#p-'+k),t=$('#tab-'+k); if(p&&k===cur&&p.dataset.stale){ p.innerHTML=panelHTML(k); delete p.dataset.stale; if(k==='data'&&$('#paste')) $('#paste').value=S.pasted||''; if(k==='rel'&&S.pair&&$('#va')&&$('#va').querySelector(`option[value="${S.pair[0]}"]`)&&$('#vb').querySelector(`option[value="${S.pair[1]}"]`)){ $('#va').value=S.pair[0]; $('#vb').value=S.pair[1]; if(S.hadTest) runTest(); } } if(p) p.hidden=k!==cur; if(t){ t.setAttribute('aria-selected',k===cur); t.tabIndex=k===cur?0:-1; } }); MODS.forEach(m=>modCall(m,'onRender')); }
 function panelHTML(k){ if(P[k]) return P[k](); const m=MODS.find(x=>x.id===k); return m?modCall(m,'render'):''; }
 function render(){ if(MB.quiet) return; const act=document.activeElement&&document.activeElement.id, paste=$('#paste')?$('#paste').value:(S.pasted||''), doc=S.mode==='doc';
   TABS=tabsFor(S.mode||'table'); if(TABS.length&&!cur) cur=TABS[0][0]; if(!TABS.length){ $('#tabs').innerHTML=''; $('#panels').innerHTML='<div class="sheet"><p class="muted">هذا العرض غير متاح في هذه النسخة.</p></div>'; return; } if(!TABS.some(t=>t[0]===cur)) cur=TABS[0][0];
@@ -879,7 +881,7 @@ function render(){ if(MB.quiet) return; const act=document.activeElement&&docume
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" id="tab-${k}" data-tab="${k}" aria-controls="p-${k}" aria-selected="${k===cur}">${l}</button>`).join('');
   $('#panels').innerHTML=TABS.map(([k])=>`<section class="panel" role="tabpanel" aria-labelledby="tab-${k}" id="p-${k}" data-stale="1" hidden></section>`).join('');
   S.pasted=paste; showTab(); if($('#paste')) $('#paste').value=paste;
-  if(act){ const e=document.getElementById(act); if(e) e.focus({preventScroll:true}); } }
+  if(act){ const e=document.getElementById(act); if(e) e.focus({preventScroll:true}); } MODS.forEach(m=>modCall(m,'onRender')); }
 function runTest(){ const a=S.cols[+$('#va').value],b=S.cols[+$('#vb').value],o=$('#testOut'); S.pair=[$('#va').value,$('#vb').value]; S.hadTest=true; if(!a||!b||a===b){ o.innerHTML='<p class="muted">اختر متغيرين مختلفين.</p>'; return; }
   const t=testPair(a,b); if(t&&(Number.isNaN(t.p)||Number.isNaN(t.es))){ o.innerHTML='<p class="muted">تعذّر حساب الاختبار: أحد المتغيرين أو إحدى المجموعات بلا تباين.</p>'; return; } if(!t){ o.innerHTML='<p class="muted">لا يمكن اختبار هذا الزوج: نحتاج مجموعتين على الأقل في كل منهما مشاهدتان.</p>'; return; }
   let d=''; if(t.detail&&t.detail.kind==='groups') d=`<div class="scroll"><table><thead><tr><th>المجموعة</th><th class="n">n</th><th class="n">المتوسط</th><th class="n">الوسيط</th><th class="n">الانحراف</th></tr></thead><tbody>${t.detail.rows.sort((x,y)=>y.mean-x.mean).map(r=>`<tr><td>${esc(r.g)}</td><td class="n">${r.n}</td><td class="n">${f(r.mean)}</td><td class="n">${f(r.median)}</td><td class="n">${f(r.sd)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -951,5 +953,6 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
 /*__MODULES__*/
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!window.claude){ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال بالإنترنت. ملفاتك لا تغادر جهازك.'; } }).catch(()=>{}); }
 else if(location.protocol==='file:'){ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='تعمل الآن من ملف محلي دون إنترنت، وكل الميزات متاحة بما فيها التعرّف الضوئي على الحروف.'; } }
+MODS.forEach(m=>modCall(m,'onBoot'));
 sampleData();
 </script>
