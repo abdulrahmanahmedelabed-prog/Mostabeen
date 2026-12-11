@@ -256,7 +256,9 @@
     L.up.catch(() => {}); return L.up;
   }
   // kind "clip" -> least busy CLIP lane; others -> "gen".
-  function pickLane(kind){ if (kind !== 'clip') return 'gen'; let best = 'clip0', b = 1e9; for (let i = 0; i < CLIP_LANES(); i++) { const L = WK.lanes['clip' + i], n = L ? L.busy : 0; if (n < b) { b = n; best = 'clip' + i; } } return best; }
+  // Lanes per model: CLIP gets up to CLIP_LANES() parallel workers; Florence-2 and SmolVLM one each (measured: two Florence workers on 4 cores were slower, 59 s vs 38 s per image).
+  function pickLane(kind){ const pre = kind === 'clip' ? 'clip' : kind === 'florence' ? 'flor' : 'vlm', k = kind === 'clip' ? CLIP_LANES() : 1; let best = pre + '0', b = 1e9;
+    for (let i = 0; i < k; i++) { const L = WK.lanes[pre + i], n = L ? L.busy : 0; if (n < b) { b = n; best = pre + i; } } return best; }
   async function callLane(lane, op, args, hooks = {}, transfer = []){ const w = await worker(lane), L = WK.lanes[lane]; return new Promise((ok, no) => { const id = ++WK.seq; L.busy++; L.calls.set(id, { ok, no, ...hooks }); w.postMessage({ type: 'call', id, op, args }, transfer); }); }
   async function call(op, args, hooks = {}, transfer = []){ const lane = pickLane(args.kind); await ensureLoaded(lane, args.kind); return callLane(lane, op, args, hooks, transfer); }
   function stop(){ R.cancel = true; if (R.dl) R.dl.ctrl.abort(); const err = Object.assign(new Error('cancelled'), { ar: 'أُلغيت العملية.' });
@@ -403,7 +405,9 @@
     const t0 = performance.now(), sub = items.slice(0, n);
     if (labels) { await embedMany(sub.map(x => x.blob), (d, m) => { s.prog = `تصنيف الصور: ${d} من ${m}…`; busy(s.prog); const el = document.getElementById(P + '-prog'); if (el) el.textContent = s.prog; }); }
     const heavy = o.cap || o.od || o.ocr;
-    for (let i = 0; i < n; i++) { if (heavy) { s.prog = `وصف الصورة ${i + 1} من ${n}…`; busy(s.prog); const el = document.getElementById(P + '-prog'); if (el) el.textContent = s.prog; } await analyzeOne(items[i], o, labels); await new Promise(r => setTimeout(r, 0)); }
+    let next = 0, fin = 0; const lane = async () => { while (next < n) { const i = next++; await analyzeOne(items[i], o, labels); fin++;
+      if (heavy) { s.prog = `وصف الصور: ${fin} من ${n}…`; busy(s.prog); const el = document.getElementById(P + '-prog'); if (el) el.textContent = s.prog; } await new Promise(r => setTimeout(r, 0)); } };
+    await Promise.all(Array.from({ length: 1 }, lane));
     s.batchMs = performance.now() - t0; s.batchN = n;
     if (o.cls === false && V.o.cls === false && !labels) V.o.cls = true;
   }); }

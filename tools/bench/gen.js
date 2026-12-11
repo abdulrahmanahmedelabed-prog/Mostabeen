@@ -16,7 +16,7 @@ function survey(n){ const rows = [HEAD]; for (let i = 0; i < n; i++) rows.push(s
 const quick = process.argv.includes('--quick');
 const XLSX = require('xlsx');
 for (const [n, tag] of [[100000, '100k'], [500000, '500k']]){ if (quick && n > 100000) continue;
-  const f = path.join(out, `survey-${tag}.csv`); if (fs.existsSync(f)) continue;
+  const f = path.join(out, `survey-${tag}.csv`); if (fs.existsSync(path.join(out, `survey-${tag}.xlsx`))) continue;
   seed = 7 + n; const rows = survey(n); fs.writeFileSync(f, '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\n'));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Survey'); XLSX.writeFile(wb, path.join(out, `survey-${tag}.xlsx`), { compression: true });
   console.log('survey', tag); }

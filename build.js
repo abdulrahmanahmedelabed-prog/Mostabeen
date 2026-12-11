@@ -8,6 +8,11 @@ const shell = (body) => '<!doctype html><html dir="rtl" lang="ar"><head><meta ch
 // Optional: `--only a,b` builds with only the modules whose file names contain a or b, `--out <dir>` writes app.html there instead of the repo root.
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const only = arg('--only'), out = arg('--out');
+// The analysis worker parses XLSX off the main thread. A worker made from a Blob cannot load vendor files from file://,
+// so the library's source text is also shipped as a plain script that sets window.MB_SRC.xlsx (loaded only on demand).
+{ const lib = path.join('vendor', 'xlsx.full.min.js'), dst = path.join('vendor', 'xlsx.src.js');
+  if (fs.existsSync(lib)){ const txt = 'window.MB_SRC=window.MB_SRC||{};window.MB_SRC.xlsx=' + JSON.stringify(fs.readFileSync(lib, 'utf8')) + ';\n';
+    if (!fs.existsSync(dst) || fs.readFileSync(dst, 'utf8') !== txt) fs.writeFileSync(dst, txt); } }
 const dir = path.join('src', 'modules');
 const mods = (fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort() : []).filter(f => !only || only.split(',').some(o => f.includes(o)));
 const code = mods.map(f => `/* ---- module: ${f} ---- */\n` + fs.readFileSync(path.join(dir, f), 'utf8').replace(/<\/script/gi, '<\\/script')).join('\n');

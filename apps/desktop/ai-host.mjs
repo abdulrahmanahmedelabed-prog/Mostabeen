@@ -53,9 +53,11 @@ async function generate({ rid, messages, maxTokens, temperature }){
   const ac = new AbortController(); S.abort = ac;
   let n = 0, text = '', first = 0, lastSend = 0; const t0 = performance.now();
   try {
-    const out = await session.prompt(prompt, { maxTokens, temperature, signal: ac.signal, stopOnAbortSignal: true,
+    let out;
+    try { out = await session.prompt(prompt, { maxTokens, temperature, signal: ac.signal, stopOnAbortSignal: true,
       onTextChunk: c => { if (!first) first = performance.now(); text += c; const now = performance.now(); if (now - lastSend > 100) { lastSend = now; send({ type: 'token', rid, text, n }); } },
-      onToken: t => { n += t.length; } });
+      onToken: t => { n += t.length; } }); }
+    catch (e) { if (!ac.signal.aborted) throw e; out = text; }   // cancelled before the first token
     const end = performance.now(), genMs = first ? end - first : 0;
     try { n = Math.max(n, S.chat.model.tokenize(out).length); } catch (e) {}
     const r = { text: out, tokens: n, ms: Math.round(end - t0), promptMs: Math.round((first || end) - t0), tokPerSec: genMs > 0 && n > 1 ? (n - 1) / (genMs / 1000) : null, cancelled: ac.signal.aborted };
