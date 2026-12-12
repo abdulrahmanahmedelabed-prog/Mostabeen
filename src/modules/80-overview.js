@@ -52,7 +52,8 @@
       const cur = a.corpus && safe(() => a.corpus.current()); m.name = 'مجموعة ملفات'; m.sample = !!(cur && cur.sample);
       m.count = cur && cur.items ? cur.items.length : 0;
       m.card = cur && a.score && a.score.corpus ? safe(() => a.score.corpus(cur.cards || [])) : null;
-      const ig = cur && a.integrity && a.integrity.corpus ? safe(() => a.integrity.corpus(cur.items || [])) : null; m.flags = ig && ig.flags || []; m.checks = ig && ig.checks || [];
+      // the corpus already ran the cross-file integrity scan on these items (C.dup.integrity); reuse it instead of a second scan
+      const ig = cur && cur.dup && cur.dup.integrity ? cur.dup.integrity : cur && a.integrity && a.integrity.corpus ? safe(() => a.integrity.corpus(cur.items || [])) : null; m.flags = ig && ig.flags || []; m.checks = ig && ig.checks || [];
       m.insights = null;
     } else {
       const doc = mode === 'doc', snap = doc ? { D, DA } : { S, A };

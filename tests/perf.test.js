@@ -49,6 +49,12 @@ ok('analysis repeatable', s1 === JSON.stringify(X.A.scan) && X.A.scan.length > 0
     let ws = new Float64Array(n).fill(1); for (let it = 0; it < maxIt; it++){ const nx = new Float64Array(n); let diff = 0; for (let i = 0; i < n; i++){ let s = 0; for (const [j, w] of W[i]) s += w / out[j] * ws[j]; nx[i] = (1 - d) + d * s; diff = Math.max(diff, Math.abs(nx[i] - ws[i])); } ws = nx; if (diff < tol) break; } return Array.from(ws); }
   const V = 'a b c d e f g h i j k l m n o p'.split(' '), L = Array.from({ length: 150 }, () => Array.from({ length: Math.floor(rnd() * 12) }, () => V[Math.floor(rnd() * V.length)]));
   ok('textRank identical', Cm.textRank && JSON.stringify(Cm.textRank(L)) === JSON.stringify(textRankRef(L))); }
+// 6d. factor: Horn's parallel analysis on a flat buffer == arrays of rows
+{ const Fm = require('../src/modules/21-factor.js');
+  const ref = (n, p, reps, seed = 20240521, pct = .95) => { const g = Fm.rng(seed), all = Array.from({ length: p }, () => []);
+    for (let r = 0; r < reps; r++){ const M = Array.from({ length: n }, () => Array.from({ length: p }, g.normal)); Fm.jacobi(Fm.corr(M)).values.forEach((v, j) => all[j].push(v)); }
+    all.forEach(a => a.sort((x, y) => x - y)); return { threshold: all.map(a => ST.q(a, pct)), mean: all.map(a => ST.mean(a)), reps, pct }; };
+  ok('parallel identical', JSON.stringify(Fm.parallel(300, 6, 20)) === JSON.stringify(ref(300, 6, 20))); }
 // 7. .docx fallback reader (non-standard namespace, tracked changes, hidden text, a table)
 (async () => {
   const { DOMParser } = require('linkedom'); const JSZip = require('jszip'); ctx.DOMParser = DOMParser; ctx.JSZip = JSZip; ctx.loadLib = async () => {};

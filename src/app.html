@@ -467,7 +467,7 @@ const MB={api:{},quiet:false,
 // everything falls back to the synchronous path.
 const CORE_SRC=(()=>{ try{ const t=(document.currentScript&&document.currentScript.textContent)||'', i=t.indexOf('/*__CORE'+'_END__*/'); if(i<=0) return '';
   // pure modules whose table results the worker computes as well (their own code, evaluated after the core)
-  let mods=''; for(const f of ['10-ingest.js','63-integrity.js']){ const m='/* ---- module: '+f+' ---- */', a=t.indexOf(m); if(a<0) continue; let b=t.indexOf('/* ---- module: ',a+m.length); if(b<0) b=t.length; mods+='\n;try{'+t.slice(a,b)+'\n}catch(e){}\n'; }
+  let mods=''; for(const f of ['10-ingest.js','21-factor.js','63-integrity.js']){ const m='/* ---- module: '+f+' ---- */', a=t.indexOf(m); if(a<0) continue; let b=t.indexOf('/* ---- module: ',a+m.length); if(b<0) b=t.length; mods+='\n;try{'+t.slice(a,b)+'\n}catch(e){}\n'; }
   return t.slice(0,i)+mods; }catch(_){ return ''; } })();
 const WSTUB="self.window=self;var document={documentElement:{},currentScript:null,addEventListener:function(){},querySelector:function(){return null},querySelectorAll:function(){return []},getElementById:function(){return null},createElement:function(){return {style:{},dataset:{},setAttribute:function(){},appendChild:function(){},getContext:function(){return null}}}};\n";
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
@@ -501,10 +501,14 @@ function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null,tok
           const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const first=tableFrom(sheets[names[0]]), ig=pre(first,m);
           names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{sheets:names,sheet:names[0],skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
         const rows=tableFrom(parseCSV(await m.file.text())), ig=pre(rows,m); sendRows(id,'rows',rows); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+      if(m.op==='call'){ const ok=['integrity.corpus','integrity.table','factor.parallel']; if(!ok.includes(m.fn)) throw new Error('not allowed'); const [a,f]=m.fn.split('.'); post({id,op:'done',res:MB.api[a][f](...m.args)}); return; }
+      if(m.op==='doc'){ D=m.doc; D.checks=D.checks||{}; analyzeDoc(); const bi=new Map(D.blocks.map((b,i)=>[b,i]));
+        const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(bi.has(x)) return {__blk:bi.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x){ o[k]=typeof x[k]==='function'?{__fn:k}:walk(x[k],d+1); } return o; };
+        post({id,op:'done',res:walk(DA,0)}); D=null; DA=null; return; }
       if(m.op==='analyze'){ if(m.key==='cache'&&spec&&spec.name===m.name&&spec.sample===!!m.sample){ const p=spec.p; spec=null; post({id,op:'done',res:p.res},p.tr); if(m.ig) igAfter(p.tok); return; }
         const src=m.rows||(m.key==='cache'?cache:inbox[m.key]); delete inbox[m.key]; const rows=nonEmptyRows(src||[]);
         S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,m.name,m.sample); post({id,op:'types',cols:S.cols.map(c=>({name:c.name,type:c.type}))});
-        analyzeCore(); const {res,tr}=pack(); post({id,op:'done',res},tr); if(m.ig) igAfter(tok); return; }
+        analyzeCore(); const {res,tr}=pack(); if(m.ig==='inline'){ try{ if(MB.api.integrity) res.ig=walker()(MB.api.integrity.table({S,A}),0); }catch(_){} } post({id,op:'done',res},tr); if(m.ig===true) igAfter(tok); return; }
     }catch(err){ post({id,op:'error',error:String(err&&err.stack||err)}); } }; }
 const W={pool:[],url:null,seq:0,toks:new Map(),waiting:null,max:Math.max(1,Math.min(6,((typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||2)-1)),off:!CORE_SRC||typeof Worker==='undefined'};
 function newWorker(){ if(!W.url) W.url=URL.createObjectURL(new Blob([WSTUB,CORE_SRC,'\n;(',mbWorker.toString(),')();'],{type:'text/javascript'}));
@@ -525,7 +529,7 @@ async function unpackTable(res){ const cols=res.cols;
     c.fam=c.famI>=0?FAM[c.famI]:null; delete c.famI; if(cols.length>4&&i%4===3) await yieldUI(); }
   const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } const p=Object.getPrototypeOf(x); if(p!==Object.prototype) return x;
     const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__col') return cols[x.__col]; for(const k of ks) x[k]=rev(x[k]); return x; };
-  const u={cols,A:rev(res.A),S:rev(res.S),tok:res.tok}; if(res.tok) W.toks.set(res.tok,{cols,A:u.A,rev}); return u; }
+  const u={cols,A:rev(res.A),S:rev(res.S),tok:res.tok,ig:res.ig?rev(res.ig):null}; if(res.tok) W.toks.set(res.tok,{cols,A:u.A,rev}); return u; }
 // The integrity result of a table load arrives after the analysis; it seeds the integrity module's cache once the load is done.
 function igArrived(m){ const e=W.toks.get(m.tok); if(!e) return; W.toks.delete(m.tok); e.ig=e.rev(m.ig); if(A===e.A&&!MB.pending) seedIg(e); else W.waiting=e; if(W.igWait&&W.igWait.tok===m.tok){ W.igWait.done(); W.igWait=null; } }
 // Runs fn once the background results of the current table (the worker's integrity scan) have arrived, so a module that
@@ -541,14 +545,25 @@ async function parseInWorker(file,kind){ const w=pickWorker(); if(!w) return nul
     if(r.sheets){ out.sheets={}; r.sheets.forEach(n=>out.sheets[n]=got['sheet:'+n]||[]); out.sheet=r.sheet; } return out; }catch(e){ console.warn('worker parse',e); return null; } }
 async function analyzeInWorker(w,rows,name,sample,useCache,onTypes,ig){ const key='t'+(++W.seq);
   if(!useCache) await wSendRows(w,key,rows);
-  const res=await wJob(w,{op:'analyze',key:useCache?'cache':key,name,sample,ig:!!ig},m=>{ if(m.op==='types'&&onTypes) onTypes(m.cols); });
+  const res=await wJob(w,{op:'analyze',key:useCache?'cache':key,name,sample,ig:ig==='inline'?'inline':!!ig},m=>{ if(m.op==='types'&&onTypes) onTypes(m.cols); });
   const u=await unpackTable(res); return u; }
 // Like MB.analyzeTableData, but the typing and analysis run in a worker of the pool (several calls run in parallel).
 MB.analyzeTableDataAsync=async function(rows,name){ let pre=null; MB.isolated(()=>{ pre=nonEmptyRows(preTable(rows,name)); });
   if(pre.length<3||W.off) return MB.analyzeTableData(rows,name);
   const w=pickWorker(); if(!w) return MB.analyzeTableData(rows,name);
-  try{ const u=await analyzeInWorker(w,pre,name,false,false); if(u.tok) W.toks.delete(u.tok); return {S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; }
+  try{ const u=await analyzeInWorker(w,pre,name,false,false,null,'inline'); if(u.tok) W.toks.delete(u.tok); const snap={S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; if(u.ig) Object.defineProperty(snap,'integrity',{value:u.ig}); return snap; }
   catch(e){ console.warn('worker analysis, using the main thread',e); return MB.analyzeTableData(rows,name); } };
+// Runs a pure module function that the worker also has (integrity.corpus, integrity.table) in a worker of the pool.
+// Resolves to null when no worker can run it, so the caller computes on the main thread.
+MB.workerCall=async function(fn,...args){ const w=pickWorker(); if(!w) return null; try{ return await wJob(w,{op:'call',fn,args}); }catch(e){ console.warn('worker call '+fn,e); return null; } };
+// Like MB.analyzeDocData, with the text analysis in a worker of the pool. D is the same object (with b.i and checks set as
+// the synchronous call does); DA refers to D's own block objects. Falls back to the synchronous call.
+MB.analyzeDocDataAsync=async function(d){ const w=pickWorker(); if(!w||!d||!Array.isArray(d.blocks)) return MB.analyzeDocData(d);
+  try{ const lite={name:d.name,kind:d.kind,blocks:d.blocks.map(b=>{ const o={}; for(const k in b) if(typeof b[k]!=='object'||b[k]===null) o[k]=b[k]; return o; }),tables:d.tables||[],images:(d.images||[]).map(x=>({alt:x.alt,src:typeof x.src==='string'&&x.src.length<2000?x.src:'',page:x.page})),pages:d.pages,meta:d.meta,checks:d.checks||{}};
+    const res=await wJob(w,{op:'doc',doc:lite}); d.checks=d.checks||{}; d.blocks.forEach((b,i)=>b.i=i+1);
+    const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } if(Object.getPrototypeOf(x)!==Object.prototype) return x; const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__blk') return d.blocks[x.__blk]; if(ks.length===1&&ks[0]==='__fn') return x.__fn==='where'?(b=>b.page?'ص '+b.page:'فقرة '+b.i):undefined; for(const k of ks) x[k]=rev(x[k]); return x; };
+    const da=rev(res); return {D:d,DA:da}; }
+  catch(e){ console.warn('worker document analysis, using the main thread',e); return MB.analyzeDocData(d); } };
 function applyTable(u,keep){ tableState(keep); S.cols=u.cols; Object.assign(S,u.S); A=u.A; }
 // Async table load: module preprocess on the main thread, typing and analysis in a worker, then the module hooks and the render.
 // MB.pending is true while a table load is still running (results, hooks or render not finished yet).

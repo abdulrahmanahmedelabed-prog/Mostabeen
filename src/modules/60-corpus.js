@@ -272,8 +272,8 @@
     if (snap.S.n > BIG_ROWS){ it.rowsDropped = true; it.notes.push(`الجدول ${snap.S.n} صفاً: حُذفت الصفوف الخام من الذاكرة بعد التحليل، ويُعاد قراءتها من الملف عند الفتح.`); }
     else if (it.keepRows) it.rows = rows;
   }
-  function docItem(it, d, type){
-    const snap = MB.analyzeDocData(d); const { D: dd, DA: da } = snap;
+  async function docItem(it, d, type){
+    const snap = MB.analyzeDocDataAsync ? await MB.analyzeDocDataAsync(d) : MB.analyzeDocData(d); const { D: dd, DA: da } = snap;
     it.type = type || 'doc'; it.kind = dd.kind; it.stats = { pages: dd.pages || 0, words: da.words || 0, images: (dd.images || []).length, tables: (dd.tables || []).length };
     const sc = api('score'); it.card = fixCard(sc && sc.doc ? safe(() => sc.doc(snap), null) : null, 'doc', it.name) || fallbackCard('doc', it.name, da.ins, da.auto);
     if (dd.web && sc && sc.web){ const w = fixCard(safe(() => sc.web(dd), null), 'web', it.name); if (w) it.card = w; }
@@ -321,8 +321,8 @@
         for (const sn of sheets){ const si = newItem(path + ' › ' + sn, 0); si.file = file; si.sheet = sn; si.workbook = path; si.folder = it.folder; si.hash = null; si.hashOfFile = it.hash; await tableItem(si, typeof tableFrom === 'function' ? tableFrom(r.sheets[sn]) : r.sheets[sn], path + ' · ' + sn); out.push(si); await tick(); }
         out[out.length - sheets.length].size = file.size; return;
       }
-      if (r.type === 'doc'){ docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
-      if (r.type === 'html'){ docItem(it, htmlToDoc(r.html, path), 'html'); out.push(it); return; }
+      if (r.type === 'doc'){ await docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
+      if (r.type === 'html'){ await docItem(it, htmlToDoc(r.html, path), 'html'); out.push(it); return; }
       if (r.type === 'image'){ await imageItem(it, file, false); out.push(it); return; }
       if (r.type === 'zip'){ it.reason = 'أرشيف داخل أرشيف داخل أرشيف: نفتح مستوى تداخل واحداً فقط'; out.push(it); return; }
       it.reason = r.reason || 'صيغة غير مدعومة'; out.push(it);
@@ -370,7 +370,7 @@
       const path = x.path || x.name || 'بلا اسم', it = newItem(path, x.size || 0);
       try {
         if (x.type === 'table' && x.rows){ it.keepRows = true; it.hash = await hashOf(JSON.stringify(x.rows)); await tableItem(it, x.rows, path); }
-        else if (x.type === 'doc' && x.doc){ it.keepDoc = true; it.hash = await hashOf(x.doc.blocks.map(b => b.text).join('\n')); docItem(it, x.doc, x.doc.web ? 'html' : 'doc'); }
+        else if (x.type === 'doc' && x.doc){ it.keepDoc = true; it.hash = await hashOf(x.doc.blocks.map(b => b.text).join('\n')); await docItem(it, x.doc, x.doc.web ? 'html' : 'doc'); }
         else if (x.type === 'image' && x.file){ it.file = x.file; it.size = x.file.size; it.hash = await hashOf(x.file); await imageItem(it, x.file, false); }
         else if (x.file){ await processFile(x.file, path, items); continue; }
         else it.reason = 'عنصر بلا محتوى';
@@ -385,7 +385,7 @@
     items.forEach((x, i) => x.id = i);
     C = { items, notes, sample, at: new Date().toISOString().slice(0, 16).replace('T', ' ') };
     if (job) progress(items.length, items.length, 'جارٍ تجميع النتائج والملخص…'); await tick();
-    await summarise(); await tick(); duplicates(); gaps();
+    await summarise(); await tick(); await duplicates(); gaps();
     const sc = api('score'); C.cards = items.filter(x => x.card).map(x => x.card);
     const agg = aggregate(items); C.agg = agg;
     C.card = sc && sc.corpus ? fixCard(safe(() => sc.corpus(C.cards), null), 'corpus', 'المجموعة') : null;
@@ -419,12 +419,15 @@
     if (tx && typeof tx.themes === 'function') themes = safe(() => tx.themes(docs.map(d => d.text.slice(0, 50000)), docs.map(d => d.path)), null);
     C.summary = { sentences: sel.map(c => ({ text: c.text, path: c.item.path, score: c.score })), pool: ci.length, docs: docs.length, keywords: kw, named, timeline: timeline.slice(0, 200), folders, themes };
   }
-  function duplicates(){
+  async function duplicates(){
     const items = C.items, ex = groupByHash(items.filter(x => x.hash).map(x => ({ hash: x.hash, path: x.path, id: x.id })));
     const exSet = new Set(); ex.forEach(g => g.slice(1).forEach(x => exSet.add(x.id)));
-    let near = [], passages = [], flags = [], checks = [], engine = 'own';
+    let near = [], passages = [], flags = [], checks = [], engine = 'own', igRaw = null;
     const ig = api('integrity');
-    if (ig && ig.corpus){ const r = safe(() => ig.corpus(items), null); if (r && Array.isArray(r.flags)){ engine = 'integrity'; flags = r.flags.filter(x => x && x.t); checks = r.checks || []; } }
+    // the cross-file scan runs in a worker when possible (plain copies of the fields it reads); same result
+    const lite = () => items.map(x => ({ path: x.path, name: x.name, type: x.type, text: x.text, info: x.info && { phash: x.info.phash }, image: x.image && { phash: x.image.phash }, doc: !x.text && x.doc && x.doc.blocks ? { blocks: x.doc.blocks.map(b => ({ text: b.text })) } : undefined }));
+    let wr = null; if (ig && ig.corpus && MB.workerCall) wr = await MB.workerCall('integrity.corpus', lite());
+    if (ig && ig.corpus){ const r = wr || safe(() => ig.corpus(items), null); if (r && Array.isArray(r.flags)){ igRaw = r; engine = 'integrity'; flags = r.flags.filter(x => x && x.t); checks = r.checks || []; } }
     const docs = items.filter(x => x.text && x.type !== 'table').map(x => ({ id: x.id, tokens: words(x.text).slice(0, 20000) })).filter(d => d.tokens.length >= 20);
     const pairs = similarPairs(docs);
     pairs.forEach(p => { const A2 = items[p.a], B2 = items[p.b]; if (A2.hash && A2.hash === B2.hash) return;
@@ -440,7 +443,7 @@
     ex.forEach(g => own.push({ id: 'corpus-exact', t: 'ملفات متطابقة تماماً بالبصمة', e: g.map(x => x.path).join(' = '), severity: 2, category: 'duplication', files: g.map(x => x.path) }));
     near.forEach(p => own.push({ id: 'corpus-near', t: 'ملفان شبه متطابقين', e: `${p.a} ≈ ${p.b} (تشابه ${(100 * p.j).toFixed(0)}%)`, severity: 3, category: 'duplication', files: [p.a, p.b] }));
     passages.slice(0, 50).forEach(p => own.push({ id: 'corpus-passage', t: 'مقطع منسوخ بين ملفين', e: `${p.a} ↔ ${p.b}: ${p.shared} مقطعاً مشتركاً`, severity: 2, category: 'duplication', files: [p.a, p.b] }));
-    C.dup = { exact: ex, near, passages: passages.slice(0, 50), flags, checks, engine, own, hashed: items.filter(x => x.hash).length };
+    C.dup = { exact: ex, near, passages: passages.slice(0, 50), flags, checks, engine, own, integrity: igRaw, hashed: items.filter(x => x.hash).length };
   }
   function gaps(){
     const items = C.items, out = [], add = (t, e, severity, files) => files.length && out.push({ kind: 'gap', t, e, severity, files });
@@ -484,7 +487,7 @@
     job = { cancel: false, i: 0, n: ims.length, msg: '' }; updateStrip();
     try { for (let i = 0; i < ims.length && !job.cancel; i++){ progress(i, ims.length, `تعرّف ضوئي على الحروف ${i + 1} من ${ims.length}: ${ims[i].path}`); await tick(); await imageItem(ims[i], ims[i].file, true); } }
     finally { job = null; }
-    await summarise(); duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
+    await summarise(); await duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
   }
 
   /* ---- drill into one file ---- */
@@ -654,5 +657,5 @@
       onAnalyzeDoc(){ if (drill && drill.doc && C) S.corpus = C; else { drill = null; S.corpus = null; } updateStrip(); },
     } : {})
   }));
-  MB.api.corpus = { load, loadItems, sample, current: () => C ? { items: C.items, cards: C.cards || [], summary: C.summary, sample: !!C.sample } : null };
+  MB.api.corpus = { load, loadItems, sample, current: () => C ? { items: C.items, cards: C.cards || [], summary: C.summary, sample: !!C.sample, dup: C.dup } : null };
 })();

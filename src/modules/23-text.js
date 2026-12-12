@@ -175,10 +175,12 @@
   function analyzeTexts(texts, cb){
     const comp = compile(cb), T = cb.length, units = [], count = new Array(T).fill(0), co = Array.from({ length: T }, () => new Array(T).fill(0));
     const dist = { pos: 0, neg: 0, neu: 0, mix: 0 }, by = Array.from({ length: T }, () => ({ pos: 0, neg: 0, neu: 0, mix: 0, sum: 0 }));
-    let uncoded = 0, sum = 0;
+    let uncoded = 0, sum = 0; const seen = new Map();
     texts.forEach((x, i) => {
       const text = String(x == null ? '' : x).trim(); if (!text) return;
-      const th = codeText(text, comp), s = sentiment(text);
+      // the same answer repeats in large surveys: code and score each distinct text once (fresh copies per unit)
+      let memo = seen.get(text); if (!memo){ memo = { th: codeText(text, comp), s: sentiment(text) }; if (seen.size < 100000) seen.set(text, memo); }
+      const cp = o => { const c = { ...o }; for (const k in c) if (Array.isArray(c[k])) c[k] = c[k].slice(); return c; }, th = memo.th.map(cp), s = cp(memo.s);
       units.push({ i, text, themes: th, sent: s });
       dist[s.label]++; sum += s.score; if (!th.length) uncoded++;
       th.forEach(a => { count[a.theme]++; by[a.theme][s.label]++; by[a.theme].sum += s.score; th.forEach(b => { co[a.theme][b.theme]++; }); });
