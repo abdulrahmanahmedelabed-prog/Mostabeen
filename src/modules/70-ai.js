@@ -155,8 +155,8 @@
   // Share of the answer's content words that appear in the cited passages (a crude check that the answer is grounded).
   function overlap(answer, passages){ const a = CW(answer), p = new Set(); passages.forEach(x => CW(x).forEach(w => p.add(w))); if (!a.size) return 0; let k = 0; a.forEach(w => { if (p.has(w) || [...p].some(q => q.length > 3 && (q.includes(w) || w.includes(q)))) k++; }); return k / a.size; }
   function askPrompt(question, passages){
-    return [{ role: 'system', content: `أنت مساعد يجيب بالعربية الفصحى من النصوص المعطاة فقط. اذكر بعد كل معلومة رقم المقطع الذي أخذتها منه بين قوسين مربعين مثل [${passages[0] ? passages[0].id : 'P1'}]. لا تضف معلومات من خارج النصوص. إن لم تكن الإجابة موجودة في النصوص فاكتب فقط: ${REFUSAL}.` },
-      { role: 'user', content: 'النصوص:\n' + passages.map(p => `[${p.id}] ${p.text}`).join('\n') + `\n\nالسؤال: ${question}\nالإجابة المختصرة مع أرقام المقاطع:` }];
+    return [{ role: 'system', content: `أنت مساعد يجيب بالعربية الفصحى من النصوص المعطاة فقط. اكتب الإجابة نفسها في جملة كاملة قصيرة (لا تكتفِ برقم المقطع)، ثم اذكر بعدها رقم المقطع الذي أخذتها منه بين قوسين مربعين، مثل: «تُصرف الرواتب في اليوم الخامس والعشرين [${passages[0] ? passages[0].id : 'P1'}]». لا تضف معلومات من خارج النصوص. إن لم تكن الإجابة موجودة في النصوص فاكتب فقط: ${REFUSAL}.` },
+      { role: 'user', content: 'النصوص:\n' + passages.map(p => `[${p.id}] ${p.text}`).join('\n') + `\n\nالسؤال: ${question}\nالإجابة (جملة كاملة ثم رقم المقطع):` }];
   }
   function summaryPrompt(passages, maxWords = 120, lang = 'ar'){
     const ar = lang !== 'en';
@@ -560,6 +560,8 @@
     const ctx = top.map(t => ps[t.i]); const out = await generate(askPrompt(question, ctx), opts.max || 160);
     const cites = parseCitations(out, ctx.map(p => p.id)), refusedByModel = /لا\s*(?:توجد|يوجد)\s*(?:أي\s*)?إجابة|ليست? (?:الإجابة )?موجودة/.test(out);
     const citations = cites.map(id => { const p = ctx.find(x => x.id === id); return { id, text: p.text, source: p.source, page: p.page }; });
+    if (!refusedByModel && cites.length && stripCites(out).replace(/[^\p{L}\p{N}]/gu, '').length < 2) {   // the model only pointed at a passage
+      return { answer: 'أشار النموذج إلى المقطع دون أن يصوغ إجابة؛ اقرأ المقطع المستشهد به.', citeOnly: true, raw: out, refused: false, retrieval: how, citations: cites.map(id => { const p = ctx.find(x => x.id === id); return { id, text: p.text, source: p.source, page: p.page }; }), grounded: 1, retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) }; }
     if (refusedByModel || !cites.length) return { answer: null, refused: true, reason: refusedByModel ? 'النموذج لم يجد الإجابة في المقاطع المسترجعة' : 'الإجابة لم تستشهد بأي مقطع فرُفضت', raw: out, citations: [], retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
     return { answer: stripCites(out), raw: out, refused: false, citations, retrieval: how, grounded: overlap(stripCites(out), citations.map(c => c.text)), retrieved: top.map(t => ({ id: ps[t.i].id, score: t.score })) };
   }

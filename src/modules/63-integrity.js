@@ -395,7 +395,7 @@
     // copied passages: shared 25-word shingles, merged into runs
     const idx = new Map(); docs.forEach((d, di) => { for (let i = 0; i + 25 <= d.words.length; i++){ const h = h32(d.words.slice(i, i + 25).join(' ')); let e = idx.get(h); if (!e){ e = []; idx.set(h, e); } if (e.length < 20 && !(e.length && e[e.length - 1][0] === di)) e.push([di, i]); } });
     const pairRuns = new Map(); idx.forEach(e => { if (e.length < 2) return; for (let x = 0; x < e.length; x++) for (let y = x + 1; y < e.length; y++){ const k = e[x][0] + ':' + e[y][0]; if (!pairRuns.has(k)) pairRuns.set(k, []); pairRuns.get(k).push([e[x][1], e[y][1]]); } });
-    const passages = []; pairRuns.forEach((ps, k) => { const [a, b] = k.split(':').map(Number); if (near.some(p => p.a === label(docs[a].it) && p.b === label(docs[b].it))) return; ps.sort((x, y) => x[0] - y[0]); let run = null; const runs = [];
+    const passages = [], nearSet = new Set(near.map(p => p.a + '\u0001' + p.b)); pairRuns.forEach((ps, k) => { const [a, b] = k.split(':').map(Number); if (nearSet.has(label(docs[a].it) + '\u0001' + label(docs[b].it))) return; ps.sort((x, y) => x[0] - y[0]); let run = null; const runs = [];
       ps.forEach(([i, j]) => { if (run && i <= run.i1 + 1 && j - i === run.off){ run.i1 = i; } else { run = { i0: i, i1: i, j0: j, off: j - i }; runs.push(run); } });
       runs.forEach(r => passages.push({ a: label(docs[a].it), b: label(docs[b].it), atA: `الكلمة ${r.i0 + 1}`, atB: `الكلمة ${r.j0 + 1}`, words: r.i1 - r.i0 + 25, excerpt: docs[a].words.slice(r.i0, r.i0 + 20).join(' ') })); });
     passages.sort((x, y) => y.words - x.words);

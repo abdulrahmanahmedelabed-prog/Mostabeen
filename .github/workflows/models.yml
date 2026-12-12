@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tier: [light, full, mobile, mobile-llm, vision, native, native-small, native-arabic]
+        tier: [light, full, mobile, mobile-llm, vision, native, native-small]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

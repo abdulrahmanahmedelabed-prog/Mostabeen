@@ -66,22 +66,29 @@
   }
 
   // TextRank (Mihalcea & Tarau 2004): similarity |Si∩Sj| / (log|Si| + log|Sj|), weighted PageRank with d = 0.85.
-  function textRank(tokLists, d = 0.85, tol = 1e-8, maxIt = 200){
-    const n = tokLists.length, sets = tokLists.map(t => new Set(t)), W = Array.from({ length: n }, () => new Map()), out = new Float64Array(n);
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++){
-      const a = sets[i], b = sets[j]; if (!a.size || !b.size) continue;
-      const den = Math.log(a.size) + Math.log(b.size); if (den <= 0) continue;
-      let c = 0; const [s, l] = a.size < b.size ? [a, b] : [b, a]; for (const w of s) if (l.has(w)) c++;
-      if (c){ const w = c / den; W[i].set(j, w); W[j].set(i, w); out[i] += w; out[j] += w; }
-    }
+  // Generator form so a large corpus can yield to the browser between rows (textRankAsync); textRank runs it to the end.
+  function* textRankGen(tokLists, d = 0.85, tol = 1e-8, maxIt = 200){
+    // Shared-word counts use integer word ids and a stamp array (no hashing in the n² loop); edges are kept per node in
+    // ascending neighbour order, exactly the order of the original Map-based version, so every sum is identical.
+    const n = tokLists.length, nb = Array.from({ length: n }, () => []), wt = Array.from({ length: n }, () => []), out = new Float64Array(n), vocab = new Map();
+    const ids = tokLists.map(t => { const u = new Set(); for (const w of t){ let k = vocab.get(w); if (k === undefined){ k = vocab.size; vocab.set(w, k); } u.add(k); } return Int32Array.from(u); });
+    const lg = ids.map(a => a.length ? Math.log(a.length) : 0), stamp = new Int32Array(vocab.size).fill(-1); let work = 0;
+    for (let i = 0; i < n; i++){ const a = ids[i]; if (!a.length) continue; for (let k = 0; k < a.length; k++) stamp[a[k]] = i;
+      for (let j = i + 1; j < n; j++){ const b = ids[j]; if (!b.length) continue;
+        const den = lg[i] + lg[j]; if (den <= 0) continue;
+        let c = 0; for (let k = 0; k < b.length; k++) if (stamp[b[k]] === i) c++;
+        if (c){ const w = c / den; nb[i].push(j); wt[i].push(w); nb[j].push(i); wt[j].push(w); out[i] += w; out[j] += w; } }
+      work += n - i; if (work > 2e5){ work = 0; yield; } }
     let ws = new Float64Array(n).fill(1);
     for (let it = 0; it < maxIt; it++){
       const nx = new Float64Array(n); let diff = 0;
-      for (let i = 0; i < n; i++){ let s = 0; for (const [j, w] of W[i]) s += w / out[j] * ws[j]; nx[i] = (1 - d) + d * s; diff = Math.max(diff, Math.abs(nx[i] - ws[i])); }
-      ws = nx; if (diff < tol) break;
+      for (let i = 0; i < n; i++){ let s = 0; const N = nb[i], X = wt[i]; for (let k = 0; k < N.length; k++){ const j = N[k]; s += X[k] / out[j] * ws[j]; } nx[i] = (1 - d) + d * s; diff = Math.max(diff, Math.abs(nx[i] - ws[i])); work += N.length; }
+      ws = nx; if (diff < tol) break; if (work > 2e6){ work = 0; yield; }
     }
     return Array.from(ws);
   }
+  function textRank(...a){ const g = textRankGen(...a); let r; do { r = g.next(); } while (!r.done); return r.value; }
+  async function textRankAsync(tokLists){ const g = textRankGen(tokLists); let r, t0 = performance.now(); for (;;){ r = g.next(); if (r.done) return r.value; if (performance.now() - t0 > 40){ await tick(); t0 = performance.now(); } } }
   function cosine(a, b){ let dot = 0, na = 0, nb = 0; for (const [k, v] of a){ na += v * v; const u = b.get(k); if (u) dot += v * u; } for (const v of b.values()) nb += v * v; return na && nb ? dot / Math.sqrt(na * nb) : 0; }
   const tf = toks => { const m = new Map(); toks.forEach(t => m.set(t, (m.get(t) || 0) + 1)); return m; };
   // Maximal marginal relevance: λ·relevance − (1−λ)·max similarity to what is already chosen.
@@ -378,7 +385,7 @@
     items.forEach((x, i) => x.id = i);
     C = { items, notes, sample, at: new Date().toISOString().slice(0, 16).replace('T', ' ') };
     if (job) progress(items.length, items.length, 'جارٍ تجميع النتائج والملخص…'); await tick();
-    summarise(); await tick(); duplicates(); gaps();
+    await summarise(); await tick(); duplicates(); gaps();
     const sc = api('score'); C.cards = items.filter(x => x.card).map(x => x.card);
     const agg = aggregate(items); C.agg = agg;
     C.card = sc && sc.corpus ? fixCard(safe(() => sc.corpus(C.cards), null), 'corpus', 'المجموعة') : null;
@@ -387,13 +394,13 @@
     const nSk = items.filter(x => x.type === 'skipped').length;
     toast(`حُلّل ${items.length - nSk} ملف${nSk ? ` وتُخطّي ${nSk}` : ''}`);
   }
-  function summarise(){
+  async function summarise(){
     const docs = C.items.filter(x => x.sents && x.sents.length);
     const per = Math.max(3, Math.ceil(800 / Math.max(1, docs.length))), cand = [];
     docs.forEach(d => { const seen = new Set(), take = [...(d.keyS || []), ...d.sents].filter(s => d.sents.includes(s) || (d.keyS || []).includes(s)); for (const s of take){ if (seen.size >= per) break; if (seen.has(s)) continue; seen.add(s); cand.push({ text: s, item: d }); } });
     const toks = cand.map(c => contentTokens(c.text)), ok = toks.map(t => t.length >= 3);
     const ci = cand.filter((_, i) => ok[i]), ct = toks.filter((_, i) => ok[i]);
-    const sc = ci.length ? textRank(ct) : [];
+    const sc = ci.length ? await textRankAsync(ct) : [];
     ci.forEach((c, i) => c.score = sc[i]);
     const k = clamp(Math.round(ci.length / 6), Math.min(10, ci.length), 15), pick = ci.length ? mmr(sc, ct, k, .7) : [];
     // keep document order within the summary: by item then by position
@@ -477,7 +484,7 @@
     job = { cancel: false, i: 0, n: ims.length, msg: '' }; updateStrip();
     try { for (let i = 0; i < ims.length && !job.cancel; i++){ progress(i, ims.length, `تعرّف ضوئي على الحروف ${i + 1} من ${ims.length}: ${ims[i].path}`); await tick(); await imageItem(ims[i], ims[i].file, true); } }
     finally { job = null; }
-    summarise(); duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
+    await summarise(); duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
   }
 
   /* ---- drill into one file ---- */

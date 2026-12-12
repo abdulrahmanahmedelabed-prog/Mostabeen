@@ -41,6 +41,14 @@ ok('analysis repeatable', s1 === JSON.stringify(X.A.scan) && X.A.scan.length > 0
   for (const [n, k, vals] of [[400, 10, 3], [2000, 12, 2], [300, 10, 5]]){ const V = Array.from({ length: n }, () => rnd() < .05 ? null : Array.from({ length: k }, () => rnd() < .1 ? '' : String(1 + Math.floor(rnd() * vals))));
     for (let i = 0; i < 20; i++){ const a = Math.floor(rnd() * n), b = Math.floor(rnd() * n); if (V[a]) { V[b] = V[a].slice(); if (rnd() < .5) V[b][0] = 'x'; } }
     ok(`nearDup n=${n}`, JSON.stringify(I.nearDupClusters(V)) === JSON.stringify(I.nearDupPlain(V))); } }
+// 6c. corpus TextRank with integer word ids == the Set-based original
+{ const Cm = require('../src/modules/60-corpus.js');
+  function textRankRef(tokLists, d = 0.85, tol = 1e-8, maxIt = 200){ const n = tokLists.length, sets = tokLists.map(t => new Set(t)), W = Array.from({ length: n }, () => new Map()), out = new Float64Array(n);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++){ const a = sets[i], b = sets[j]; if (!a.size || !b.size) continue; const den = Math.log(a.size) + Math.log(b.size); if (den <= 0) continue;
+      let c = 0; const [s, l] = a.size < b.size ? [a, b] : [b, a]; for (const w of s) if (l.has(w)) c++; if (c){ const w = c / den; W[i].set(j, w); W[j].set(i, w); out[i] += w; out[j] += w; } }
+    let ws = new Float64Array(n).fill(1); for (let it = 0; it < maxIt; it++){ const nx = new Float64Array(n); let diff = 0; for (let i = 0; i < n; i++){ let s = 0; for (const [j, w] of W[i]) s += w / out[j] * ws[j]; nx[i] = (1 - d) + d * s; diff = Math.max(diff, Math.abs(nx[i] - ws[i])); } ws = nx; if (diff < tol) break; } return Array.from(ws); }
+  const V = 'a b c d e f g h i j k l m n o p'.split(' '), L = Array.from({ length: 150 }, () => Array.from({ length: Math.floor(rnd() * 12) }, () => V[Math.floor(rnd() * V.length)]));
+  ok('textRank identical', Cm.textRank && JSON.stringify(Cm.textRank(L)) === JSON.stringify(textRankRef(L))); }
 // 7. .docx fallback reader (non-standard namespace, tracked changes, hidden text, a table)
 (async () => {
   const { DOMParser } = require('linkedom'); const JSZip = require('jszip'); ctx.DOMParser = DOMParser; ctx.JSZip = JSZip; ctx.loadLib = async () => {};
