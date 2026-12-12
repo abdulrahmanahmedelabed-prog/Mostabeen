@@ -102,9 +102,9 @@ ok('light pack under 2 GiB with int8 gemma', AI.PACKS.light.reduce((a, k) => a +
   ok('nativeInfo by file name', AI.nativeInfo({ file: 'qwen2.5-7b-instruct-q4_k_m.gguf' }).key === 'qwen2.5-7b' && AI.nativeInfo({ file: 'foo.gguf' }) === null);
   const ms = [{ id: 'a', file: 'qwen2.5-7b-instruct-q4_k_m.gguf', bytes: 4.7e9, complete: true, kind: 'chat' }, { id: 'b', file: 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf', bytes: 2.5e9, complete: true, kind: 'chat' },
     { id: 'c', file: 'mystery.gguf', bytes: 9e9, complete: true, kind: 'chat' }, { id: 'd', file: 'x-e5.gguf', bytes: 1e8, complete: true, kind: 'embed' }, { id: 'e', file: 'allam-7b-instruct-preview-q4_k_m.gguf', bytes: 4e9, complete: false, kind: 'chat' }];
-  ok('pick: strongest known model with 16 GB', AI.pickNative(ms, 16 * 1024 ** 3).id === 'a');
-  ok('pick: small model on an 8 GB laptop', AI.pickNative(ms, 8 * 1024 ** 3).id === 'b');
-  ok('pick: user choice wins, incomplete sets never picked', AI.pickNative(ms, null, 'c').id === 'c' && AI.pickNative(ms, null, 'e').id === 'a');
+  ok('pick: 4B on CPU (faster), 7B with a GPU', AI.pickNative(ms, 16 * 1024 ** 3).id === 'b' && AI.pickNative(ms, 16 * 1024 ** 3, null, 'vulkan').id === 'a');
+  ok('pick: small model on an 8 GB laptop even with a GPU', AI.pickNative(ms, 8 * 1024 ** 3, null, 'vulkan').id === 'b');
+  ok('pick: user choice wins, incomplete sets never picked', AI.pickNative(ms, null, 'c').id === 'c' && AI.pickNative(ms, null, 'e', 'cuda').id === 'a');
   ok('pick: none without chat models', AI.pickNative([ms[3]]) === null);
   // BM25 retrieval
   const docs = ['تصرف الرواتب في اليوم الخامس والعشرين من كل شهر', 'يستحق الموظف إجازة سنوية مدتها ثلاثون يوماً', 'تقدم طلبات الإجازة عبر النظام الإلكتروني'];

@@ -87,7 +87,7 @@ function aiIpc(){
     try { return await hostCall('generate', { rid, ...r }); } finally { HOST.tokens.delete(rid); } });
   h('ai:embed', (e, texts) => hostCall('embed', { texts: (Array.isArray(texts) ? texts : []).slice(0, 512).map(t => String(t).slice(0, 8000)) }));
   h('ai:cancel', () => HOST.proc ? hostCall('cancel', {}) : false);
-  h('ai:status', async () => HOST.proc ? { running: true, ...(await hostCall('status', {})) } : { running: false });
+  h('ai:status', async () => { const was = !!HOST.proc; return { running: was, ...(await hostCall('status', {})) }; });   // starts the host: GPU and RAM are known before the first model load
 }
 
 /* ---------- updates (electron-updater; feed: the GitHub "latest-apps" release) ---------- */

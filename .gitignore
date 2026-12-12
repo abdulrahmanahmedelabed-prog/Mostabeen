@@ -4,3 +4,5 @@ vendor/ai/transformers.iife.js
 vendor/ai/ort-wasm.js
 vendor/ocr/
 vendor/ai/worker-src.js
+vendor/xlsx.src.js
+vendor/pdf.worker.src.js

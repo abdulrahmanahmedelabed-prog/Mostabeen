@@ -191,9 +191,9 @@
   // `out` = name prefix of the re-split parts. Licences verified on the model cards (2026-12).
   const NATIVE = {
     'qwen2.5-7b': { repo: 'Qwen/Qwen2.5-7B-Instruct-GGUF', src: ['qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf', 'qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf'], out: 'qwen2.5-7b-instruct-q4_k_m', bytes: 4683073632, match: /qwen2\.5-7b-instruct/i, rank: 1, ram: 12,
-      licence: 'Apache-2.0 (Qwen/Qwen2.5-7B-Instruct)', ar: 'Qwen2.5 بسبعة مليارات معامل (الأقوى، يحتاج 12 غ.ب ذاكرة أو أكثر)' },
+      licence: 'Apache-2.0 (Qwen/Qwen2.5-7B-Instruct)', ar: 'Qwen2.5 بسبعة مليارات معامل (الأدق، أبطأ على المعالج؛ 12 غ.ب ذاكرة أو أكثر)' },
     'qwen3-4b': { repo: 'unsloth/Qwen3-4B-Instruct-2507-GGUF', src: ['Qwen3-4B-Instruct-2507-Q4_K_M.gguf'], out: 'qwen3-4b-instruct-2507-q4_k_m', bytes: 2497281120, match: /qwen3-4b-instruct/i, rank: 2, ram: 8,
-      licence: 'Apache-2.0 (Qwen/Qwen3-4B-Instruct-2507; GGUF conversion by unsloth)', ar: 'Qwen3 بأربعة مليارات معامل (أسرع، يكفيه 8 غ.ب ذاكرة)' },
+      licence: 'Apache-2.0 (Qwen/Qwen3-4B-Instruct-2507; GGUF conversion by unsloth)', ar: 'Qwen3 بأربعة مليارات معامل (الافتراضي على المعالج: أسرع بمرتين، يكفيه 8 غ.ب)' },
     'allam-7b': { repo: 'bartowski/ALLaM-AI_ALLaM-7B-Instruct-preview-GGUF', src: ['ALLaM-AI_ALLaM-7B-Instruct-preview-Q4_K_M.gguf'], out: 'allam-7b-instruct-preview-q4_k_m', bytes: 4263194400, match: /allam-7b/i, rank: 3, ram: 12,
       licence: 'Apache-2.0 (humain-ai/ALLaM-7B-Instruct-preview)', ar: 'ALLaM بسبعة مليارات معامل (مدرَّب على العربية)' },
     'qwen2.5-3b': { repo: 'Qwen/Qwen2.5-3B-Instruct-GGUF', src: ['qwen2.5-3b-instruct-q4_k_m.gguf'], out: null, bytes: 2104932768, match: /qwen2\.5-3b-instruct/i, rank: 4, ram: 8, noRedistribute: true,
@@ -203,14 +203,17 @@
   };
   const NATIVE_PACKS = { native: ['qwen2.5-7b'], 'native-small': ['qwen3-4b'], 'native-arabic': ['allam-7b'], 'native-test': ['qwen2.5-0.5b'] };
   const nativeInfo = m => { const n = String(m && (m.file || m.name) || ''); for (const [k, c] of Object.entries(NATIVE)) if (c.match.test(n)) return { key: k, ...c }; return null; };
-  // Default model: the strongest known one that fits in memory (RAM in bytes, when the desktop app reports it), else the largest.
-  function pickNative(models, ram, prefer){
+  // Default model. Measured here on 4 CPU cores: Qwen3-4B 4.9 tokens/s with 10/10 correct cited answers on our Arabic set,
+  // Qwen2.5-7B 2.5 tokens/s and 10/10. So on CPU the 4B model is the default (twice as fast, same Q&A score); with a GPU
+  // (Vulkan/CUDA, where speed is not the bottleneck) or by the user's choice the 7B model is used. RAM in bytes when known.
+  function pickNative(models, ram, prefer, gpu){
     const ok = (models || []).filter(m => m.complete && m.kind !== 'embed'); if (!ok.length) return null;
     if (prefer) { const p = ok.find(m => m.id === prefer); if (p) return p; }
     const gb = ram ? ram / 1024 ** 3 : null, info = m => nativeInfo(m);
     const fits = ok.filter(m => { const i = info(m); return !gb || !i || i.ram <= gb + 0.5; });
     const pool = fits.length ? fits : ok;
-    return pool.slice().sort((a, b) => { const ia = info(a), ib = info(b); return (ia ? ia.rank : 5) - (ib ? ib.rank : 5) || b.bytes - a.bytes; })[0];
+    const rk = i => !i ? 5 : !gpu && i.key === 'qwen3-4b' ? 0 : i.rank;
+    return pool.slice().sort((a, b) => rk(info(a)) - rk(info(b)) || b.bytes - a.bytes)[0];
   }
 
   /* ---- lexical retrieval (used when no embedding model is available) ---- */
@@ -484,7 +487,7 @@
   async function ensureNative(){
     const nb = NB(); if (!nb) throw Object.assign(new Error('no native'), { ar: 'المحرك المحلي متاح في تطبيق سطح المكتب فقط.' });
     if (!R.native.models.length) await nativeRefresh();
-    const ram = R.native.st && R.native.st.totalMem, m = pickNative(R.native.models, ram, R.native.pick);
+    const ram = R.native.st && R.native.st.totalMem, m = pickNative(R.native.models, ram, R.native.pick, R.native.st && R.native.st.gpu);
     if (!m) throw Object.assign(new Error('no gguf'), { ar: 'لا يوجد نموذج GGUF في مجلد النماذج. اختر المجلد من زر «اختر مجلد نماذج GGUF».' });
     if (R.native.loaded === m.id) return m;
     if (R.native.loading) return R.native.loading;
@@ -690,7 +693,7 @@
   function nativePanel(P){
     const nb = NB();
     if (!nb) return `<p class="muted small">تطبيق مستبين لسطح المكتب (ويندوز ولينكس) يشغّل نماذج أكبر وأقوى بالعربية (Qwen2.5 بسبعة مليارات معامل) بسرعة المعالج الأصلية ومعالج الرسوميات، من ملفات GGUF على جهازك.</p>`;
-    const n = R.native, st = n.st || {}, ms = n.models || [], chat = ms.filter(m => m.kind !== 'embed'), cur = pickNative(ms, st.totalMem, n.pick);
+    const n = R.native, st = n.st || {}, ms = n.models || [], chat = ms.filter(m => m.kind !== 'embed'), cur = pickNative(ms, st.totalMem, n.pick, st.gpu);
     const gpu = st.gpu ? `${String(st.gpu).toUpperCase()}${st.gpuNames && st.gpuNames.length ? ' — ' + esc(st.gpuNames.join('، ')) : ''}` : st.running === false || st.gpu == null ? 'يُحدَّد عند تحميل النموذج' : 'المعالج المركزي فقط (لا يوجد معالج رسوميات مدعوم)';
     const sp = n.speed, tps = sp && sp.genMs ? sp.toks / (sp.genMs / 1000) : null;
     return `<div class="paper" id="${P}-native"><h4>المحرك الأصلي على هذا الحاسوب (llama.cpp)</h4>
