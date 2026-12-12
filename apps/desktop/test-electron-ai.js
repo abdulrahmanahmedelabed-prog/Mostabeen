@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-e2e-')), models = path.join(tmp, 'models'), netlog = path.join(tmp, 'net.log');
-  fs.mkdirSync(models); fs.symlinkSync(path.resolve(gguf), path.join(models, path.basename(gguf)));
+  fs.mkdirSync(models); fs.symlinkSync(path.resolve(gguf), path.join(models, 'qwen2.5-0.5b-instruct-q4_k_m.gguf'));   // canonical name, whatever the fixture is called
   const env = { ...process.env, MOSTABEEN_MODELS: models, MOSTABEEN_USERDATA: path.join(tmp, 'profile'), MOSTABEEN_NETLOG: netlog, MOSTABEEN_AI_GPU: 'off' };
   const app = await pw._electron.launch(process.env.MOSTABEEN_E2E_EXE ? { executablePath: process.env.MOSTABEEN_E2E_EXE, args: ['--no-sandbox'], env } : { executablePath: require('electron'), args: [path.join(__dirname, 'main.js'), '--no-sandbox'], env, cwd: __dirname });
   const page = await app.firstWindow(), errors = [];
@@ -42,7 +42,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   // The AI tab uses the native tier.
   const tab = await page.$('#tab-ai'); ok(!!tab, 'AI tab exists');
   if (tab) {
-    await tab.click(); await page.waitForSelector('#ai-native', { timeout: T });
+    await page.evaluate(() => document.getElementById('tab-ai').click());   // the tab may sit off-screen in a scrolling tab bar await page.waitForSelector('#ai-native', { timeout: T });
     await page.waitForFunction(() => /qwen2\.5|Qwen2\.5/i.test((document.getElementById('ai-native') || {}).textContent || ''), null, { timeout: T });
     ok(true, 'native panel lists the model');
     await page.fill('#ai-ttext', 'وش رايك نروح السوق بكرة الصبح؟ والله الجو حلو.'); await page.click('#ai-tool-dialect');

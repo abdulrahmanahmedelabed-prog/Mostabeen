@@ -151,7 +151,7 @@
       <p class="muted small">يجمع هذا التقرير نتائج الأقسام الأخرى كما هي، ويدمج توصياتها المتشابهة. لا يضيف حكماً جديداً، ودقته من دقة كل قسم. ${expert ? 'وضع الخبير يعرض الأدلة والصيغ والمصادر.' : 'فعّل وضع الخبير لرؤية الأدلة والصيغ.'}</p></div>`; }
   function view(){
     const big = S.mode === 'table' && S.n > 20000 && !(cache.key === A && cache.m);
-    if (big){ if (!pend){ pend = true; if (typeof busy === 'function') busy('جارٍ تجميع التقرير الشامل…'); setTimeout(() => { try { model(); } catch (e) { console.error(e); } pend = false; if (typeof busy === 'function') busy(null); if (typeof render === 'function') render(); }, 30); }
+    if (big){ if (!pend){ pend = true; if (typeof busy === 'function') busy('جارٍ تجميع التقرير الشامل…'); (typeof MB !== 'undefined' && MB.afterBackground || setTimeout)(() => { try { model(); } catch (e) { console.error(e); } pend = false; if (typeof busy === 'function') busy(null); if (typeof render === 'function') render(); }, 30); }
       return CSS + '<div class="sheet"><p id="overview-wait">جارٍ تجميع النتائج من الأقسام على جدول كبير…</p></div>'; }
     const m = model(), sample = m.sample;
     return CSS + (sample ? guided() : '') + bar() + body(m, false);

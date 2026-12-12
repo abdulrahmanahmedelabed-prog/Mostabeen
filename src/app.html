@@ -324,7 +324,7 @@ async function readFiles(list){ const files=[...list].filter(f=>f&&!/(^|\/)(\.|_
     if(wp&&wp.empty) r={type:'other',name:f0.name,reason:'لا ورقة فيها صف عناوين وصفّا بيانات على الأقل'};
     else if(wp){ S.skipped=wp.skipped; r={type:'table',rows:wp.rows,sheets:wp.sheets,sheet:wp.sheet,name:f0.relPath||f0.webkitRelativePath||f0.name}; }
     else r=await parseFile(f0); }catch(e){ console.error(e); render(); toast(libError(e)); return; }
-  if(r.type==='table'){ if(r.sheets) S.book={name:r.name,sheets:r.sheets,cur:r.sheet}; if(big||r.rows.length>5000) await loadTableAsync(r.rows,r.name,false,!!r.sheets,wp&&wp.w,!!wp); else loadTable(r.rows,r.name,false,!!r.sheets); }
+  if(r.type==='table'){ if(r.sheets) S.book={name:r.name,sheets:r.sheets,cur:r.sheet}; if(big||r.rows.length>5000) await loadTableAsync(r.rows,r.name,false,!!r.sheets,wp&&wp.w,wp?wp.cacheRef:null); else loadTable(r.rows,r.name,false,!!r.sheets); }
   else if(r.type==='doc'){ const d=r.doc; if(!d.blocks.length&&!d.tables.length&&!d.pages){ render(); toast('الملف فارغ'); return; } loadDoc(d); }
   else{ render(); toast(r.reason||'صيغة غير مدعومة'); } }
 function readFile(file){ return readFiles([file]); }
@@ -467,7 +467,7 @@ const MB={api:{},quiet:false,
 // everything falls back to the synchronous path.
 const CORE_SRC=(()=>{ try{ const t=(document.currentScript&&document.currentScript.textContent)||'', i=t.indexOf('/*__CORE'+'_END__*/'); if(i<=0) return '';
   // pure modules whose table results the worker computes as well (their own code, evaluated after the core)
-  let mods=''; for(const f of ['63-integrity.js']){ const m='/* ---- module: '+f+' ---- */', a=t.indexOf(m); if(a<0) continue; let b=t.indexOf('/* ---- module: ',a+m.length); if(b<0) b=t.length; mods+='\n;try{'+t.slice(a,b)+'\n}catch(e){}\n'; }
+  let mods=''; for(const f of ['10-ingest.js','63-integrity.js']){ const m='/* ---- module: '+f+' ---- */', a=t.indexOf(m); if(a<0) continue; let b=t.indexOf('/* ---- module: ',a+m.length); if(b<0) b=t.length; mods+='\n;try{'+t.slice(a,b)+'\n}catch(e){}\n'; }
   return t.slice(0,i)+mods; }catch(_){ return ''; } })();
 const WSTUB="self.window=self;var document={documentElement:{},currentScript:null,addEventListener:function(){},querySelector:function(){return null},querySelectorAll:function(){return []},getElementById:function(){return null},createElement:function(){return {style:{},dataset:{},setAttribute:function(){},appendChild:function(){},getContext:function(){return null}}}};\n";
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
@@ -475,17 +475,22 @@ const yieldUI=()=>new Promise(r=>setTimeout(r,0));
 const mark=l=>{ if(l==='start') MB.trace=[]; (MB.trace||(MB.trace=[])).push([l,Math.round(performance.now())]); };
 const WCHUNK=10000;
 // Runs inside the worker (stringified). Messages: parse {file,kind}, rows {key,rows}, analyze {key|rows,name,sample}.
-function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null;
+function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null,tok=0;
   const post=(m,t)=>self.postMessage(m,t||[]);
   const sendRows=(id,key,rows)=>{ for(let i=0;i<rows.length;i+=WCHUNK) post({id,op:'rows',key,rows:rows.slice(i,i+WCHUNK)}); };
   const packStr=a=>{ for(const v of a) if(typeof v!=='string'||v.indexOf('\u0000')>=0) return a; return {s:a.join('\u0000'),n:a.length}; };
   const packNum=a=>{ const f=new Float64Array(a.length); for(let i=0;i<a.length;i++){ const x=a[i]; if(x===null) f[i]=NaN; else if(typeof x!=='number'||x!==x) return a; else f[i]=x; } return f; };
-  function pack(){ const idx=new Map(S.cols.map((c,i)=>[c,i])), tr=[];
+  const walker=()=>{ const idx=new Map(S.cols.map((c,i)=>[c,i])); const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(idx.has(x)) return {__col:idx.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x) o[k]=walk(x[k],d+1); return o; }; return walk; };
+  // After the results are sent: the integrity scan of the same table, delivered as a separate message (op 'ig').
+  function igAfter(t){ try{ if(!MB.api.integrity||S.n<5000||t!==tok) return; post({op:'ig',tok:t,ig:walker()(MB.api.integrity.table({S,A}),0)}); }catch(_){} }
+  function pack(){ const idx=new Map(S.cols.map((c,i)=>[c,i])), tr=[]; tok++;
     const cols=S.cols.map(c=>{ const o={...c}; o.raw=packStr(c.raw); if(c.num){ o.num=packNum(c.num); if(o.num instanceof Float64Array) tr.push(o.num.buffer); } o.famI=c.fam?FAM.indexOf(c.fam):-1; delete o.fam; return o; });
     const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(idx.has(x)) return {__col:idx.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x) o[k]=walk(x[k],d+1); return o; };
     const s={}; for(const k of ['n','name','sample','qi','rel','pop','pair','checks','title']) s[k]=S[k];
-    let ig=null; try{ if(MB.api.integrity&&S.n>=5000) ig=walk(MB.api.integrity.table({S,A}),0); }catch(_){ ig=null; }
-    return {res:{cols,A:walk(A,0),S:s,ig},tr}; }
+    return {res:{cols,A:walk(A,0),S:s,tok},tr,tok}; }
+  // The file-preparation module's pure clean() (multi-row headers, multi-select) also runs here when it is switched on.
+  // cache = the rows the analysis will see when the main-thread hooks change nothing else.
+  function pre(rows,m){ cache=rows; if(!m.ingest||!MB.api.ingest) return null; try{ const r=MB.api.ingest.clean(rows); cache=r.rows; return {changed:r.rows!==rows,log:r.log}; }catch(_){ cache=rows; return null; } }
   // Starts the analysis of the parsed rows at once; it is used only when the module hooks leave the rows unchanged.
   function speculate(name){ spec=null; if(!name) return; try{ const rows=nonEmptyRows(cache); if(rows.length<3) return; S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,name,false); analyzeCore(); spec={name,sample:false,p:pack()}; }catch(_){ spec=null; } }
   self.onmessage=async e=>{ const m=e.data, id=m.id;
@@ -493,18 +498,18 @@ function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null;
       if(m.op==='rows'){ const b=inbox[m.key]||(inbox[m.key]=[]); for(const r of m.rows) b.push(r); return; }
       if(m.op==='parse'){ let out;
         if(m.kind==='xlsx'){ if(!self.XLSX) (0,eval)(m.src); const wb=XLSX.read(await m.file.arrayBuffer(),{type:'array'}),sheets={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}).filter(x=>x.some(v=>String(v).trim()!=='')); if(rows.length>=3) sheets[n]=rows; });
-          const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const first=tableFrom(sheets[names[0]]); cache=first;
-          names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); post({id,op:'done',res:{sheets:names,sheet:names[0],skipped:S.skipped}}); speculate(m.name); return; }
-        const rows=tableFrom(parseCSV(await m.file.text())); cache=rows; sendRows(id,'rows',rows); post({id,op:'done',res:{skipped:S.skipped}}); speculate(m.name); return; }
-      if(m.op==='analyze'){ if(m.key==='cache'&&spec&&spec.name===m.name&&spec.sample===!!m.sample){ const p=spec.p; spec=null; post({id,op:'done',res:p.res},p.tr); return; }
+          const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const first=tableFrom(sheets[names[0]]), ig=pre(first,m);
+          names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{sheets:names,sheet:names[0],skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+        const rows=tableFrom(parseCSV(await m.file.text())), ig=pre(rows,m); sendRows(id,'rows',rows); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+      if(m.op==='analyze'){ if(m.key==='cache'&&spec&&spec.name===m.name&&spec.sample===!!m.sample){ const p=spec.p; spec=null; post({id,op:'done',res:p.res},p.tr); if(m.ig) igAfter(p.tok); return; }
         const src=m.rows||(m.key==='cache'?cache:inbox[m.key]); delete inbox[m.key]; const rows=nonEmptyRows(src||[]);
         S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,m.name,m.sample); post({id,op:'types',cols:S.cols.map(c=>({name:c.name,type:c.type}))});
-        analyzeCore(); const {res,tr}=pack(); post({id,op:'done',res},tr); return; }
+        analyzeCore(); const {res,tr}=pack(); post({id,op:'done',res},tr); if(m.ig) igAfter(tok); return; }
     }catch(err){ post({id,op:'error',error:String(err&&err.stack||err)}); } }; }
-const W={pool:[],url:null,seq:0,max:Math.max(1,Math.min(6,((typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||2)-1)),off:!CORE_SRC||typeof Worker==='undefined'};
+const W={pool:[],url:null,seq:0,toks:new Map(),waiting:null,max:Math.max(1,Math.min(6,((typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||2)-1)),off:!CORE_SRC||typeof Worker==='undefined'};
 function newWorker(){ if(!W.url) W.url=URL.createObjectURL(new Blob([WSTUB,CORE_SRC,'\n;(',mbWorker.toString(),')();'],{type:'text/javascript'}));
   const w=new Worker(W.url); w.jobs=new Map(); w.load=0;
-  w.onmessage=e=>{ const j=w.jobs.get(e.data.id); if(j) j(e.data); };
+  w.onmessage=e=>{ if(e.data&&e.data.op==='ig') return igArrived(e.data); const j=w.jobs.get(e.data.id); if(j) j(e.data); };
   w.onerror=e=>{ if(e&&e.preventDefault) e.preventDefault(); w.dead=true; W.pool=W.pool.filter(x=>x!==w); for(const j of w.jobs.values()) j({op:'error',error:'worker failed'}); w.jobs.clear(); };
   return w; }
 // Least-loaded worker of the pool (grows up to hardwareConcurrency − 1, at most 6). null when workers are unavailable.
@@ -520,34 +525,43 @@ async function unpackTable(res){ const cols=res.cols;
     c.fam=c.famI>=0?FAM[c.famI]:null; delete c.famI; if(cols.length>4&&i%4===3) await yieldUI(); }
   const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } const p=Object.getPrototypeOf(x); if(p!==Object.prototype) return x;
     const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__col') return cols[x.__col]; for(const k of ks) x[k]=rev(x[k]); return x; };
-  return {cols,A:rev(res.A),S:rev(res.S),ig:res.ig?rev(res.ig):null}; }
+  const u={cols,A:rev(res.A),S:rev(res.S),tok:res.tok}; if(res.tok) W.toks.set(res.tok,{cols,A:u.A,rev}); return u; }
+// The integrity result of a table load arrives after the analysis; it seeds the integrity module's cache once the load is done.
+function igArrived(m){ const e=W.toks.get(m.tok); if(!e) return; W.toks.delete(m.tok); e.ig=e.rev(m.ig); if(A===e.A&&!MB.pending) seedIg(e); else W.waiting=e; if(W.igWait&&W.igWait.tok===m.tok){ W.igWait.done(); W.igWait=null; } }
+// Runs fn once the background results of the current table (the worker's integrity scan) have arrived, so a module that
+// needs them does not compute them again on the main thread. Without pending work it runs after `ms`.
+MB.afterBackground=(fn,ms=30)=>{ const w=W.igWait; if(w) w.p.then(()=>setTimeout(fn,0)); else setTimeout(fn,ms); };
+function seedIg(e){ try{ if(A===e.A&&MB.api.integrity&&MB.api.integrity.seedTable) MB.api.integrity.seedTable({S,A},e.ig); }catch(_){} }
 // Parses a large CSV/XLSX file in a worker. Resolves to {rows, sheets?, sheet?, skipped, w} or null to use the main thread.
 async function parseInWorker(file,kind){ const w=pickWorker(); if(!w) return null; let src=null;
   if(kind==='xlsx'){ try{ await addScript('vendor/xlsx.src.js'); }catch(_){} src=window.MB_SRC&&window.MB_SRC.xlsx; if(!src) return null; }
-  const got={}; try{ const r=await wJob(w,{op:'parse',file,kind,src,name:file.relPath||file.webkitRelativePath||file.name},m=>{ if(m.op==='rows'){ const b=got[m.key]||(got[m.key]=[]); for(const x of m.rows) b.push(x); } });
+  const ig=MB.api.ingest; const got={}; try{ const r=await wJob(w,{op:'parse',file,kind,src,ingest:!!(ig&&ig.auto&&ig.auto()),name:file.relPath||file.webkitRelativePath||file.name},m=>{ if(m.op==='rows'){ const b=got[m.key]||(got[m.key]=[]); for(const x of m.rows) b.push(x); } });
     if(r.empty) return {empty:true}; const out={rows:got.rows||[],skipped:r.skipped,w};
+    if(r.ingest&&ig&&ig.preset){ const clean=r.ingest.changed?(got.clean||[]):out.rows; ig.preset(out.rows,{rows:clean,log:r.ingest.log}); out.cacheRef=clean; } else out.cacheRef=out.rows;
     if(r.sheets){ out.sheets={}; r.sheets.forEach(n=>out.sheets[n]=got['sheet:'+n]||[]); out.sheet=r.sheet; } return out; }catch(e){ console.warn('worker parse',e); return null; } }
-async function analyzeInWorker(w,rows,name,sample,useCache,onTypes){ const key='t'+(++W.seq);
+async function analyzeInWorker(w,rows,name,sample,useCache,onTypes,ig){ const key='t'+(++W.seq);
   if(!useCache) await wSendRows(w,key,rows);
-  const res=await wJob(w,{op:'analyze',key:useCache?'cache':key,name,sample},m=>{ if(m.op==='types'&&onTypes) onTypes(m.cols); });
+  const res=await wJob(w,{op:'analyze',key:useCache?'cache':key,name,sample,ig:!!ig},m=>{ if(m.op==='types'&&onTypes) onTypes(m.cols); });
   const u=await unpackTable(res); return u; }
 // Like MB.analyzeTableData, but the typing and analysis run in a worker of the pool (several calls run in parallel).
 MB.analyzeTableDataAsync=async function(rows,name){ let pre=null; MB.isolated(()=>{ pre=nonEmptyRows(preTable(rows,name)); });
   if(pre.length<3||W.off) return MB.analyzeTableData(rows,name);
   const w=pickWorker(); if(!w) return MB.analyzeTableData(rows,name);
-  try{ const u=await analyzeInWorker(w,pre,name,false,false); const snap={S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; if(u.ig) Object.defineProperty(snap,'integrity',{value:u.ig}); return snap; }
+  try{ const u=await analyzeInWorker(w,pre,name,false,false); if(u.tok) W.toks.delete(u.tok); return {S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; }
   catch(e){ console.warn('worker analysis, using the main thread',e); return MB.analyzeTableData(rows,name); } };
 function applyTable(u,keep){ tableState(keep); S.cols=u.cols; Object.assign(S,u.S); A=u.A; }
 // Async table load: module preprocess on the main thread, typing and analysis in a worker, then the module hooks and the render.
-async function loadTableAsync(rows,name,sample,keep,w,cached){ mark('parsed'); busy('جارٍ تهيئة الجدول…'); await yieldUI();
-  const pre=preTable(rows,name); mark('preprocessed'); const same=cached&&pre===rows; rows=nonEmptyRows(pre); if(rows.length<3){ busy(null); render(); toast(TOO_FEW); return; }
+// MB.pending is true while a table load is still running (results, hooks or render not finished yet).
+async function loadTableAsync(rows,name,sample,keep,w,cached){ MB.pending=true; try{ return await loadTableAsync0(rows,name,sample,keep,w,cached); } finally{ MB.pending=false; } }
+async function loadTableAsync0(rows,name,sample,keep,w,cached){ mark('parsed'); busy('جارٍ تهيئة الجدول…'); await yieldUI();
+  const pre=preTable(rows,name); mark('preprocessed'); const same=!!cached&&pre===(cached===true?rows:cached); rows=nonEmptyRows(pre); if(rows.length<3){ busy(null); render(); toast(TOO_FEW); return; }
   let u=null; w=w||pickWorker();
   if(w){ busy(`جارٍ تحليل ${rows.length-1} صف… (تحديد أنواع الأعمدة)`);
-    try{ u=await analyzeInWorker(w,rows,name,sample,same,cols=>(mark('types'),busy(`حُدّدت أنواع ${cols.length} عموداً. جارٍ حساب الجودة والثبات والعلاقات وفحص الامتثال…`))); }catch(e){ console.warn('worker analysis, using the main thread',e); u=null; } }
+    try{ u=await analyzeInWorker(w,rows,name,sample,same,cols=>(mark('types'),busy(`حُدّدت أنواع ${cols.length} عموداً. جارٍ حساب الجودة والثبات والعلاقات وفحص الامتثال…`)),true); }catch(e){ console.warn('worker analysis, using the main thread',e); u=null; } }
   if(!u){ tableState(keep); tableCols(rows,name,sample); analyze(); return; }
-  mark('analysed'); applyTable(u,keep); busy('جارٍ عرض النتائج…'); await yieldUI();
+  mark('analysed'); if(u.tok&&rows.length>5000){ let done; const p=new Promise(r=>done=r); W.igWait={tok:u.tok,p,done}; setTimeout(()=>{ if(W.igWait&&W.igWait.tok===u.tok){ W.igWait.done(); W.igWait=null; } },20000); } applyTable(u,keep); busy('جارٍ عرض النتائج…'); await yieldUI();
   for(const m of MODS){ if(!m.onAnalyze) continue; modCall(m,'onAnalyze'); mark('hook '+m.id); await yieldUI(); }
-  if(u.ig&&MB.api.integrity&&MB.api.integrity.seedTable) try{ MB.api.integrity.seedTable({S,A},u.ig); }catch(_){}
+  if(W.waiting&&W.waiting.A===A){ seedIg(W.waiting); } W.waiting=null;
   render(); mark('rendered'); }
 // Module tabs go after the tab named in `after`; tabs without one (or whose anchor is missing) go last. The corpus view opens on its overview.
 function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]).slice(), mods=MODS.filter(m=>m.label&&m.render&&(m.mode||'table')===mode), tail=[];

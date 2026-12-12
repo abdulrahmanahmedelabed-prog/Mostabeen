@@ -23,22 +23,23 @@ async function table(b, file, n){ const { ctx, p, ext, errs } = await fresh(b);
   await p.setInputFiles('#file', path.join(dataDir, file));
   await p.waitForFunction(n => S.n === n && document.querySelector('#p-sum:not([hidden]) .sheet, #p-overview-t:not([hidden]) .sheet, #panels section:not([hidden]) .sheet'), n, { timeout: 600000, polling: 20 });
   const first = await p.evaluate(() => performance.now() - window.__t0);
-  await p.waitForFunction(() => !(window.MB && MB.pending) && A && A.ins && A.scan, null, { timeout: 600000, polling: 20 });
+  await p.waitForFunction(() => !(typeof MB !== 'undefined' && MB.pending) && A && A.ins && A.scan, null, { timeout: 600000, polling: 20 });
   const full = await p.evaluate(() => performance.now() - window.__t0);
-  const r = await p.evaluate(t0 => ({ lt: window.__lt, mem: window.__mem }), t0); const tt = await tabs(p);
+  // long tasks are counted until 3 s after the results, so deferred work (sections computed after the load) is included
+  await p.waitForTimeout(3000); const r = await p.evaluate(t0 => ({ lt: window.__lt, mem: window.__mem }), t0); const tt = await tabs(p);
   const sig = await p.evaluate(() => JSON.stringify({ n: S.n, types: S.cols.map(c => c.type), q: A.q && { miss: A.q.miss, dup: A.q.dup, straight: A.q.straight, full: A.q.full }, scan: A.scan.slice(0, 5).map(x => [x.a, x.b, x.p]), alpha: A.rel && A.rel.alpha, nps: A.nps && A.nps.score }));
   await ctx.close(); return { first: Math.round(first), full: Math.round(full), longTasks: lt(r.lt, t0), peakHeapMB: Math.round(r.mem / 1048576), tabs: tt, ext: ext.length, errors: errs.slice(0, 5), sig }; }
 async function doc(b, file){ const { ctx, p, ext, errs } = await fresh(b); const t0 = await p.evaluate(() => (window.__t0 = performance.now(), window.__mem = 0, window.__t0));
   await p.setInputFiles('#file', path.join(dataDir, file));
   await p.waitForFunction(f => S.mode === 'doc' && D && D.name === f && DA && document.querySelector('#panels section:not([hidden]) .sheet'), file, { timeout: 600000, polling: 20 });
-  const full = await p.evaluate(() => performance.now() - window.__t0); const r = await p.evaluate(() => ({ lt: window.__lt, mem: window.__mem, words: DA.words, blocks: D.blocks.length }));
+  const full = await p.evaluate(() => performance.now() - window.__t0); await p.waitForTimeout(3000); const r = await p.evaluate(() => ({ lt: window.__lt, mem: window.__mem, words: DA.words, blocks: D.blocks.length }));
   const tt = await tabs(p); await ctx.close(); return { full: Math.round(full), longTasks: lt(r.lt, t0), peakHeapMB: Math.round(r.mem / 1048576), words: r.words, blocks: r.blocks, tabs: tt, ext: ext.length, errors: errs.slice(0, 5) }; }
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : e.name === 'done' ? [] : [path.join(d, e.name)]);
 async function folder(b){ const { ctx, p, ext, errs } = await fresh(b); const files = walk(path.join(dataDir, 'folder-2000'));
   const t0 = await p.evaluate(() => (window.__t0 = performance.now(), window.__mem = 0, window.__t0));
   await p.setInputFiles('#file', files);
   await p.waitForFunction(() => S.mode === 'corpus' && !document.querySelector('#corpus-cancel') && document.querySelector('#panels section:not([hidden]) .sheet'), null, { timeout: 1800000, polling: 50 });
-  const full = await p.evaluate(() => performance.now() - window.__t0); const r = await p.evaluate(() => ({ lt: window.__lt, mem: window.__mem }));
+  const full = await p.evaluate(() => performance.now() - window.__t0); await p.waitForTimeout(3000); const r = await p.evaluate(() => ({ lt: window.__lt, mem: window.__mem }));
   const tt = await tabs(p); await ctx.close(); return { files: files.length, full: Math.round(full), longTasks: lt(r.lt, t0), peakHeapMB: Math.round(r.mem / 1048576), tabs: tt, ext: ext.length, errors: errs.slice(0, 5) }; }
 async function ocr(b){ const { ctx, p, ext, errs } = await fresh(b); const dir = path.join(dataDir, 'ocr-50'), files = fs.readdirSync(dir).filter(f => f.endsWith('.png')).sort().map(f => path.join(dir, f));
   await p.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'benchin'; i.hidden = true; document.body.appendChild(i); });
