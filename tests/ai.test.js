@@ -145,6 +145,8 @@ ok('light pack under 2 GiB with int8 gemma', AI.PACKS.light.reduce((a, k) => a +
   ok('code prompt lists themes and "other"', /0\. أخرى/.test(AI.codePrompt(th, ['أ']).map(m => m.content).join()));
   ok('tool prompts exist for every tool', ['correct', 'formal', 'simple', 'toEn', 'toAr', 'facts', 'dialect', 'questions', 'summary'].every(k => AI.TOOL_PROMPTS[k]('نص').slice(-1)[0].role === 'user'));
 }
+ok('CJK detector', AI.CJK.test('بلغ 71%，而晋升') && !AI.CJK.test('نص عربي English 123'));
+ok('language rule appended to the system message only', /الصينية/.test(AI.withLangRule([{ role: 'system', content: 'x' }, { role: 'user', content: 'y' }])[0].content) && AI.withLangRule([{ role: 'system', content: 'x' }, { role: 'user', content: 'y' }])[1].content === 'y');
 /* ---- GGUF splitter (tools/gguf-split.js) on a synthetic model ---- */
 {
   const G = require('../tools/gguf-split.js'), os = require('os');

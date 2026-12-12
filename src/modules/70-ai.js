@@ -504,10 +504,15 @@
   }
   const backendName = () => useNative() ? 'native' : R.tier === 'full' ? 'browser-full' : 'browser-light';
   // onToken(text so far) streams partial output to the page. opts.temperature applies to the native tier.
+  const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+  const withLangRule = ms => ms.map((m, i) => i === 0 && m.role === 'system' ? { ...m, content: m.content + ' اكتب بلغة المطلوب فقط (العربية ما لم يُطلب غيرها)، ولا تستخدم الصينية أو أي لغة أخرى إطلاقاً.' } : m);
   async function generate(messages, max = 200, onToken, opts = {}){
     if (R.policy && R.policy.llm === false) throw Object.assign(new Error('llm disabled'), { ar: R.policy.reason || 'النموذج اللغوي غير متاح على هذا الجهاز.' });
     if (NB() && R.backend !== 'browser' && !R.native.models.length) await nativeRefresh();
-    if (useNative()) { guard(); return generateNative(messages, max, onToken, opts.temperature || 0); }
+    if (useNative()) { guard(); const out = await generateNative(messages, max, onToken, opts.temperature || 0);
+      // Qwen models sometimes switch to Chinese mid-answer (seen once in 20 Arabic summaries with Qwen2.5-7B); retry once with an explicit rule.
+      if (!CJK.test(out) || opts.retried) return out;
+      return generate(withLangRule(messages), max, onToken, { ...opts, retried: true }); }
     const kind = await pipe('llm'), c = CATALOG[kind], t0 = performance.now(); guard();
     const msgs = c.noThink ? messages.map((m, i) => i === messages.length - 1 && m.role === 'user' ? { ...m, content: m.content + ' /no_think' } : m) : messages;
     const r = await call('generate', { kind, messages: msgs, max, rep: c.rep || 1.1 }, { onToken: m => { busy(`النموذج اللغوي يكتب… ${m.n} وحدة نصية`); const f = onToken || R.onToken; if (f) f(cleanGen(m.text)); } });
@@ -983,5 +988,5 @@
     runtime: { lookup, async spawn(mainFn){ if (!window.MB_AI_WORKER_SRC) await addScript('vendor/ai/worker-src.js');
       const u = URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', String(mainFn), ')();'], { type: 'text/javascript' })); return new Worker(u); } } };
   if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail(false).then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { NATIVE, NATIVE_PACKS, nativeInfo, pickNative, bm25, terms, TOOL_PROMPTS, words, wordDiff, applyHunks, parsePipeTable, inSource, parseDialect, parseQuestions, statsDigest, explainPrompt, numbersNotIn, themesPrompt, parseThemes, codePrompt, parseCodes, autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { CJK, withLangRule, NATIVE, NATIVE_PACKS, nativeInfo, pickNative, bm25, terms, TOOL_PROMPTS, words, wordDiff, applyHunks, parsePipeTable, inSource, parseDialect, parseQuestions, statsDigest, explainPrompt, numbersNotIn, themesPrompt, parseThemes, codePrompt, parseCodes, autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
 })();
