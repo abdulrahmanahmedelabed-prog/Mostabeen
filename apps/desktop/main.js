@@ -3,6 +3,8 @@ const { app, BrowserWindow, Menu, session, shell, dialog, screen, ipcMain, utili
 const path = require('path'), fs = require('fs');
 const { decide } = require('./net-policy');
 const AIM = require('./ai-models');
+// No background downloads by Chromium itself (component updates, spell-check dictionaries): the app stays offline.
+app.commandLine.appendSwitch('disable-component-update');
 if (process.env.MOSTABEEN_USERDATA) app.setPath('userData', process.env.MOSTABEEN_USERDATA); // automated tests only
 
 const PHONE = { width: 430, height: 900 }, WIDE = { width: 1280, height: 800 };
@@ -149,6 +151,7 @@ function menu(){
 }
 
 function netPolicy(ses){
+  try { ses.setSpellCheckerEnabled(false); ses.setSpellCheckerDictionaryDownloadURL('file:///nonexistent/'); } catch (e) {}
   ses.webRequest.onBeforeRequest((d, cb) => {
     const r = decide(d.url, d.resourceType);
     if (NETLOG && !/^(file|data|blob|devtools|chrome-extension|about):/i.test(d.url)) { try { fs.appendFileSync(NETLOG, JSON.stringify({ url: d.url, type: d.resourceType, allow: r.allow }) + '\n'); } catch (e) {} }

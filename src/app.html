@@ -465,7 +465,10 @@ const MB={api:{},quiet:false,
 // detection, quality, the pairwise scan, compliance and insights run off the main thread with the very same code and
 // give the same numbers. Module hooks (preprocess, onAnalyze, render) stay on the main thread. If a worker cannot start,
 // everything falls back to the synchronous path.
-const CORE_SRC=(()=>{ try{ const t=(document.currentScript&&document.currentScript.textContent)||'', i=t.indexOf('/*__CORE'+'_END__*/'); return i>0?t.slice(0,i):''; }catch(_){ return ''; } })();
+const CORE_SRC=(()=>{ try{ const t=(document.currentScript&&document.currentScript.textContent)||'', i=t.indexOf('/*__CORE'+'_END__*/'); if(i<=0) return '';
+  // pure modules whose table results the worker computes as well (their own code, evaluated after the core)
+  let mods=''; for(const f of ['63-integrity.js']){ const m='/* ---- module: '+f+' ---- */', a=t.indexOf(m); if(a<0) continue; let b=t.indexOf('/* ---- module: ',a+m.length); if(b<0) b=t.length; mods+='\n;try{'+t.slice(a,b)+'\n}catch(e){}\n'; }
+  return t.slice(0,i)+mods; }catch(_){ return ''; } })();
 const WSTUB="self.window=self;var document={documentElement:{},currentScript:null,addEventListener:function(){},querySelector:function(){return null},querySelectorAll:function(){return []},getElementById:function(){return null},createElement:function(){return {style:{},dataset:{},setAttribute:function(){},appendChild:function(){},getContext:function(){return null}}}};\n";
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
 // Timing marks of the last table load (for the benchmark in tools/bench): [[label, ms since the load started], …].
@@ -481,7 +484,8 @@ function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null;
     const cols=S.cols.map(c=>{ const o={...c}; o.raw=packStr(c.raw); if(c.num){ o.num=packNum(c.num); if(o.num instanceof Float64Array) tr.push(o.num.buffer); } o.famI=c.fam?FAM.indexOf(c.fam):-1; delete o.fam; return o; });
     const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(idx.has(x)) return {__col:idx.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x) o[k]=walk(x[k],d+1); return o; };
     const s={}; for(const k of ['n','name','sample','qi','rel','pop','pair','checks','title']) s[k]=S[k];
-    return {res:{cols,A:walk(A,0),S:s},tr}; }
+    let ig=null; try{ if(MB.api.integrity&&S.n>=5000) ig=walk(MB.api.integrity.table({S,A}),0); }catch(_){ ig=null; }
+    return {res:{cols,A:walk(A,0),S:s,ig},tr}; }
   // Starts the analysis of the parsed rows at once; it is used only when the module hooks leave the rows unchanged.
   function speculate(name){ spec=null; if(!name) return; try{ const rows=nonEmptyRows(cache); if(rows.length<3) return; S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,name,false); analyzeCore(); spec={name,sample:false,p:pack()}; }catch(_){ spec=null; } }
   self.onmessage=async e=>{ const m=e.data, id=m.id;
@@ -516,7 +520,7 @@ async function unpackTable(res){ const cols=res.cols;
     c.fam=c.famI>=0?FAM[c.famI]:null; delete c.famI; if(cols.length>4&&i%4===3) await yieldUI(); }
   const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } const p=Object.getPrototypeOf(x); if(p!==Object.prototype) return x;
     const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__col') return cols[x.__col]; for(const k of ks) x[k]=rev(x[k]); return x; };
-  return {cols,A:rev(res.A),S:rev(res.S)}; }
+  return {cols,A:rev(res.A),S:rev(res.S),ig:res.ig?rev(res.ig):null}; }
 // Parses a large CSV/XLSX file in a worker. Resolves to {rows, sheets?, sheet?, skipped, w} or null to use the main thread.
 async function parseInWorker(file,kind){ const w=pickWorker(); if(!w) return null; let src=null;
   if(kind==='xlsx'){ try{ await addScript('vendor/xlsx.src.js'); }catch(_){} src=window.MB_SRC&&window.MB_SRC.xlsx; if(!src) return null; }
@@ -531,7 +535,7 @@ async function analyzeInWorker(w,rows,name,sample,useCache,onTypes){ const key='
 MB.analyzeTableDataAsync=async function(rows,name){ let pre=null; MB.isolated(()=>{ pre=nonEmptyRows(preTable(rows,name)); });
   if(pre.length<3||W.off) return MB.analyzeTableData(rows,name);
   const w=pickWorker(); if(!w) return MB.analyzeTableData(rows,name);
-  try{ const u=await analyzeInWorker(w,pre,name,false,false); return {S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; }
+  try{ const u=await analyzeInWorker(w,pre,name,false,false); const snap={S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; if(u.ig) Object.defineProperty(snap,'integrity',{value:u.ig}); return snap; }
   catch(e){ console.warn('worker analysis, using the main thread',e); return MB.analyzeTableData(rows,name); } };
 function applyTable(u,keep){ tableState(keep); S.cols=u.cols; Object.assign(S,u.S); A=u.A; }
 // Async table load: module preprocess on the main thread, typing and analysis in a worker, then the module hooks and the render.
@@ -543,6 +547,7 @@ async function loadTableAsync(rows,name,sample,keep,w,cached){ mark('parsed'); b
   if(!u){ tableState(keep); tableCols(rows,name,sample); analyze(); return; }
   mark('analysed'); applyTable(u,keep); busy('جارٍ عرض النتائج…'); await yieldUI();
   for(const m of MODS){ if(!m.onAnalyze) continue; modCall(m,'onAnalyze'); mark('hook '+m.id); await yieldUI(); }
+  if(u.ig&&MB.api.integrity&&MB.api.integrity.seedTable) try{ MB.api.integrity.seedTable({S,A},u.ig); }catch(_){}
   render(); mark('rendered'); }
 // Module tabs go after the tab named in `after`; tabs without one (or whose anchor is missing) go last. The corpus view opens on its overview.
 function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]).slice(), mods=MODS.filter(m=>m.label&&m.render&&(m.mode||'table')===mode), tail=[];

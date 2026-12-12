@@ -410,6 +410,7 @@
   // Cached per analysis (same S.cols array, n and A object): the scorecard calls this on every render, and a full scan of 100,000 rows takes seconds.
   let tCache = null;
   function table(snap){ const s = snap && snap.S ? snap.S : (typeof S !== 'undefined' ? S : { cols: [], n: 0 }), a = snap && 'A' in snap ? snap.A : (typeof A !== 'undefined' ? A : null);
+    if (snap && snap.integrity && snap.integrity.flags) return snap.integrity;   // computed by the analysis worker for this very snapshot
     if (tCache && tCache.cols === s.cols && tCache.n === s.n && tCache.a === a && a) return tCache.res;
     const res = tableScan(s.cols || [], s.n || 0); tCache = { cols: s.cols, n: s.n, a, res }; return res; }
 
@@ -452,6 +453,8 @@
       click(t){ if (t.id === 'dintegrity-json'){ saveJSON('integrity-document.json', dRes || docSync({ D })); return true; } },
       report(){ return repSection(dRes || (D ? docSync({ D }) : null)); } });
   }
-  if (typeof MB !== 'undefined') MB.api.integrity = { table, doc, docAsync, image, corpus, NOTE };
+  // The core's analysis worker computes table(snap) next to the analysis and hands the result over (same code, same numbers).
+  function seedTable(snap, res){ if (!snap || !snap.S || !res) return; tCache = { cols: snap.S.cols, n: snap.S.n, a: snap.A, res }; tKey = snap.A; tRes = res; }
+  if (typeof MB !== 'undefined') MB.api.integrity = { seedTable, table, doc, docAsync, image, corpus, NOTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = { table, digits, benford1, benford2, lastDigit, heaping, holm, modZ, mahal, nearDupClusters, nearDupPlain, zigzag, tableScan, textScan, numericScan, pdfScan, ooxmlScan, docAsync, doc, image, corpus, parseStamp, pdfStr, B1, B2 };
 })();
