@@ -52,7 +52,21 @@
     for (let a = 0; a < k; a++) for (let b = 0; b < a; b++) C[a][b] = C[b][a]; const I = invert(C); if (!I) return null;
     return { mu, sd: C.map((r, j) => Math.sqrt(r[j])), d2: M.map(r => { const d = r.map((x, j) => x - mu[j]); let s = 0; for (let a = 0; a < k; a++){ let t = 0; for (let b = 0; b < k; b++) t += I[a][b] * d[b]; s += d[a] * t; } return s; }) }; }
   // Clusters of rows whose vectors differ in at most one position: masked keys make this O(n·k) instead of O(n²).
-  function nearDupClusters(V){ const n = V.length, par = Array.from({ length: n }, (_, i) => i), find = i => { while (par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
+  // Each value is first coded as one character per column (an injective code), so the k "all but one" keys per row are
+  // short strings: same partition as joining the raw values, several times faster on 100k rows.
+  function encodeRows(V){ const dict = [], out = new Array(V.length);
+    for (let i = 0; i < V.length; i++){ const v = V[i]; if (!v){ out[i] = null; continue; } let s = '';
+      for (let j = 0; j < v.length; j++){ const d = dict[j] || (dict[j] = new Map()); let c = d.get(v[j]); if (c === undefined){ if (d.size >= 0xD000) return null; c = String.fromCharCode(0x100 + d.size); d.set(v[j], c); } s += c; }
+      out[i] = s; } return out; }
+  function nearDupClusters(V){ const E = encodeRows(V); if (E) return nearDupEnc(V, E); return nearDupPlain(V); }
+  function nearDupEnc(V, E){ const n = V.length, par = Array.from({ length: n }, (_, i) => i), find = i => { while (par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
+    const seen = new Map(), join = (key, i) => { const j = seen.get(key); if (j == null) seen.set(key, i); else par[find(i)] = find(j); };
+    const exactPair = new Map(); let exact = 0;
+    E.forEach((s, i) => { if (s == null) return; if (exactPair.has(s)) exact++; else exactPair.set(s, i); join('F' + s, i);
+      for (let j = 0; j < s.length; j++) join(j + ':' + s.slice(0, j) + '*' + s.slice(j + 1), i); });
+    const g = new Map(); E.forEach((s, i) => { if (s == null) return; const r = find(i); if (!g.has(r)) g.set(r, []); g.get(r).push(i); });
+    return { exact, clusters: [...g.values()].filter(c => c.length > 1).sort((a, b) => b.length - a.length) }; }
+  function nearDupPlain(V){ const n = V.length, par = Array.from({ length: n }, (_, i) => i), find = i => { while (par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
     const seen = new Map(), join = (key, i) => { const j = seen.get(key); if (j == null) seen.set(key, i); else par[find(i)] = find(j); };
     const exactPair = new Map(); let exact = 0;
     V.forEach((v, i) => { if (!v) return; const full = v.join('\u0001'); if (exactPair.has(full)) exact++; else exactPair.set(full, i); join('F' + full, i);
@@ -381,7 +395,7 @@
     // copied passages: shared 25-word shingles, merged into runs
     const idx = new Map(); docs.forEach((d, di) => { for (let i = 0; i + 25 <= d.words.length; i++){ const h = h32(d.words.slice(i, i + 25).join(' ')); let e = idx.get(h); if (!e){ e = []; idx.set(h, e); } if (e.length < 20 && !(e.length && e[e.length - 1][0] === di)) e.push([di, i]); } });
     const pairRuns = new Map(); idx.forEach(e => { if (e.length < 2) return; for (let x = 0; x < e.length; x++) for (let y = x + 1; y < e.length; y++){ const k = e[x][0] + ':' + e[y][0]; if (!pairRuns.has(k)) pairRuns.set(k, []); pairRuns.get(k).push([e[x][1], e[y][1]]); } });
-    const passages = []; pairRuns.forEach((ps, k) => { const [a, b] = k.split(':').map(Number); if (near.some(p => p.a === label(docs[a].it) && p.b === label(docs[b].it))) return; ps.sort((x, y) => x[0] - y[0]); let run = null; const runs = [];
+    const passages = [], nearSet = new Set(near.map(p => p.a + '\u0001' + p.b)); pairRuns.forEach((ps, k) => { const [a, b] = k.split(':').map(Number); if (nearSet.has(label(docs[a].it) + '\u0001' + label(docs[b].it))) return; ps.sort((x, y) => x[0] - y[0]); let run = null; const runs = [];
       ps.forEach(([i, j]) => { if (run && i <= run.i1 + 1 && j - i === run.off){ run.i1 = i; } else { run = { i0: i, i1: i, j0: j, off: j - i }; runs.push(run); } });
       runs.forEach(r => passages.push({ a: label(docs[a].it), b: label(docs[b].it), atA: `الكلمة ${r.i0 + 1}`, atB: `الكلمة ${r.j0 + 1}`, words: r.i1 - r.i0 + 25, excerpt: docs[a].words.slice(r.i0, r.i0 + 20).join(' ') })); });
     passages.sort((x, y) => y.words - x.words);
@@ -396,6 +410,7 @@
   // Cached per analysis (same S.cols array, n and A object): the scorecard calls this on every render, and a full scan of 100,000 rows takes seconds.
   let tCache = null;
   function table(snap){ const s = snap && snap.S ? snap.S : (typeof S !== 'undefined' ? S : { cols: [], n: 0 }), a = snap && 'A' in snap ? snap.A : (typeof A !== 'undefined' ? A : null);
+    if (snap && snap.integrity && snap.integrity.flags) return snap.integrity;   // computed by the analysis worker for this very snapshot
     if (tCache && tCache.cols === s.cols && tCache.n === s.n && tCache.a === a && a) return tCache.res;
     const res = tableScan(s.cols || [], s.n || 0); tCache = { cols: s.cols, n: s.n, a, res }; return res; }
 
@@ -438,6 +453,8 @@
       click(t){ if (t.id === 'dintegrity-json'){ saveJSON('integrity-document.json', dRes || docSync({ D })); return true; } },
       report(){ return repSection(dRes || (D ? docSync({ D }) : null)); } });
   }
-  if (typeof MB !== 'undefined') MB.api.integrity = { table, doc, docAsync, image, corpus, NOTE };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { table, digits, benford1, benford2, lastDigit, heaping, holm, modZ, mahal, nearDupClusters, zigzag, tableScan, textScan, numericScan, pdfScan, ooxmlScan, docAsync, doc, image, corpus, parseStamp, pdfStr, B1, B2 };
+  // The core's analysis worker computes table(snap) next to the analysis and hands the result over (same code, same numbers).
+  function seedTable(snap, res){ if (!snap || !snap.S || !res) return; tCache = { cols: snap.S.cols, n: snap.S.n, a: snap.A, res }; tKey = snap.A; tRes = res; }
+  if (typeof MB !== 'undefined') MB.api.integrity = { seedTable, table, doc, docAsync, image, corpus, NOTE };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { table, digits, benford1, benford2, lastDigit, heaping, holm, modZ, mahal, nearDupClusters, nearDupPlain, zigzag, tableScan, textScan, numericScan, pdfScan, ooxmlScan, docAsync, doc, image, corpus, parseStamp, pdfStr, B1, B2 };
 })();

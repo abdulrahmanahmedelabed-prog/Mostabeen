@@ -1,0 +1,372 @@
+// الواجهة المبسّطة (shell): a phone-app style layer used on phone, desktop and browser alike.
+// Simple mode (default): a start screen, a three-step flow (choose files → analysing → result) and a bottom navigation bar.
+// Expert mode («وضع الخبير»): the original header and tab rail, unchanged, behind the same bottom bar.
+// It recomputes nothing: the result screen reads MB.api.overview.model() (score, integrity, insights, plan) or A.ins / DA.ins.
+(function(){
+  /* ================= pure helpers (tested in tests/shell.test.js) ================= */
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Glossary: expert phrase → plain Arabic. Longer phrases first so they win over their parts.
+  const GLOSSARY = [
+    ['فروق ذات دلالة إحصائية', 'فروق حقيقية وليست صدفة'], ['فروق دالة إحصائياً', 'فروق حقيقية وليست صدفة'], ['فروق دالة إحصائيا', 'فروق حقيقية وليست صدفة'],
+    ['غير دالة إحصائياً', 'قد تكون صدفة'], ['غير دال إحصائياً', 'قد يكون صدفة'], ['ذات دلالة إحصائية', 'حقيقية وليست صدفة'],
+    ['دالة إحصائياً', 'حقيقية وليست صدفة'], ['دال إحصائياً', 'حقيقي وليس صدفة'], ['دالة إحصائيا', 'حقيقية وليست صدفة'],
+    ['معامل ألفا كرونباخ', 'مقياس اتساق الأسئلة'], ['ألفا كرونباخ', 'مقياس اتساق الأسئلة'], ['الاتساق الداخلي', 'ترابط الأسئلة فيما بينها'],
+    ['الانحراف المعياري', 'مدى تفاوت الإجابات'], ['المتوسط الحسابي', 'المتوسط'], ['حجم الأثر', 'حجم الفرق الفعلي'],
+    ['القيم المفقودة', 'الإجابات الناقصة'], ['قيم مفقودة', 'إجابات ناقصة'], ['القيم المتطرفة', 'القيم غير المعتادة'], ['قيم متطرفة', 'قيم غير معتادة'],
+    ['القيم الشاذة', 'القيم غير المعتادة'], ['قيم شاذة', 'قيم غير معتادة'], ['معامل الارتباط', 'قوة العلاقة'], ['ارتباط قوي', 'علاقة قوية'], ['ارتباط ضعيف', 'علاقة ضعيفة'],
+    ['التصحيح للمقارنات المتعددة', 'الاحتياط من كثرة المقارنات'], ['المقارنات المتعددة', 'كثرة المقارنات'], ['مستوى الدلالة', 'حدّ الثقة'],
+    ['البيانات الشخصية', 'معلومات تكشف هوية الأشخاص'], ['إخفاء الهوية', 'حذف ما يكشف الهوية'], ['التوزيع الطبيعي', 'التوزيع المعتاد'],
+    ['صافي نقاط الترويج', 'استعداد الناس للتوصية'], ['حجم العينة', 'عدد المشاركين'], ['هامش الخطأ', 'مقدار عدم الدقة المتوقع'],
+    ['انحياز', 'ميل غير متوازن'], ['التحيز', 'الميل غير المتوازن'], ['الثبات', 'اتساق الإجابات'], ['الوسيط', 'القيمة الوسطى'], ['التباين', 'التفاوت'],
+  ];
+  // Short explanations behind «ماذا يعني هذا؟».
+  const TIPS = {
+    grade: 'تقدير آلي من 100 يجمع جودة الملف واكتماله وسلامته. ليس حكماً على صحة المحتوى، بل مؤشر يساعدك على ترتيب ما تعالجه أولاً.',
+    strengths: 'أمور قاسها البرنامج ووجدها في مستوى جيد. لا تحتاج تدخلاً الآن.',
+    problems: 'أمور تقلّل الثقة في النتيجة أو الملف، مرتبة من الأخطر. كل مشكلة معها كلمة تبيّن خطورتها.',
+    actions: 'خطوات عملية مقترحة مأخوذة من كل أقسام التحليل بعد دمج المتكرر منها، الأهم أولاً.',
+    dup: 'ملفات محتواها متطابق أو متقارب جداً بحسب بصمتها ونصها. لا يكشف الترجمة أو إعادة الصياغة.',
+    expert: 'وضع الخبير يعرض كل الأقسام والجداول والأرقام الإحصائية كما هي. الوضع المبسّط يعرض الخلاصة فقط.',
+  };
+  function simplify(text, expert){
+    let s = String(text == null ? '' : text); if (expert) return s;
+    for (const [a, b] of GLOSSARY) if (s.indexOf(a) >= 0) s = s.split(a).join(b);
+    return stripStats(s);
+  }
+  // Remove statistical notation (p = .03, r = 0.41, α = .82, χ² …) that a non-specialist cannot read.
+  function stripStats(s){
+    return String(s == null ? '' : s)
+      .replace(/[(\[]\s*[^()\[\]]*?(?:\bp\b|\br\b|α|ρ|η²|ε²|χ²|\bd\b|\bV\b|\bF\b|\bt\b|\bH\b|\bn\b)\s*[=<>≤≥][^()\[\]]*[)\]]/g, '')
+      .replace(/(?:\bp\b|\br\b|α|ρ|η²|ε²|χ²|\bF\b|\bH\b)\s*[=<>≤≥]\s*[‎−\-]?(?:\d*\.)?\d+(?:[.,]\d+)?/g, '')
+      .replace(/\(\s*[،,;؛]?\s*\)/g, '').replace(/\s+([،,.؛:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  }
+  // Traffic light for a grade letter or a 1-5 severity; always returns an icon name and a word, never colour alone.
+  function light(x){
+    if (typeof x === 'string'){ const g = x.toUpperCase(); return g === 'A' || g === 'B' ? { c: 'good', w: 'جيد', i: 'ok' } : g === 'C' ? { c: 'warn', w: 'يحتاج انتباهاً', i: 'warn' } : { c: 'bad', w: 'يحتاج تدخلاً', i: 'bad' }; }
+    const n = Math.round(+x || 1); return n >= 4 ? { c: 'bad', w: 'مهم جداً', i: 'bad' } : n === 3 ? { c: 'warn', w: 'مهم', i: 'warn' } : { c: 'low', w: 'بسيط', i: 'info' };
+  }
+  // Rough time estimate (seconds) from the picked files: size and kind. Shown as «حوالي …»; it is a guess, not a promise.
+  function estimate(files){
+    let s = 1.5; (files || []).forEach(f => { const n = String(f && f.name || '').toLowerCase(), mb = (+f.size || 0) / 1e6;
+      s += 0.3 + mb * (/\.(pdf|pptx|docx)$/.test(n) ? 1.2 : /\.(jpe?g|png|webp|gif|bmp|tiff?)$/.test(n) ? 0.6 : /\.zip$/.test(n) ? 1.5 : 0.8); });
+    return Math.max(2, Math.round(s));
+  }
+  function timeText(sec){ sec = Math.max(1, Math.round(sec)); if (sec < 60) return sec <= 10 ? 'بضع ثوانٍ' : 'أقل من دقيقة'; const m = Math.round(sec / 60); return m <= 1 ? 'حوالي دقيقة' : m === 2 ? 'حوالي دقيقتين' : m <= 10 ? `حوالي ${m} دقائق` : `حوالي ${m} دقيقة`; }
+  // Which of the four progress steps a core / corpus status message belongs to (0-based).
+  function stepOf(msg){ const m = String(msg || '');
+    if (/تجميع|الملخص|إعداد|التقرير/.test(m)) return 2; if (/تحليل|تهيئة|أنواع|فحص|التعرّف/.test(m)) return 1; if (/قراءة|فك|استخراج/.test(m)) return 0; return -1; }
+  // The tab to open for a purpose in a mode, among the tabs that exist.
+  const WANT = { ai: { table: ['ai'], doc: ['aid'], corpus: ['aic'] }, check: { table: ['audit-t'], doc: ['audit'], corpus: ['audit-c'] },
+    survey: { table: ['collect'], doc: ['qgen'], corpus: ['qgenc'] }, report: { table: ['rep'], doc: ['drep'], corpus: ['creport'] }, dup: { table: [], doc: [], corpus: ['cdup'] },
+    files: { table: ['data'], doc: ['dstruct'], corpus: ['files'] } };
+  function pickTab(purpose, mode, tabIds){ const l = (WANT[purpose] || {})[mode || 'table'] || []; return l.find(id => (tabIds || []).includes(id)) || ''; }
+
+  /* ================= icons (inline SVG, decorative: aria-hidden) ================= */
+  const P = {
+    files: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', folder: 'M3 6h6l2 2h10v11H3z', check: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
+    survey: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5', web: 'M3 5h18v14H3zM3 9h18M6 7h.01M9 7h.01', sample: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3',
+    home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', result: 'M4 20V10M10 20V4M16 20v-7M22 20H2', report: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3', more: 'M5 12h.01M12 12h.01M19 12h.01',
+    ok: 'M20 6L9 17l-5-5', warn: 'M12 3l10 18H2zM12 10v5M12 18h.01', bad: 'M6 6l12 12M18 6L6 18', info: 'M12 8h.01M11 12h1v5h1', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+    todo: 'M5 12h14M13 6l6 6-6 6', back: 'M9 6l6 6-6 6', download: 'M12 3v12M7 10l5 5 5-5M4 20h16', ask: 'M4 5h16v11H9l-5 4zM9 9h6M9 12h4', upload: 'M12 20V8M7 13l5-5 5 5M4 4h16',
+    expert: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4', sun: 'M12 4V2M12 22v-2M4 12H2M22 12h-2M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z', dup: 'M8 8h12v12H8zM4 4h12v4M4 4v12h4',
+  };
+  const ico = (k, cls) => `<svg class="sh-ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${P[k] || P.info}"/>${k === 'info' ? '<circle cx="12" cy="12" r="9"/>' : ''}</svg>`;
+
+  /* ================= state ================= */
+  const LS = 'mostabeen.shell.mode', LT = 'mostabeen.theme';
+  const store = { get(k){ try { return localStorage.getItem(k); } catch (_){ return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch (_){ } } };
+  let mode = 'simple', screen = 'home', detail = '', prev = 'home', job = null, tipOpen = '', root = null, mounted = false, deb = 0, pollT = 0, renders = 0;
+  const hasDoc = () => typeof document !== 'undefined' && document.body;
+  const tabIds = () => (typeof TABS !== 'undefined' ? TABS.map(t => t[0]) : []);
+  const curMode = () => (typeof S !== 'undefined' && S.mode) || 'table';
+  const safe = fn => { try { return fn(); } catch (e) { console.error('shell', e); return null; } };
+
+  /* ================= styles ================= */
+  const CSS = `
+  html.sh-on body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  html.sh-on .wrap{display:none}
+  html.sh-on[data-sh-show="wrap"] .wrap{display:flex}
+  html.sh-on[data-sh-mode="simple"][data-sh-show="wrap"] .wrap>header.top,html.sh-on[data-sh-mode="simple"][data-sh-show="wrap"] nav.tabs,html.sh-on[data-sh-mode="simple"][data-sh-show="wrap"] #corpus-strip{display:none}
+  html.sh-on[data-sh-show="wrap"] #sh-main{display:none}
+  html.sh-on #toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  #sh-root{direction:rtl;font-family:var(--body);color:var(--ink)}
+  .sh-bar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;min-height:56px;padding:6px max(16px,env(safe-area-inset-left,0px))}
+  .sh-bar h1{font-size:1.1rem;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sh-bar .sh-brand{font-family:var(--display);color:var(--accent);font-size:1.25rem;font-weight:700}
+  .sh-ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .sh-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;padding:10px 18px;border-radius:12px;font-size:1rem}
+  .sh-btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .sh-icon{min-width:48px;min-height:48px;padding:8px;border-radius:50%;border:0;background:none;color:var(--ink)}
+  #sh-main{max-width:1440px;margin-inline:auto;padding:18px max(16px,env(safe-area-inset-left,0px)) 24px;display:flex;flex-direction:column;gap:18px}
+  .sh-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+  .sh-lead{font-size:1.05rem;color:var(--ink2)}
+  .sh-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+  .sh-choice{display:flex;align-items:center;gap:14px;text-align:start;min-height:84px;padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+  .sh-choice:hover{border-color:var(--accent)}
+  .sh-choice .sh-ic{width:34px;height:34px;color:var(--accent)}
+  .sh-choice b{display:block;font-size:1.08rem;font-family:var(--display);font-weight:600}
+  .sh-choice small{display:block;color:var(--muted);font-size:.86rem;font-weight:400}
+  .sh-choice.big{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)} .sh-choice.big .sh-ic,.sh-choice.big small{color:var(--accent-ink)}
+  .sh-sub{display:flex;flex-wrap:wrap;gap:10px}
+  .sh-drop{position:fixed;inset:0;z-index:80;background:color-mix(in srgb,var(--accent) 22%,transparent);display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .sh-drop div{background:var(--surface);border:3px dashed var(--accent);border-radius:20px;padding:32px 40px;font-size:1.3rem;font-family:var(--display);display:flex;gap:12px;align-items:center}
+  .sh-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+  .sh-steps li{display:flex;gap:12px;align-items:center;min-height:44px;color:var(--muted)}
+  .sh-steps li .dot{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none;font-family:var(--mono)}
+  .sh-steps li.now{color:var(--ink);font-weight:600} .sh-steps li.now .dot{border-color:var(--accent);color:var(--accent)}
+  .sh-steps li.done{color:var(--ink2)} .sh-steps li.done .dot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .sh-meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden} .sh-meter div{height:100%;background:var(--accent);transition:width .3s}
+  .sh-flow{display:flex;gap:8px;flex-wrap:wrap;font-size:.9rem;color:var(--muted)} .sh-flow span{display:inline-flex;align-items:center;gap:6px} .sh-flow b{color:var(--accent)}
+  .sh-res{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
+  .sh-grade{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .sh-ring{width:120px;height:120px;border-radius:50%;border:8px solid var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;font-family:var(--display)}
+  .sh-ring b{font-size:2.6rem;line-height:1} .sh-ring span{font-family:var(--mono);font-size:.95rem;direction:ltr}
+  .sh-good .sh-ring{border-color:var(--good)} .sh-warn .sh-ring{border-color:var(--warn)} .sh-bad .sh-ring{border-color:var(--crit)}
+  .sh-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-weight:600;font-size:.92rem;border:2px solid currentColor}
+  .sh-tag .sh-ic{width:18px;height:18px}
+  .sh-tag.good{color:var(--good-ink)} .sh-tag.warn{color:#8a5a00} .sh-tag.bad{color:var(--crit)} .sh-tag.low{color:var(--ink2)}
+  :root[data-theme="dark"] .sh-tag.warn{color:var(--warn)}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sh-tag.warn{color:var(--warn)} }
+  .sh-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
+  .sh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+  .sh-list li{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start;overflow-wrap:anywhere}
+  .sh-list li>.sh-ic{margin-top:2px} .sh-list li .sh-tag{grid-column:2;justify-self:start;font-size:.8rem;padding:1px 9px}
+  .sh-list li small{grid-column:2;color:var(--muted)}
+  .sh-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .sh-h h2{font-size:1.12rem}
+  .sh-h .sh-ic{color:var(--accent)}
+  .sh-st .sh-ic.k{color:var(--good-ink)} .sh-pb .sh-ic.k{color:var(--crit)} .sh-ac .sh-ic.k{color:var(--accent)}
+  .sh-tip{border:0;background:none;color:var(--accent);text-decoration:underline;padding:6px 4px;min-height:44px;font-size:.88rem;cursor:pointer}
+  .sh-tipbox{background:var(--accent-soft);border-radius:10px;padding:10px 12px;font-size:.92rem}
+  .sh-nav{position:fixed;bottom:0;inset-inline:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .sh-nav ul{list-style:none;margin:0 auto;padding:0;display:flex;max-width:760px}
+  .sh-nav li{flex:1}
+  .sh-nav button{width:100%;min-height:64px;border:0;border-radius:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:.8rem;color:var(--ink2);padding:6px 2px}
+  .sh-nav button[aria-current="page"]{color:var(--accent);font-weight:700}
+  .sh-nav button[aria-current="page"] .sh-ic{stroke-width:2.6}
+  .sh-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;width:100%;text-align:start;border-radius:12px;padding:10px 14px}
+  .sh-switch i{width:52px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:none}
+  .sh-switch i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:var(--surface);transition:inset-inline-start .2s}
+  .sh-switch[aria-checked="true"] i{background:var(--accent)} .sh-switch[aria-checked="true"] i::after{inset-inline-start:25px}
+  .sh-rows{display:flex;flex-direction:column;gap:10px}
+  .sh-rows>button{justify-content:flex-start;width:100%}
+  .sh-file{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  .sh-file small{color:var(--muted)}
+  .sh-gloss dt{font-weight:600} .sh-gloss dd{margin:0 0 8px;color:var(--ink2)}
+  .sh-note{font-size:.88rem;color:var(--muted)}
+  .sh-sample{background:var(--mark);color:#10282b;border-radius:10px;padding:8px 14px;font-size:.92rem}
+  @media (min-width:900px){
+    #sh-main{padding-inline:32px}
+    .sh-res{grid-template-columns:minmax(320px,400px) 1fr}
+    .sh-res>.sh-side{position:sticky;top:76px}
+    .sh-choices{grid-template-columns:repeat(3,1fr)}
+    .sh-choice.big{grid-column:1/-1;min-height:110px}
+    .sh-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  }
+  @media (min-width:1500px){ .sh-cards{grid-template-columns:repeat(3,1fr)} }
+  @media print{ .sh-nav,.sh-bar,.sh-drop{display:none!important} html.sh-on body{padding:0} }`;
+
+  /* ================= views ================= */
+  const tipBtn = k => `<button type="button" class="sh-tip" id="shell-tip-${k}" data-shell-tip="${k}" aria-expanded="${tipOpen === k}" aria-controls="shell-tipbox-${k}">ماذا يعني هذا؟</button>`;
+  const tipBox = k => tipOpen === k ? `<p class="sh-tipbox" id="shell-tipbox-${k}" role="note">${E(TIPS[k])}</p>` : '';
+  const TITLES = { home: 'الرئيسية', progress: 'جارٍ التحليل', result: 'النتيجة', files: 'الملفات', reports: 'التقارير', more: 'المزيد', detail: 'التفاصيل' };
+  function flow(n){ const L = ['اختر الملفات', 'جارٍ التحليل', 'النتيجة']; return `<p class="sh-flow" aria-label="خطوات الاستخدام">${L.map((t, i) => `<span${i === n ? ' aria-current="step"' : ''}>${i === n ? `<b>${i + 1}. ${t}</b>` : `${i + 1}. ${t}`}</span>`).join('<span aria-hidden="true">←</span>')}</p>`; }
+  function vHome(){
+    const C = [['files', 'files', 'حلّل ملفاً أو أكثر', 'استبانة، جدول Excel، Word، PDF، صور أو ملف ZIP', true], ['folder', 'folder', 'حلّل مجلداً كاملاً', 'كل ملفات المجلد معاً، مع كشف المكرر'],
+      ['check', 'check', 'قائمة فحص', 'دقّق بنوداً ومتطلبات (مالية، موارد بشرية…) وصدّرها'], ['survey', 'survey', 'أنشئ استبانة', 'صمّم أسئلة واجمع الإجابات'],
+      ['web', 'web', 'حلّل صفحة محفوظة', 'ملف HTML حفظته من المتصفح'], ['sample', 'sample', 'تجربة بملفات نموذجية', 'شاهد كيف تبدو النتيجة دون ملفاتك']];
+    return `${flow(0)}<div class="sh-card"><h2>ماذا تريد أن تفعل؟</h2><p class="sh-lead">اختر، أو اسحب ملفاتك وأفلتها في أي مكان من الشاشة. كل التحليل يجري على جهازك ولا يُرسل شيء.</p>
+      <div class="sh-choices">${C.map(([k, ic, t, s, big]) => `<button type="button" class="sh-choice${big ? ' big' : ''}" id="shell-go-${k}" data-shell-go="${k}">${ico(ic)}<span><b>${t}</b><small>${s}</small></span></button>`).join('')}</div></div>
+      ${haveResult() ? `<div class="sh-card"><div class="sh-h">${ico('result')}<h2>آخر نتيجة</h2></div><p>${E(currentName())}</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-open-result">اعرض النتيجة</button></div></div>` : ''}`;
+  }
+  const STEPS = ['قراءة الملفات', 'فهم البنية وأنواع البيانات', 'الحساب والفحوص', 'إعداد النتيجة'];
+  function vProgress(){
+    const j = job || { step: 0, est: 5, t0: Date.now(), msg: '' }, el = (Date.now() - j.t0) / 1000, left = Math.max(1, j.est - el);
+    const pct = j.frac != null ? j.frac : Math.min(.95, el / Math.max(1, j.est));
+    return `${flow(1)}<div class="sh-card" role="status" aria-live="polite" aria-busy="true"><h2>جارٍ تحليل ${j.count > 1 ? `${j.count} ملفات` : 'ملفك'}…</h2>
+      <p class="sh-lead">الوقت المتوقع: ${timeText(j.est)}${el > 2 ? ` · المتبقي ${timeText(left)} تقريباً` : ''}</p>
+      <div class="sh-meter" role="progressbar" aria-label="نسبة التقدم" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(100 * pct)}"><div style="width:${Math.round(100 * pct)}%"></div></div>
+      <ol class="sh-steps">${STEPS.map((t, i) => `<li class="${i < j.step ? 'done' : i === j.step ? 'now' : ''}"><span class="dot">${i < j.step ? ico('ok') : i + 1}</span><span>${t}${i < j.step ? '<span class="sh-note"> — تمّ</span>' : ''}</span></li>`).join('')}</ol>
+      ${j.msg ? `<p class="sh-note">${E(j.msg)}</p>` : ''}
+      <p class="sh-note">التقدير تقريبي ويعتمد على حجم الملفات وسرعة الجهاز. يمكنك متابعة العمل بعد ظهور النتيجة.</p>
+      ${document.getElementById('corpus-cancel') ? '<div class="sh-sub"><button type="button" class="sh-btn" id="shell-cancel">ألغِ التحليل</button></div>' : ''}</div>`;
+  }
+  function haveResult(){ return curMode() === 'corpus' ? !!(typeof S !== 'undefined' && S.corpus) : curMode() === 'doc' ? !!(typeof D !== 'undefined' && D) : !!(typeof S !== 'undefined' && S.n); }
+  function isSample(){ const m = curMode(); return m === 'corpus' ? !!(S.corpus && S.corpus.sample) : m === 'doc' ? !!(typeof D !== 'undefined' && D && D.sample) : !!S.sample; }
+  function currentName(){ const m = curMode(); return m === 'corpus' ? `مجموعة من ${(S.corpus && S.corpus.items || []).length} ملف` : m === 'doc' ? (D && D.name) || 'مستند' : (S.title || S.name || 'جدول') + ` · ${S.n} صف`; }
+  function model(){
+    const ov = MB.api.overview; if (ov && ov.model){ const m = safe(() => ov.model()); if (m) return m; }
+    const I = (curMode() === 'doc' ? (typeof DA !== 'undefined' && DA && DA.ins) : (typeof A !== 'undefined' && A && A.ins)) || {};
+    return { grade: null, strengths: (I.st || []).map(x => ({ t: x.t, e: x.e, degree: 3 })), weaknesses: (I.wk || []).concat(I.df || []).map(x => ({ t: x.t, e: x.e, severity: 3 })),
+      plan: (I.ac || []).map((x, i) => ({ t: x.t, e: x.e, severity: i < 3 ? 4 : 3 })), flags: [], mode: curMode() };
+  }
+  function items(arr, kind, n, empty){
+    const ex = mode === 'expert';
+    if (!arr || !arr.length) return `<p class="sh-note">${empty}</p>`;
+    return `<ul class="sh-list">${arr.slice(0, n).map(x => { const L = kind === 'st' ? { c: 'good', w: 'نقطة قوة', i: 'ok' } : light(x.severity);
+      const icon = kind === 'st' ? 'ok' : kind === 'ac' ? 'todo' : L.i;
+      return `<li>${ico(icon, 'k')}<span>${E(simplify(x.t, ex))}</span>${kind === 'st' ? '' : `<span class="sh-tag ${L.c}">${ico(L.i)}${L.w}</span>`}${ex && x.e ? `<small>${E(x.e)}</small>` : ''}</li>`; }).join('')}</ul>`;
+  }
+  function vResult(){
+    if (!haveResult()) return `${flow(2)}<div class="sh-card"><h2>لا نتيجة بعد</h2><p>اختر ملفاً من الرئيسية لتظهر نتيجته هنا.</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-home2">${ico('home')}الرئيسية</button></div></div>`;
+    const m = model(), g = m.grade, L = g ? light(g.g) : null, md = curMode();
+    const dups = (m.flags || []).filter(x => x.category === 'duplication'), dupTab = pickTab('dup', md, tabIds()), aiTab = pickTab('ai', md, tabIds());
+    const gradeCard = `<div class="sh-card ${L ? 'sh-' + L.c : ''}" id="shell-grade"><div class="sh-grade"><div class="sh-ring" role="img" aria-label="${g ? `التقدير ${E(g.g)}، ${g.score} من 100` : 'لا تقدير'}"><b>${g ? E(g.g) : '—'}</b><span>${g ? `${g.score}/100` : ''}</span></div>
+      <div><h2 tabindex="-1" id="shell-result-h">${g ? 'التقدير العام' : 'النتيجة'}</h2>${L ? `<p><span class="sh-tag ${L.c}">${ico(L.i)}${E(g.label || L.w)}</span></p>` : ''}
+      <p>${g ? E(String(g.text || '').replace(/^[^:]{1,12}:\s*/, '')) : 'لا يتوفر تقدير عام في هذه النسخة؛ نعرض أبرز ما وجده التحليل.'}</p></div></div>
+      <p class="sh-note">${E(currentName())}</p>${tipBtn('grade')}${tipBox('grade')}
+      ${dups.length ? `<p><span class="sh-tag warn">${ico('dup')}${md === 'corpus' ? 'رُصدت ملفات مكررة أو متقاربة' : md === 'doc' ? 'رُصد محتوى مكرر' : 'رُصدت إجابات أو صفوف مكررة'} (${dups.length})</span></p>${md === 'corpus' ? `<ul class="sh-list" id="shell-dup-list">${dups.slice(0, 3).map(x => `<li>${ico('dup', 'k')}<span>${E(x.e || x.t)}</span></li>`).join('')}</ul>` : ''}${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}اعرض الملفات المكررة</button>` : ''}${tipBtn('dup')}${tipBox('dup')}` : (md === 'corpus' ? '<p class="sh-note">لم تُرصد ملفات مكررة.</p>' : '')}
+      <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}نزّل التقرير</button>${aiTab ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-tab="${aiTab}">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
+      <p class="sh-note">التقرير ملف HTML يُفتح في المتصفح أو Word، ويُطبع PDF من قائمة الطباعة.</p></div>`;
+    const card = (cls, ic, t, tip, body) => `<div class="sh-card ${cls}"><div class="sh-h">${ico(ic)}<h2>${t}</h2></div>${body}${tipBtn(tip)}${tipBox(tip)}</div>`;
+    return `${flow(2)}${isSample() ? `<p class="sh-sample" role="note">هذه نتيجة ${md === 'corpus' ? 'ملفات تجريبية' : md === 'doc' ? 'مستند تجريبي' : 'بيانات تجريبية مولّدة آلياً'} للتوضيح فقط. اختر ملفاتك من الرئيسية لتحليلها.</p>` : ''}
+      <div class="sh-res"><div class="sh-side">${gradeCard}</div><div class="sh-cards">
+      ${card('sh-st', 'star', 'أبرز نقاط القوة', 'strengths', items(m.strengths, 'st', 3, 'لم يُرصد ما يبلغ مستوى القوة.'))}
+      ${card('sh-pb', 'warn', 'أهم المشكلات', 'problems', items(m.weaknesses, 'pb', 3, 'لم تُرصد مشكلات بارزة. هذا لا يثبت خلوّ الملف منها.'))}
+      ${card('sh-ac', 'todo', 'ماذا تفعل الآن', 'actions', items(m.plan, 'ac', 3, 'لا خطوات مقترحة.'))}
+      </div></div>
+      <div class="sh-card"><p class="sh-note">هذه خلاصة مبسّطة. للتفاصيل الكاملة والأرقام: «المزيد» ← «وضع الخبير».</p><div class="sh-sub"><button type="button" class="sh-btn" id="shell-to-expert">${ico('expert')}اعرض كل التفاصيل</button></div></div>`;
+  }
+  function vFiles(){
+    const md = curMode(), ft = pickTab('files', md, tabIds()); let body = '';
+    if (!haveResult()) body = '<p class="sh-note">لم تحمّل ملفات بعد.</p>';
+    else if (md === 'corpus'){ const its = (S.corpus.items || []);
+      body = `<p>${its.length} ملف${isSample() ? ' (تجريبية)' : ''}.</p><div>${its.slice(0, 300).map(it => { const c = it.card, L = c && c.grade ? light(c.grade) : null;
+        return `<div class="sh-file"><span><b>${E(it.path || it.name)}</b><br><small>${E(it.type === 'skipped' ? 'لم يُحلَّل' + (it.reason ? ': ' + it.reason : '') : it.type === 'table' ? 'جدول' : it.type === 'doc' ? 'مستند' : it.type === 'image' ? 'صورة' : it.type)}</small></span>${L ? `<span class="sh-tag ${L.c}">${ico(L.i)}${E(c.grade)} · ${Math.round(c.overall)}</span>` : '<span></span>'}</div>`; }).join('')}</div>${its.length > 300 ? `<p class="sh-note">يُعرض أول 300 ملف فقط هنا؛ القائمة الكاملة في وضع الخبير.</p>` : ''}`; }
+    else if (md === 'doc') body = `<div class="sh-file"><span><b>${E(D.name)}</b><br><small>${E(D.kind || 'مستند')}${D.pages ? ` · ${E(D.pages)} صفحة` : ''}</small></span><span></span></div>`;
+    else body = `<div class="sh-file"><span><b>${E(S.title || S.name || 'جدول')}</b><br><small>${S.n} صف · ${(S.cols || []).length} عمود</small></span><span></span></div>`;
+    return `<div class="sh-card"><div class="sh-h">${ico('files')}<h2>الملفات الحالية</h2></div>${body}
+      <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-add-files">${ico('upload')}اختر ملفات</button><button type="button" class="sh-btn" id="shell-add-folder">${ico('folder')}اختر مجلداً</button>${ft && haveResult() ? `<button type="button" class="sh-btn" id="shell-files-detail" data-shell-tab="${ft}">التفاصيل</button>` : ''}</div></div>`;
+  }
+  function vReports(){
+    const rt = pickTab('report', curMode(), tabIds());
+    return `<div class="sh-card"><div class="sh-h">${ico('report')}<h2>التقارير</h2></div>${haveResult() ? `<p>${E(currentName())}</p>` : '<p class="sh-note">حلّل ملفاً أولاً.</p>'}
+      <div class="sh-rows"><button type="button" class="sh-btn primary" id="shell-rep-html">${ico('download')}نزّل التقرير الشامل (HTML جاهز للطباعة PDF)</button>
+      ${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}نزّل التقرير بصيغة Word</button>` : ''}
+      ${rt ? `<button type="button" class="sh-btn" id="shell-rep-full" data-shell-tab="${rt}">${ico('report')}التقرير المفصّل والجداول</button>` : ''}</div>
+      <p class="sh-note">التقارير لقطة لما حُلّل الآن، وتُعدّ على جهازك دون إنترنت. للحصول على PDF افتح ملف HTML واختر «طباعة ← حفظ PDF».</p></div>`;
+  }
+  function vMore(){
+    const th = store.get(LT) || 'auto', md = curMode(), ck = pickTab('check', md, tabIds()), sv = pickTab('survey', md, tabIds()), ai = pickTab('ai', md, tabIds());
+    return `<div class="sh-two"><div class="sh-card"><div class="sh-h">${ico('expert')}<h2>طريقة العرض</h2></div>
+      <button type="button" class="sh-switch" role="switch" id="shell-expert" aria-checked="${mode === 'expert'}"><span><b>وضع الخبير</b><br><small class="sh-note">يعرض كل الأقسام والجداول والأرقام الإحصائية</small></span><i aria-hidden="true"></i></button>${tipBtn('expert')}${tipBox('expert')}
+      <label for="shell-theme" class="sh-h">${ico('sun')}<span>المظهر</span></label><select id="shell-theme" style="min-height:48px"><option value="auto"${th === 'auto' ? ' selected' : ''}>تلقائي بحسب الجهاز</option><option value="light"${th === 'light' ? ' selected' : ''}>فاتح</option><option value="dark"${th === 'dark' ? ' selected' : ''}>داكن</option></select></div>
+      <div class="sh-card"><div class="sh-h">${ico('more')}<h2>أدوات أخرى</h2></div><div class="sh-rows">
+      <button type="button" class="sh-btn" id="shell-more-check" data-shell-go="check">${ico('check')}قائمة فحص</button>
+      <button type="button" class="sh-btn" id="shell-more-survey" data-shell-go="survey">${ico('survey')}أنشئ استبانة</button>
+      ${MB.api.web && MB.api.web.prompt ? `<button type="button" class="sh-btn" id="shell-more-url">${ico('web')}حلّل رابطاً (يحتاج إنترنت)</button>` : ''}
+      ${ai ? `<button type="button" class="sh-btn" id="shell-more-ai" data-shell-tab="${ai}">${ico('ask')}المساعد الذكي (اختياري)</button>` : ''}
+      <button type="button" class="sh-btn" id="shell-more-sample">${ico('sample')}استبانة تجريبية</button><button type="button" class="sh-btn" id="shell-more-sampledoc">${ico('report')}مستند تجريبي</button></div>
+      ${!ck || !sv ? '<p class="sh-note">بعض الأدوات تظهر بحسب نوع الملف المفتوح.</p>' : ''}</div></div>
+      <div class="sh-card"><div class="sh-h">${ico('info')}<h2>معاني المصطلحات</h2></div><dl class="sh-gloss">${GLOSSARY.filter((x, i, a) => a.findIndex(y => y[1] === x[1]) === i).slice(0, 18).map(([a, b]) => `<dt>${E(a)}</dt><dd>${E(b)}</dd>`).join('')}</dl>
+      <p class="sh-note">الوضع المبسّط يستبدل هذه المصطلحات بعبارات عامة ويخفي الرموز الإحصائية. قد تفقد العبارة المبسّطة بعض الدقة؛ ارجع إلى وضع الخبير عند الحاجة.</p></div>`;
+  }
+  const NAV = [['home', 'home', 'الرئيسية'], ['result', 'result', 'النتائج'], ['files', 'files', 'الملفات'], ['reports', 'report', 'التقارير'], ['more', 'more', 'المزيد']];
+  function shellHTML(){
+    const scr = screen, back = scr === 'detail' || scr === 'progress';
+    const navOn = scr === 'detail' ? 'result' : scr === 'progress' ? 'home' : scr;
+    const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : '';
+    return `<header class="sh-bar">${scr === 'detail' ? `<button type="button" class="sh-icon" id="shell-back" aria-label="رجوع">${ico('back')}</button>` : '<span class="sh-brand" aria-hidden="true">مُستبين</span>'}
+      <h1 id="sh-title" tabindex="-1">${back && scr === 'detail' ? 'التفاصيل' : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
+      <button type="button" class="sh-icon" id="shell-mode" aria-label="${mode === 'expert' ? 'العودة إلى الوضع المبسّط' : 'تشغيل وضع الخبير'}" aria-pressed="${mode === 'expert'}" title="وضع الخبير">${ico('expert')}</button></header>
+      <main id="sh-main" aria-labelledby="sh-title">${main}</main>
+      <nav class="sh-nav" aria-label="التنقل الرئيسي"><ul>${NAV.map(([k, ic, t]) => `<li><button type="button" id="shell-nav-${k}" data-shell-nav="${k}"${navOn === k ? ' aria-current="page"' : ''}>${ico(ic)}<span>${t}</span></button></li>`).join('')}</ul></nav>`;
+  }
+  function paint(){
+    if (!root) return; const act = document.activeElement && document.activeElement.id;
+    const showWrap = screen === 'detail' || (screen === 'result' && mode === 'expert');
+    const h = document.documentElement; h.dataset.shMode = mode; h.dataset.shShow = showWrap ? 'wrap' : 'shell';
+    root.innerHTML = shellHTML();
+    if (act && act.startsWith('shell-')){ const e = document.getElementById(act); if (e) e.focus({ preventScroll: true }); }
+  }
+  const schedule = () => { clearTimeout(deb); deb = setTimeout(paint, 30); };
+
+  /* ================= actions ================= */
+  function go(s, focus){ if (s !== 'detail') detail = ''; prev = screen === 'detail' ? prev : screen; screen = s; paint(); if (s !== 'detail') window.scrollTo && window.scrollTo(0, 0);
+    if (focus){ const h = document.getElementById(focus) || document.getElementById('sh-title'); if (h){ if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } } }
+  function openTab(id){ if (!id) return false; prev = screen === 'detail' ? prev : screen; detail = id; screen = 'detail'; MB.goTab(id); paint(); window.scrollTo && window.scrollTo(0, 0);
+    setTimeout(() => { const p = document.getElementById('p-' + id); if (p){ p.setAttribute('tabindex', '-1'); p.focus({ preventScroll: true }); } }, 0); return true; }
+  function startJob(files, sample){ const fs = [...(files || [])]; job = { t0: Date.now(), est: sample ? 4 : estimate(fs), count: sample ? 6 : fs.length, step: 0, msg: '', frac: null, renders0: renders }; go('progress', 'sh-title'); poll(); }
+  function poll(){ clearTimeout(pollT); if (!job) return;
+    const b = document.getElementById('banner'), msg = b && !b.hidden ? b.textContent : '', cp = document.getElementById('corpus-prog');
+    if (msg && msg !== job.msg){ job.msg = msg; const st = stepOf(msg); if (st > job.step) job.step = st; }
+    if (cp){ const m = cp.nextElementSibling && cp.nextElementSibling.firstElementChild; const w = m && parseFloat(m.style.width); if (isFinite(w)) job.frac = w / 100; if (job.step < 1) job.step = 1; }
+    const el = Date.now() - job.t0, busyNow = !!(msg && /جارٍ|جار /.test(msg)) || !!cp;
+    if (!busyNow && renders > job.renders0 && el > 250){ finish(); return; }
+    if (el > 30 * 60e3){ finish(); return; }
+    if (screen === 'progress') paint(); pollT = setTimeout(poll, 350);
+  }
+  function finish(){ job = null; clearTimeout(pollT); if (screen === 'progress' || screen === 'home') go('result', mode === 'expert' ? '' : 'shell-result-h'); }
+  function pick(k){
+    const fileEl = document.getElementById('file'), folderEl = document.getElementById('folder'), md = curMode();
+    if (k === 'files' && fileEl){ fileEl.click(); return; }
+    if (k === 'folder' && folderEl){ folderEl.click(); return; }
+    if (k === 'web' && fileEl){ const old = fileEl.getAttribute('accept'); fileEl.setAttribute('accept', '.html,.htm'); fileEl.click(); setTimeout(() => { if (old != null) fileEl.setAttribute('accept', old); }, 0); return; }
+    if (k === 'sample'){ const b = document.getElementById('btnSampleCorpus'); if (MB.api.corpus && b){ startJob([], true); b.click(); } else toast('الملفات النموذجية غير متاحة في هذه النسخة'); return; }
+    if (k === 'check' || k === 'survey'){ let id = pickTab(k, md, tabIds());
+      if (!id && md !== 'table' && pickTab(k, 'table', MODS.filter(m => m.label && (m.mode || 'table') === 'table').map(m => m.id))){ // switch back to the table view where the tool lives
+        if (md === 'doc' || md === 'corpus'){ S.mode = 'table'; if (typeof cur !== 'undefined') cur = ''; render(); id = pickTab(k, 'table', tabIds()); } }
+      if (!openTab(id)) toast(k === 'check' ? 'قوائم الفحص غير متاحة في هذه النسخة' : 'إنشاء الاستبانات غير متاح في هذه النسخة'); }
+  }
+  async function reportHTML(){ const ov = MB.api.overview; if (!ov || !ov.html){ toast('التقرير الشامل غير متاح في هذه النسخة'); return; } const h = safe(() => ov.html()); if (h) await saveFile('mostabeen-report.html', h, 'text/html'); }
+  function reportDocx(){ const b = document.createElement('button'); b.type = 'button'; b.id = 'overview-docx'; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); }
+  function setMode(m){ mode = m === 'expert' ? 'expert' : 'simple'; store.set(LS, mode); paint(); toast(mode === 'expert' ? 'وضع الخبير: كل الأقسام والتفاصيل ظاهرة' : 'الوضع المبسّط'); }
+  function setTheme(v){ store.set(LT, v); const h = document.documentElement; if (v === 'light' || v === 'dark') h.setAttribute('data-theme', v); else h.removeAttribute('data-theme'); }
+
+  function click(t, e){
+    if (!root) return; const id = t.id || '', ds = t.dataset || {};
+    // core / module buttons that start an analysis: show the progress screen, let the core handle the click
+    if (id === 'btnSample' || id === 'btnSampleDoc'){ if (screen !== 'detail' || mode === 'simple'){ setTimeout(() => go('result', 'shell-result-h'), 0); } return; }
+    if (id === 'btnSampleCorpus' || id === 'corpus-sample' || id === 'corpus-sample-strip'){ if (!job) startJob([], true); return; }
+    if (!(id.startsWith('shell-') || ds.shellNav || ds.shellGo || ds.shellTab || ds.shellTip)) return;
+    if (ds.shellNav){ const k = ds.shellNav; go(k, 'sh-title'); return true; }
+    if (ds.shellTip){ tipOpen = tipOpen === ds.shellTip ? '' : ds.shellTip; paint(); return true; }
+    if (ds.shellGo){ pick(ds.shellGo); return true; }
+    if (ds.shellTab){ openTab(ds.shellTab); return true; }
+    if (id === 'shell-back'){ const p = prev && prev !== 'detail' && prev !== 'progress' ? prev : 'result'; go(p, 'sh-title'); return true; }
+    if (id === 'shell-mode'){ setMode(mode === 'expert' ? 'simple' : 'expert'); return true; }
+    if (id === 'shell-expert'){ setMode(mode === 'expert' ? 'simple' : 'expert'); return true; }
+    if (id === 'shell-to-expert'){ mode = 'expert'; store.set(LS, mode); go('result'); return true; }
+    if (id === 'shell-open-result'){ go('result', 'shell-result-h'); return true; }
+    if (id === 'shell-home2'){ go('home', 'sh-title'); return true; }
+    if (id === 'shell-report' || id === 'shell-rep-html'){ reportHTML(); return true; }
+    if (id === 'shell-rep-docx'){ reportDocx(); return true; }
+    if (id === 'shell-add-files'){ pick('files'); return true; }
+    if (id === 'shell-add-folder'){ pick('folder'); return true; }
+    if (id === 'shell-cancel'){ const c = document.getElementById('corpus-cancel'); if (c) c.click(); finish(); return true; }
+    if (id === 'shell-more-url'){ MB.api.web.prompt(); return true; }
+    if (id === 'shell-more-sample'){ S.pair = null; sampleData(); go('result', 'shell-result-h'); return true; }
+    if (id === 'shell-more-sampledoc'){ sampleDoc(); go('result', 'shell-result-h'); return true; }
+    return true;
+  }
+  function change(t){
+    if (!root) return;
+    if ((t.id === 'file' || t.id === 'folder') && t.files && t.files.length){ startJob([...t.files]); return; } // core reads them next
+    if (t.id === 'shell-theme'){ setTheme(t.value); return true; }
+  }
+
+  /* ================= mounting (after the core has booted; no DOM access at load) ================= */
+  function mount(){
+    if (mounted || !hasDoc()) return; mounted = true;
+    const m = store.get(LS); mode = m === 'expert' ? 'expert' : 'simple';
+    const th = store.get(LT); if (th === 'light' || th === 'dark') document.documentElement.setAttribute('data-theme', th);
+    const st = document.createElement('style'); st.id = 'shell-style'; st.textContent = CSS; document.head.appendChild(st);
+    root = document.createElement('div'); root.id = 'sh-root'; root.setAttribute('dir', 'rtl'); root.setAttribute('lang', 'ar');
+    document.body.insertBefore(root, document.body.firstChild); document.documentElement.classList.add('sh-on');
+    screen = mode === 'expert' ? 'result' : 'home';
+    const panels = document.getElementById('panels');
+    if (panels && typeof MutationObserver !== 'undefined') new MutationObserver(() => { renders++; if (!job && screen !== 'detail' && screen !== 'progress') schedule(); }).observe(panels, { childList: true });
+    // drag and drop anywhere: a clear overlay; the core reads the dropped files
+    let dragN = 0; const ov = () => document.getElementById('shell-dropov');
+    const hide = () => { dragN = 0; const o = ov(); if (o) o.remove(); };
+    document.addEventListener('dragenter', e => { if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return; dragN++;
+      if (!ov()){ const o = document.createElement('div'); o.id = 'shell-dropov'; o.className = 'sh-drop'; o.setAttribute('role', 'status'); o.innerHTML = `<div>${ico('upload')}أفلت الملفات أو المجلد هنا</div>`; document.body.appendChild(o); } });
+    document.addEventListener('dragleave', () => { if (--dragN <= 0) hide(); });
+    document.addEventListener('drop', e => { hide(); if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) startJob([...e.dataTransfer.files]); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && screen === 'detail'){ go(prev && prev !== 'detail' ? prev : 'result', 'sh-title'); } });
+    paint();
+  }
+  if (typeof addModule === 'function') addModule({ id: 'shell', click, change, onAnalyze(){ if (!job && root) schedule(); }, onAnalyzeDoc(){ if (!job && root) schedule(); } });
+  if (typeof MB !== 'undefined' && MB.api) MB.api.shell = { simplify, mode: () => mode, setMode: m => setMode(m), go: s => go(s), openTab };
+  if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof module === 'undefined') setTimeout(mount, 0);
+  if (typeof module !== 'undefined' && module.exports) module.exports = { simplify, stripStats, light, estimate, timeText, stepOf, pickTab, GLOSSARY, TIPS };
+})();

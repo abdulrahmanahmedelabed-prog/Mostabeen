@@ -129,22 +129,24 @@
   // Returns {delim, options:[label…]} when the values look like a multi-select question, else null.
   const optKey = s => s.toLowerCase();   // «Email» and «email» are one option
   function detectMulti(values){
-    const cells = values.map(cell).filter(Boolean), n = cells.length;
+    // distinct cell texts with their counts, in order of first occurrence: same decisions as looping over every cell
+    const cm = new Map(); let n = 0; const rawSeen = new Map();
+    for (const v of values){ let c = rawSeen.get(v); if (c === undefined){ c = cell(v); if (rawSeen.size < 50000) rawSeen.set(v, c); } if (!c) continue; n++; cm.set(c, (cm.get(c) || 0) + 1); }
     if (n < 6) return null;
-    if (cells.filter(numLike).length > .2 * n) return null;
+    let nl = 0; for (const [c, w] of cm) if (numLike(c)) nl += w; if (nl > .2 * n) return null;
     for (const d of DELIMS) {
-      const withD = cells.filter(d.has).length;
+      let withD = 0; for (const [c, w] of cm) if (d.has(c)) withD += w;
       if (withD < 3 || withD < .2 * n) continue;
       const freq = new Map(), combos = new Map(), sizes = new Set(), label = new Map(), first = new Set(), later = new Set();
       let dupCells = 0, tokens = 0, bad = false;
-      for (const c of cells) {
+      for (const [c, cw] of cm) {
         const raw = d.split(c).map(flat).filter(Boolean), parts = raw.map(optKey), set = new Set(parts);
         if (!parts.length) { bad = true; break; }
-        if (set.size < parts.length) dupCells++;
+        if (set.size < parts.length) dupCells += cw;
         sizes.add(set.size);
         const key = [...set].sort().join('\u0001');
         parts.forEach((p, i) => { if (!label.has(p)) label.set(p, raw[i]); (i ? later : first).add(p); });
-        for (const p of set) { freq.set(p, (freq.get(p) || 0) + 1); tokens++; if (!combos.has(p)) combos.set(p, new Set()); combos.get(p).add(key); }
+        for (const p of set) { freq.set(p, (freq.get(p) || 0) + cw); tokens += cw; if (!combos.has(p)) combos.set(p, new Set()); combos.get(p).add(key); }
       }
       if (bad) continue;
       const opts = [...freq.keys()], K = opts.length;
@@ -197,7 +199,10 @@
   }
 
   /* ---------- UI ---------- */
-  let last = null, raw = null, rawName = '', auto = true;
+  let last = null, raw = null, rawName = '', auto = true, preset = null;
+  // The core's analysis worker runs clean() (pure) right after parsing a large file; preset() hands that result to the
+  // next preprocess() call for the very same rows array, so the main thread does not repeat the work.
+  if (typeof MB !== 'undefined') MB.api.ingest = { clean: rows => clean(rows), auto: () => auto, preset(rows, res){ preset = rows && res ? { rows, res } : null; } };
   const num = x => `<span class="num">${x}</span>`;
   function summary(log){
     const parts = [];
@@ -239,7 +244,8 @@
   addModule({
     id: 'ingest', label: 'تهيئة الملف', mode: 'table', after: 'data',
     preprocess(rows, name){
-      const r = auto ? clean(rows) : { rows, log: { before: { rows: rows.length, cols: widthOf(rows) }, after: { rows: rows.length, cols: widthOf(rows) }, steps: [] } };
+      const pr = preset && preset.rows === rows ? preset.res : null; preset = null;
+      const r = auto ? (pr || clean(rows)) : { rows, log: { before: { rows: rows.length, cols: widthOf(rows) }, after: { rows: rows.length, cols: widthOf(rows) }, steps: [] } };
       // an isolated analysis (corpus, comparisons) must not replace the log of the table on screen
       if (typeof MB !== 'undefined' && MB.quiet) return r.rows;
       raw = rows; rawName = name;

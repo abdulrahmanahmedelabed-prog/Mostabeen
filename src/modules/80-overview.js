@@ -41,6 +41,8 @@
   const safe = fn => { try { const r = fn(); return r === undefined ? null : r; } catch (e) { console.error('overview', e); return null; } };
   const has = id => typeof TABS !== 'undefined' && TABS.some(t => t[0] === id);
   const pick = (...ids) => ids.find(has) || '';
+  // One expert switch for the whole app: follow the shell's mode when it exists.
+  const shellExpert = () => !!(typeof MB !== 'undefined' && MB.api && MB.api.shell && MB.api.shell.mode && MB.api.shell.mode() === 'expert');
   let expert = false, aiText = '', aiBusy = false, cache = { key: null, m: null }, pend = false;
 
   function gather(){
@@ -50,7 +52,8 @@
       const cur = a.corpus && safe(() => a.corpus.current()); m.name = 'مجموعة ملفات'; m.sample = !!(cur && cur.sample);
       m.count = cur && cur.items ? cur.items.length : 0;
       m.card = cur && a.score && a.score.corpus ? safe(() => a.score.corpus(cur.cards || [])) : null;
-      const ig = cur && a.integrity && a.integrity.corpus ? safe(() => a.integrity.corpus(cur.items || [])) : null; m.flags = ig && ig.flags || []; m.checks = ig && ig.checks || [];
+      // the corpus already ran the cross-file integrity scan on these items (C.dup.integrity); reuse it instead of a second scan
+      const ig = cur && cur.dup && cur.dup.integrity ? cur.dup.integrity : cur && a.integrity && a.integrity.corpus ? safe(() => a.integrity.corpus(cur.items || [])) : null; m.flags = ig && ig.flags || []; m.checks = ig && ig.checks || [];
       m.insights = null;
     } else {
       const doc = mode === 'doc', snap = doc ? { D, DA } : { S, A };
@@ -113,7 +116,7 @@
   </style>`;
   const lv = (n, kind) => `<span class="ov-lv ${kind}${n}">${kind === 'd' ? 'قوة' : 'خطورة'} ${n} من 5 · ${(kind === 'd' ? DEG_L : SEV_L)[n - 1]}</span>`;
   const goBtn = id => id && has(id) ? ` <button class="ov-go" type="button" data-overview-go="${E(id)}">التفاصيل</button>` : '';
-  const ev = x => expert && x.e ? `<br><span class="small muted">${E(x.e)}</span>` : '';
+  const ev = x => (expert = expert || shellExpert()) && x.e ? `<br><span class="small muted">${E(x.e)}</span>` : '';
   function guided(){ const mode = S.mode || 'table';
     const ch = [['table', 'استبانة أو جدول', 'Excel أو CSV أو تصدير منصة استبيانات'], ['doc', 'مستند', 'Word أو PDF أو PowerPoint أو نص'], ['folder', 'عدة ملفات أو مجلد', 'تحليل كل ملف ثم نتائج مجمّعة'],
       ['image', 'صورة', 'جودة الصورة وبياناتها ونصها'], ['web', 'صفحة ويب محفوظة', 'ملف HTML محفوظ من المتصفح'], ['check', 'قائمة فحص', 'تدقيق بنود ومتطلبات'], ['survey', 'إنشاء استبانة', 'تصميم أسئلة وجمع إجابات']];
@@ -149,7 +152,7 @@
       <p class="muted small">يجمع هذا التقرير نتائج الأقسام الأخرى كما هي، ويدمج توصياتها المتشابهة. لا يضيف حكماً جديداً، ودقته من دقة كل قسم. ${expert ? 'وضع الخبير يعرض الأدلة والصيغ والمصادر.' : 'فعّل وضع الخبير لرؤية الأدلة والصيغ.'}</p></div>`; }
   function view(){
     const big = S.mode === 'table' && S.n > 20000 && !(cache.key === A && cache.m);
-    if (big){ if (!pend){ pend = true; if (typeof busy === 'function') busy('جارٍ تجميع التقرير الشامل…'); setTimeout(() => { try { model(); } catch (e) { console.error(e); } pend = false; if (typeof busy === 'function') busy(null); if (typeof render === 'function') render(); }, 30); }
+    if (big){ if (!pend){ pend = true; if (typeof busy === 'function') busy('جارٍ تجميع التقرير الشامل…'); (typeof MB !== 'undefined' && MB.afterBackground || setTimeout)(() => { try { model(); } catch (e) { console.error(e); } pend = false; if (typeof busy === 'function') busy(null); if (typeof render === 'function') render(); }, 30); }
       return CSS + '<div class="sheet"><p id="overview-wait">جارٍ تجميع النتائج من الأقسام على جدول كبير…</p></div>'; }
     const m = model(), sample = m.sample;
     return CSS + (sample ? guided() : '') + bar() + body(m, false);

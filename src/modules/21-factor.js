@@ -6,6 +6,15 @@
   const zeros = (r, c) => Array.from({ length: r }, () => new Array(c).fill(0));
 
   // Pearson correlation matrix of the columns of M (rows = cases, no missing values).
+  // corr() on a row-major flat buffer: identical arithmetic, in the same order, without an array per row.
+  function corrFlat(F, n, p){
+    const mu = new Array(p).fill(0), sd = new Array(p).fill(0), R = zeros(p, p);
+    for (let i = 0, o = 0; i < n; i++, o += p) for (let j = 0; j < p; j++) mu[j] += F[o + j] / n;
+    for (let i = 0, o = 0; i < n; i++, o += p) for (let j = 0; j < p; j++){ const dj = F[o + j] - mu[j], Rj = R[j]; for (let k = j; k < p; k++) Rj[k] += dj * (F[o + k] - mu[k]); }
+    for (let j = 0; j < p; j++) sd[j] = Math.sqrt(R[j][j]);
+    for (let j = 0; j < p; j++) for (let k = j; k < p; k++){ const v = j === k ? 1 : R[j][k] / (sd[j] * sd[k]); R[j][k] = R[k][j] = v; }
+    return R;
+  }
   function corr(M){
     const n = M.length, p = M[0].length, mu = new Array(p).fill(0), sd = new Array(p).fill(0), R = zeros(p, p);
     for (const r of M) for (let j = 0; j < p; j++) mu[j] += r[j] / n;
@@ -80,9 +89,10 @@
   // Horn's parallel analysis: eigenvalues of correlation matrices of random normal data of the same size.
   function parallel(n, p, reps = 100, seed = 20240521, pct = .95){
     const g = rng(seed), all = Array.from({ length: p }, () => []);
+    const F = new Float64Array(n * p);   // one flat buffer reused per repetition; same draws in the same order as rows of arrays
     for (let r = 0; r < reps; r++){
-      const M = Array.from({ length: n }, () => Array.from({ length: p }, g.normal));
-      jacobi(corr(M)).values.forEach((v, j) => all[j].push(v));
+      for (let i = 0; i < F.length; i++) F[i] = g.normal();
+      jacobi(corrFlat(F, n, p)).values.forEach((v, j) => all[j].push(v));
     }
     all.forEach(a => a.sort((x, y) => x - y));
     return { threshold: all.map(a => ST.q(a, pct)), mean: all.map(a => ST.mean(a)), reps, pct };
@@ -177,7 +187,8 @@
 
   /* ================= UI ================= */
   const MAX_ITEMS = 40;
-  let sel = null, method = 'paf', nf = 'pa', rot = 'varimax', cache = null, paCache = null;
+  let sel = null, method = 'paf', nf = 'pa', rot = 'varimax', cache = null, paCache = null, paJob = null;
+  if (typeof MB !== 'undefined' && MB.api) MB.api.factor = Object.assign(MB.api.factor || {}, { parallel: (n, p, reps, seed) => parallel(n, p, reps, seed) });
 
   const cands = () => byType('scale', 'numeric', 'nps').filter(c => !(A.q && c === A.q.dur));
   function selected(){
@@ -204,7 +215,12 @@
       // keep the simulation fast on big tables: fewer repetitions, never fewer than 30
       const reps = Math.max(30, Math.min(100, Math.floor(2e8 / (M.length * p * p))));
       const pk = M.length + 'x' + p + 'x' + reps;
-      if (!paCache || paCache.key !== pk) paCache = { key: pk, pa: parallel(M.length, p, reps) };
+      if (!paCache || paCache.key !== pk){
+        // big tables: the simulation runs in a worker of the core's pool and the tab re-renders when it is done
+        if (M.length * p * reps > 2e7 && typeof MB !== 'undefined' && MB.workerCall && !(paJob && paJob.failed === pk)){
+          if (!paJob || paJob.key !== pk){ const job = paJob = { key: pk }; MB.workerCall('factor.parallel', M.length, p, reps).then(pa => { if (paJob !== job) return; paJob = null; if (pa && pa.threshold){ paCache = { key: pk, pa }; cache = null; } else paJob = { key: null, failed: pk }; if (typeof cur !== 'undefined' && cur === 'factor' && typeof render === 'function') render(); }); }
+          return { pending: true, reps }; }
+        paCache = { key: pk, pa: parallel(M.length, p, reps) }; }
       const res = efa(M, { method, nf: /^\d+$/.test(nf) ? +nf : nf, rotate: rot === 'varimax', pa: paCache.pa });
       return { res, cols, M, constant, alphas: factorAlphas(M, res), reps };
     })();
@@ -300,6 +316,7 @@
         <label for="factor-nf">عدد العوامل</label><select id="factor-nf">${opt('pa', 'التحليل الموازي (مستحسن)', nf)}${opt('kaiser', 'معيار كايزر (قيمة ذاتية > 1)', nf)}${Array.from({ length: maxK }, (_, i) => opt(String(i + 1), 'يدوي: ' + (i + 1), nf)).join('')}</select>
         <label for="factor-rot">التدوير</label><select id="factor-rot">${opt('varimax', 'فاريماكس (متعامد)', rot)}${opt('none', 'بلا تدوير', rot)}</select>
       </div></div>`;
+    if (o.pending) return head + `<div class="sheet"><p class="muted" id="factor-wait">جارٍ محاكاة التحليل الموازي (${o.reps} تكراراً) في الخلفية على جدول كبير… تظهر النتائج هنا تلقائياً.</p></div>`;
     if (o.err) return head + `<div class="sheet"><p class="muted">${o.err}</p></div>`;
     const { res, cols, alphas } = o, w = warnings(o), B = res.bartlett;
     return head + `
@@ -331,7 +348,7 @@
 
   function report(){
     const cs = cands(); if (cs.length < 3) return '';
-    const o = compute(); if (o.err) return '';
+    const o = compute(); if (o.err || o.pending) return '';
     return `<section><h2>التحليل العاملي الاستكشافي</h2><p>${interpretation(o)}</p>${loadingsTable(o)}<p class="muted small">${ASSUME}</p></section>`;
   }
 
@@ -345,7 +362,7 @@
         if (cs.length > MAX_ITEMS) toast(`اختيرت أول ${MAX_ITEMS} بنداً فقط`);
         sel = new Set(cs.slice(0, MAX_ITEMS).map(c => c.name)); render(); return true;
       }
-      if (t.id === 'factor-csv'){ const o = compute(); if (!o.err) saveFile('mostabeen-factor-loadings.csv', csv(o), 'text/csv;charset=utf-8'); return true; }
+      if (t.id === 'factor-csv'){ const o = compute(); if (!o.err && !o.pending) saveFile('mostabeen-factor-loadings.csv', csv(o), 'text/csv;charset=utf-8'); return true; }
     },
     change(t){
       if (t.dataset && t.dataset.factorItem != null){

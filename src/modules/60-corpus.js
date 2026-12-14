@@ -66,22 +66,29 @@
   }
 
   // TextRank (Mihalcea & Tarau 2004): similarity |Si∩Sj| / (log|Si| + log|Sj|), weighted PageRank with d = 0.85.
-  function textRank(tokLists, d = 0.85, tol = 1e-8, maxIt = 200){
-    const n = tokLists.length, sets = tokLists.map(t => new Set(t)), W = Array.from({ length: n }, () => new Map()), out = new Float64Array(n);
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++){
-      const a = sets[i], b = sets[j]; if (!a.size || !b.size) continue;
-      const den = Math.log(a.size) + Math.log(b.size); if (den <= 0) continue;
-      let c = 0; const [s, l] = a.size < b.size ? [a, b] : [b, a]; for (const w of s) if (l.has(w)) c++;
-      if (c){ const w = c / den; W[i].set(j, w); W[j].set(i, w); out[i] += w; out[j] += w; }
-    }
+  // Generator form so a large corpus can yield to the browser between rows (textRankAsync); textRank runs it to the end.
+  function* textRankGen(tokLists, d = 0.85, tol = 1e-8, maxIt = 200){
+    // Shared-word counts use integer word ids and a stamp array (no hashing in the n² loop); edges are kept per node in
+    // ascending neighbour order, exactly the order of the original Map-based version, so every sum is identical.
+    const n = tokLists.length, nb = Array.from({ length: n }, () => []), wt = Array.from({ length: n }, () => []), out = new Float64Array(n), vocab = new Map();
+    const ids = tokLists.map(t => { const u = new Set(); for (const w of t){ let k = vocab.get(w); if (k === undefined){ k = vocab.size; vocab.set(w, k); } u.add(k); } return Int32Array.from(u); });
+    const lg = ids.map(a => a.length ? Math.log(a.length) : 0), stamp = new Int32Array(vocab.size).fill(-1); let work = 0;
+    for (let i = 0; i < n; i++){ const a = ids[i]; if (!a.length) continue; for (let k = 0; k < a.length; k++) stamp[a[k]] = i;
+      for (let j = i + 1; j < n; j++){ const b = ids[j]; if (!b.length) continue;
+        const den = lg[i] + lg[j]; if (den <= 0) continue;
+        let c = 0; for (let k = 0; k < b.length; k++) if (stamp[b[k]] === i) c++;
+        if (c){ const w = c / den; nb[i].push(j); wt[i].push(w); nb[j].push(i); wt[j].push(w); out[i] += w; out[j] += w; } }
+      work += n - i; if (work > 2e5){ work = 0; yield; } }
     let ws = new Float64Array(n).fill(1);
     for (let it = 0; it < maxIt; it++){
       const nx = new Float64Array(n); let diff = 0;
-      for (let i = 0; i < n; i++){ let s = 0; for (const [j, w] of W[i]) s += w / out[j] * ws[j]; nx[i] = (1 - d) + d * s; diff = Math.max(diff, Math.abs(nx[i] - ws[i])); }
-      ws = nx; if (diff < tol) break;
+      for (let i = 0; i < n; i++){ let s = 0; const N = nb[i], X = wt[i]; for (let k = 0; k < N.length; k++){ const j = N[k]; s += X[k] / out[j] * ws[j]; } nx[i] = (1 - d) + d * s; diff = Math.max(diff, Math.abs(nx[i] - ws[i])); work += N.length; }
+      ws = nx; if (diff < tol) break; if (work > 2e6){ work = 0; yield; }
     }
     return Array.from(ws);
   }
+  function textRank(...a){ const g = textRankGen(...a); let r; do { r = g.next(); } while (!r.done); return r.value; }
+  async function textRankAsync(tokLists){ const g = textRankGen(tokLists); let r, t0 = performance.now(); for (;;){ r = g.next(); if (r.done) return r.value; if (performance.now() - t0 > 40){ await tick(); t0 = performance.now(); } } }
   function cosine(a, b){ let dot = 0, na = 0, nb = 0; for (const [k, v] of a){ na += v * v; const u = b.get(k); if (u) dot += v * u; } for (const v of b.values()) nb += v * v; return na && nb ? dot / Math.sqrt(na * nb) : 0; }
   const tf = toks => { const m = new Map(); toks.forEach(t => m.set(t, (m.get(t) || 0) + 1)); return m; };
   // Maximal marginal relevance: λ·relevance − (1−λ)·max similarity to what is already chosen.
@@ -253,8 +260,9 @@
   const fixCard = (c, kind, name) => { if (!c || typeof c !== 'object') return null; ['strengths', 'weaknesses', 'gaps', 'manipulation', 'compliance', 'summary', 'dims'].forEach(k => { if (!Array.isArray(c[k])) c[k] = []; }); c.kind = c.kind || kind; c.name = c.name || name; if (c.overall != null && !isFinite(c.overall)) c.overall = null; c.grade = c.grade || gradeOf(c.overall); return c; };
   const flagsOf = r => r && Array.isArray(r.flags) ? r.flags.filter(x => x && x.t) : [];
 
-  function tableItem(it, rows, name){
-    const snap = MB.analyzeTableData(rows, name);
+  // Table typing and analysis run in the core's worker pool when available (MB.analyzeTableDataAsync), so several files are analysed in parallel.
+  async function tableItem(it, rows, name){
+    const snap = MB.analyzeTableDataAsync ? await MB.analyzeTableDataAsync(rows, name) : MB.analyzeTableData(rows, name);
     if (!snap || !snap.S || !snap.S.n){ it.type = 'table'; it.status = 'empty'; it.stats = { rows: 0, cols: 0 }; it.card = fallbackCard('table', name, null, [], 0); it.card.gaps.push({ t: 'جدول فارغ أو غير صالح للتحليل', e: 'يلزم صف عناوين وصفّا بيانات على الأقل', severity: 3 }); return; }
     it.type = 'table'; it.stats = { rows: snap.S.n, cols: snap.S.cols.length };
     const sc = api('score'); it.card = fixCard(sc && sc.table ? safe(() => sc.table(snap), null) : null, 'table', name) || fallbackCard('table', name, snap.A.ins, snap.A.comp && snap.A.comp.auto);
@@ -264,8 +272,8 @@
     if (snap.S.n > BIG_ROWS){ it.rowsDropped = true; it.notes.push(`الجدول ${snap.S.n} صفاً: حُذفت الصفوف الخام من الذاكرة بعد التحليل، ويُعاد قراءتها من الملف عند الفتح.`); }
     else if (it.keepRows) it.rows = rows;
   }
-  function docItem(it, d, type){
-    const snap = MB.analyzeDocData(d); const { D: dd, DA: da } = snap;
+  async function docItem(it, d, type){
+    const snap = MB.analyzeDocDataAsync ? await MB.analyzeDocDataAsync(d) : MB.analyzeDocData(d); const { D: dd, DA: da } = snap;
     it.type = type || 'doc'; it.kind = dd.kind; it.stats = { pages: dd.pages || 0, words: da.words || 0, images: (dd.images || []).length, tables: (dd.tables || []).length };
     const sc = api('score'); it.card = fixCard(sc && sc.doc ? safe(() => sc.doc(snap), null) : null, 'doc', it.name) || fallbackCard('doc', it.name, da.ins, da.auto);
     if (dd.web && sc && sc.web){ const w = fixCard(safe(() => sc.web(dd), null), 'web', it.name); if (w) it.card = w; }
@@ -309,12 +317,12 @@
     try {
       if (r.type === 'table'){
         const sheets = r.sheets && Object.keys(r.sheets).length > 1 ? Object.keys(r.sheets) : null;
-        if (!sheets){ tableItem(it, r.rows, path); out.push(it); return; }
-        for (const sn of sheets){ const si = newItem(path + ' › ' + sn, 0); si.file = file; si.sheet = sn; si.workbook = path; si.folder = it.folder; si.hash = null; si.hashOfFile = it.hash; tableItem(si, typeof tableFrom === 'function' ? tableFrom(r.sheets[sn]) : r.sheets[sn], path + ' · ' + sn); out.push(si); await tick(); }
+        if (!sheets){ await tableItem(it, r.rows, path); out.push(it); return; }
+        for (const sn of sheets){ const si = newItem(path + ' › ' + sn, 0); si.file = file; si.sheet = sn; si.workbook = path; si.folder = it.folder; si.hash = null; si.hashOfFile = it.hash; await tableItem(si, typeof tableFrom === 'function' ? tableFrom(r.sheets[sn]) : r.sheets[sn], path + ' · ' + sn); out.push(si); await tick(); }
         out[out.length - sheets.length].size = file.size; return;
       }
-      if (r.type === 'doc'){ docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
-      if (r.type === 'html'){ docItem(it, htmlToDoc(r.html, path), 'html'); out.push(it); return; }
+      if (r.type === 'doc'){ await docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
+      if (r.type === 'html'){ await docItem(it, htmlToDoc(r.html, path), 'html'); out.push(it); return; }
       if (r.type === 'image'){ await imageItem(it, file, false); out.push(it); return; }
       if (r.type === 'zip'){ it.reason = 'أرشيف داخل أرشيف داخل أرشيف: نفتح مستوى تداخل واحداً فقط'; out.push(it); return; }
       it.reason = r.reason || 'صيغة غير مدعومة'; out.push(it);
@@ -344,12 +352,15 @@
         if (job.cancel) break;
       }
       const items = skippedZip.map(s => { const it = newItem(s.path, 0); it.reason = s.reason; return it; });
-      for (let i = 0; i < flat.length; i++){
-        if (job.cancel){ notes.push(`أُلغي التحليل بطلب المستخدم بعد ${i} من ${flat.length} ملف.`); break; }
-        progress(i, flat.length, `جارٍ تحليل الملف ${i + 1} من ${flat.length}: ${flat[i].path}`); await tick();
-        const before = items.length; await processFile(flat[i].file, flat[i].path, items);
-        for (let k = before; k < items.length; k++){ if (items[k].rowsDropped && flat[i].fromZip) items[k].file = null; }
-      }
+      // Several files at once (reading, parsing and table analysis overlap; tables go to the worker pool). Items keep the file order.
+      const outs = new Array(flat.length), K = Math.max(2, Math.min(8, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4) + 1)); let next = 0, done = 0;
+      await Promise.all(Array.from({ length: Math.min(K, flat.length) }, async () => {
+        while (next < flat.length && !job.cancel){ const i = next++, o = outs[i] = [];
+          progress(done, flat.length, `جارٍ تحليل الملفات: ${done} من ${flat.length} · ${flat[i].path}`); await tick();
+          await processFile(flat[i].file, flat[i].path, o);
+          for (const x of o){ if (x.rowsDropped && flat[i].fromZip) x.file = null; } done++; } }));
+      if (job.cancel) notes.push(`أُلغي التحليل بطلب المستخدم بعد ${done} من ${flat.length} ملف.`);
+      outs.forEach(o => { if (o) items.push(...o); });
       await finish(items, notes, !!opts.sample);
     } finally { job = null; updateStrip(); }
   }
@@ -358,8 +369,8 @@
     for (const x of list || []){
       const path = x.path || x.name || 'بلا اسم', it = newItem(path, x.size || 0);
       try {
-        if (x.type === 'table' && x.rows){ it.keepRows = true; it.hash = await hashOf(JSON.stringify(x.rows)); tableItem(it, x.rows, path); }
-        else if (x.type === 'doc' && x.doc){ it.keepDoc = true; it.hash = await hashOf(x.doc.blocks.map(b => b.text).join('\n')); docItem(it, x.doc, x.doc.web ? 'html' : 'doc'); }
+        if (x.type === 'table' && x.rows){ it.keepRows = true; it.hash = await hashOf(JSON.stringify(x.rows)); await tableItem(it, x.rows, path); }
+        else if (x.type === 'doc' && x.doc){ it.keepDoc = true; it.hash = await hashOf(x.doc.blocks.map(b => b.text).join('\n')); await docItem(it, x.doc, x.doc.web ? 'html' : 'doc'); }
         else if (x.type === 'image' && x.file){ it.file = x.file; it.size = x.file.size; it.hash = await hashOf(x.file); await imageItem(it, x.file, false); }
         else if (x.file){ await processFile(x.file, path, items); continue; }
         else it.reason = 'عنصر بلا محتوى';
@@ -374,7 +385,7 @@
     items.forEach((x, i) => x.id = i);
     C = { items, notes, sample, at: new Date().toISOString().slice(0, 16).replace('T', ' ') };
     if (job) progress(items.length, items.length, 'جارٍ تجميع النتائج والملخص…'); await tick();
-    summarise(); await tick(); duplicates(); gaps();
+    await summarise(); await tick(); await duplicates(); gaps();
     const sc = api('score'); C.cards = items.filter(x => x.card).map(x => x.card);
     const agg = aggregate(items); C.agg = agg;
     C.card = sc && sc.corpus ? fixCard(safe(() => sc.corpus(C.cards), null), 'corpus', 'المجموعة') : null;
@@ -383,13 +394,13 @@
     const nSk = items.filter(x => x.type === 'skipped').length;
     toast(`حُلّل ${items.length - nSk} ملف${nSk ? ` وتُخطّي ${nSk}` : ''}`);
   }
-  function summarise(){
+  async function summarise(){
     const docs = C.items.filter(x => x.sents && x.sents.length);
     const per = Math.max(3, Math.ceil(800 / Math.max(1, docs.length))), cand = [];
     docs.forEach(d => { const seen = new Set(), take = [...(d.keyS || []), ...d.sents].filter(s => d.sents.includes(s) || (d.keyS || []).includes(s)); for (const s of take){ if (seen.size >= per) break; if (seen.has(s)) continue; seen.add(s); cand.push({ text: s, item: d }); } });
     const toks = cand.map(c => contentTokens(c.text)), ok = toks.map(t => t.length >= 3);
     const ci = cand.filter((_, i) => ok[i]), ct = toks.filter((_, i) => ok[i]);
-    const sc = ci.length ? textRank(ct) : [];
+    const sc = ci.length ? await textRankAsync(ct) : [];
     ci.forEach((c, i) => c.score = sc[i]);
     const k = clamp(Math.round(ci.length / 6), Math.min(10, ci.length), 15), pick = ci.length ? mmr(sc, ct, k, .7) : [];
     // keep document order within the summary: by item then by position
@@ -408,12 +419,15 @@
     if (tx && typeof tx.themes === 'function') themes = safe(() => tx.themes(docs.map(d => d.text.slice(0, 50000)), docs.map(d => d.path)), null);
     C.summary = { sentences: sel.map(c => ({ text: c.text, path: c.item.path, score: c.score })), pool: ci.length, docs: docs.length, keywords: kw, named, timeline: timeline.slice(0, 200), folders, themes };
   }
-  function duplicates(){
+  async function duplicates(){
     const items = C.items, ex = groupByHash(items.filter(x => x.hash).map(x => ({ hash: x.hash, path: x.path, id: x.id })));
     const exSet = new Set(); ex.forEach(g => g.slice(1).forEach(x => exSet.add(x.id)));
-    let near = [], passages = [], flags = [], checks = [], engine = 'own';
+    let near = [], passages = [], flags = [], checks = [], engine = 'own', igRaw = null;
     const ig = api('integrity');
-    if (ig && ig.corpus){ const r = safe(() => ig.corpus(items), null); if (r && Array.isArray(r.flags)){ engine = 'integrity'; flags = r.flags.filter(x => x && x.t); checks = r.checks || []; } }
+    // the cross-file scan runs in a worker when possible (plain copies of the fields it reads); same result
+    const lite = () => items.map(x => ({ path: x.path, name: x.name, type: x.type, text: x.text, info: x.info && { phash: x.info.phash }, image: x.image && { phash: x.image.phash }, doc: !x.text && x.doc && x.doc.blocks ? { blocks: x.doc.blocks.map(b => ({ text: b.text })) } : undefined }));
+    let wr = null; if (ig && ig.corpus && MB.workerCall) wr = await MB.workerCall('integrity.corpus', lite());
+    if (ig && ig.corpus){ const r = wr || safe(() => ig.corpus(items), null); if (r && Array.isArray(r.flags)){ igRaw = r; engine = 'integrity'; flags = r.flags.filter(x => x && x.t); checks = r.checks || []; } }
     const docs = items.filter(x => x.text && x.type !== 'table').map(x => ({ id: x.id, tokens: words(x.text).slice(0, 20000) })).filter(d => d.tokens.length >= 20);
     const pairs = similarPairs(docs);
     pairs.forEach(p => { const A2 = items[p.a], B2 = items[p.b]; if (A2.hash && A2.hash === B2.hash) return;
@@ -429,7 +443,7 @@
     ex.forEach(g => own.push({ id: 'corpus-exact', t: 'ملفات متطابقة تماماً بالبصمة', e: g.map(x => x.path).join(' = '), severity: 2, category: 'duplication', files: g.map(x => x.path) }));
     near.forEach(p => own.push({ id: 'corpus-near', t: 'ملفان شبه متطابقين', e: `${p.a} ≈ ${p.b} (تشابه ${(100 * p.j).toFixed(0)}%)`, severity: 3, category: 'duplication', files: [p.a, p.b] }));
     passages.slice(0, 50).forEach(p => own.push({ id: 'corpus-passage', t: 'مقطع منسوخ بين ملفين', e: `${p.a} ↔ ${p.b}: ${p.shared} مقطعاً مشتركاً`, severity: 2, category: 'duplication', files: [p.a, p.b] }));
-    C.dup = { exact: ex, near, passages: passages.slice(0, 50), flags, checks, engine, own, hashed: items.filter(x => x.hash).length };
+    C.dup = { exact: ex, near, passages: passages.slice(0, 50), flags, checks, engine, own, integrity: igRaw, hashed: items.filter(x => x.hash).length };
   }
   function gaps(){
     const items = C.items, out = [], add = (t, e, severity, files) => files.length && out.push({ kind: 'gap', t, e, severity, files });
@@ -473,7 +487,7 @@
     job = { cancel: false, i: 0, n: ims.length, msg: '' }; updateStrip();
     try { for (let i = 0; i < ims.length && !job.cancel; i++){ progress(i, ims.length, `تعرّف ضوئي على الحروف ${i + 1} من ${ims.length}: ${ims[i].path}`); await tick(); await imageItem(ims[i], ims[i].file, true); } }
     finally { job = null; }
-    summarise(); duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
+    await summarise(); await duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
   }
 
   /* ---- drill into one file ---- */
@@ -643,5 +657,5 @@
       onAnalyzeDoc(){ if (drill && drill.doc && C) S.corpus = C; else { drill = null; S.corpus = null; } updateStrip(); },
     } : {})
   }));
-  MB.api.corpus = { load, loadItems, sample, current: () => C ? { items: C.items, cards: C.cards || [], summary: C.summary, sample: !!C.sample } : null };
+  MB.api.corpus = { load, loadItems, sample, current: () => C ? { items: C.items, cards: C.cards || [], summary: C.summary, sample: !!C.sample, dup: C.dup } : null };
 })();

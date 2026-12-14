@@ -52,6 +52,9 @@ Optional AI through `window.claude.use('sample')` exists only inside claude.ai; 
 - `MB.goTab(id)`, `MB.lib(name)`, `MB.quiet` (true while an isolated analysis runs: do not render or toast then).
 - Modes: `S.mode` is `'table'`, `'doc'` or `'corpus'`. Modules with `mode:'corpus'` provide all tabs of the corpus view (the core has none).
 - Hooks: `onAnalyze()` after a table analysis, `onAnalyzeDoc()` after `loadDoc`, `report()` is appended to the report of its mode.
+  `onBoot()` runs once after every module has loaded, just before the sample data opens; `onRender()` runs after every `render()` and every tab switch (keep it cheap).
+- Busy state: `busy(text)` also dispatches `document` event `mb-busy` with `detail` = the text (or null when done). `MB.readFiles(list)` returns a promise that resolves when loading (and, for several files, the corpus analysis) has finished.
+- Large tables: `MB.analyzeTableDataAsync(rows, name)` → Promise of the same `{S, A}` as `MB.analyzeTableData`, computed in a worker of the core's pool (identical numbers). Prefer it for big or many tables; the synchronous call stays available.
 
 ## Shared contracts between modules
 

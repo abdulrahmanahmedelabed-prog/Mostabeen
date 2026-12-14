@@ -1,6 +1,7 @@
 <title>مستبين</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a6b6b">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="vendor/fonts.css">
@@ -91,7 +92,7 @@ ul.clean{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;g
 .drop{border:2px dashed var(--line);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:10px}
 .drop.over{border-color:var(--accent);background:var(--accent-soft)}
 #tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--bg);padding:4px 9px;border-radius:5px;font-size:.8rem;max-width:260px}
-#toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));inset-inline:0;margin-inline:auto;width:fit-content;max-width:90%;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:6px;z-index:60}
+#toast{position:fixed;bottom:calc(var(--toast-b,20px) + env(safe-area-inset-bottom,0px));inset-inline:0;margin-inline:auto;width:fit-content;max-width:90%;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:6px;z-index:60}
 .paper{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:clamp(18px,4vw,44px);display:flex;flex-direction:column;gap:20px}
 .paper h1{font-size:1.6rem} .paper h2{border-bottom:2px solid var(--accent);padding-bottom:4px}
 .paper section{display:flex;flex-direction:column;gap:10px}
@@ -120,6 +121,7 @@ label.pill{min-height:36px}
 @media print{ nav.tabs,header.top,.noprint,.banner{display:none!important} body{background:#fff} .paper{border:0;padding:0} section.panel[hidden]{display:none!important} }
 </style>
 
+<div id="sh-root"></div>
 <div class="wrap" dir="rtl" lang="ar">
   <header class="top">
     <div class="brand"><b>مُستبين</b><span class="muted">تحليل الملفات والمجلدات والمواقع · الإحصاء · النزاهة · الامتثال · التقارير</span></div>
@@ -141,7 +143,6 @@ label.pill{min-height:36px}
 </div>
 <div id="tip" hidden></div><div id="toast" hidden></div>
 
-<script src="vendor/xlsx.full.min.js"></script>
 <script>
 document.documentElement.dir='rtl';document.documentElement.lang='ar';
 /* ============ helpers ============ */
@@ -151,9 +152,15 @@ const f=(x,d=2)=>{ if(x==null||!isFinite(x)) return '—'; const s=Math.abs(x).t
 const pf=p=>p==null||!isFinite(p)?'—':p<.001?'< .001':p.toFixed(3).replace(/^0/,'');
 const pstr=p=>p<.001?'p < .001':'p = '+pf(p);
 const pc=(x,d=1)=>x==null||!isFinite(x)?'—':(100*x).toFixed(d)+'%';
-const AR_NORM=s=>String(s).replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase();
-const latin=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g,'.');
-function toNum(v){ if(v==null) return null; let s=latin(String(v).trim()).replace(/^\u2212/,'-').replace(/^\+/,'').replace(/\s?[%٪]$/,'');
+// Pure string functions are memoised for short inputs: survey columns repeat the same few answers thousands of times.
+const memo1=(fn,max=64)=>{ const m=new Map(); return s=>{ if(typeof s!=='string'||s.length>max) return fn(s); let r=m.get(s); if(r===undefined&&!m.has(s)){ r=fn(s); if(m.size>=60000) m.clear(); m.set(s,r); } return r; }; };
+const AR_PLAIN=/^[!-@\[-~]*$/;
+const AR_NORM0=memo1(s=>String(s).replace(/[ً-ْـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase());
+const AR_NORM=s=>typeof s==='string'&&AR_PLAIN.test(s)?s:AR_NORM0(s);
+const latin=memo1(s=>/[٠-٩۰-۹٫]/.test(s)?s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g,'.'):s,256);
+const toNumS=memo1(v=>toNum0(v));
+function toNum(v){ return typeof v==='string'?toNumS(v):toNum0(v); }
+function toNum0(v){ if(v==null) return null; let s=latin(String(v).trim()).replace(/^\u2212/,'-').replace(/^\+/,'').replace(/\s?[%٪]$/,'');
   if(/^-?\d{1,3}([,٬]\d{3})+(\.\d+)?$/.test(s)) s=s.replace(/[,٬]/g,''); else if(/^-?\d+,\d+$/.test(s)) s=s.replace(',','.');
   if(!/^-?\d+(\.\d+)?$/.test(s)) return null; return +s; }
 const amin=a=>{ let m=Infinity; for(const x of a) if(x<m) m=x; return m; }, amax=a=>{ let m=-Infinity; for(const x of a) if(x>m) m=x; return m; };
@@ -179,7 +186,13 @@ const ST={
   desc(a){ const s=[...a].sort((x,y)=>x-y),n=a.length,m=ST.mean(a),sd=ST.sd(a); const se=sd/Math.sqrt(n),tc=n>1?ST.tCrit(n-1):NaN;
     let sk=NaN; if(n>2&&sd>0){ let c=0; for(const x of a) c+=((x-m)/sd)**3; sk=c*n/((n-1)*(n-2)); }
     return {n,mean:m,sd,median:ST.q(s,.5),q1:ST.q(s,.25),q3:ST.q(s,.75),min:s[0],max:s[n-1],lo:m-tc*se,hi:m+tc*se,skew:sk}; },
-  rank(a){ const idx=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(a.length),ties=[]; let i=0; while(i<idx.length){ let j=i; while(j+1<idx.length&&idx[j+1][0]===idx[i][0]) j++; const rk=(i+j)/2+1; for(let k=i;k<=j;k++) r[idx[k][1]]=rk; if(j>i) ties.push(j-i+1); i=j+1; } return {r,ties}; },
+  // Mid-ranks with tie sizes. Few distinct values (Likert, codes): counting, O(n + k log k); otherwise an index sort on a typed array. Same output as the plain sort.
+  rank(a){ const n=a.length; if(n>64){ const m=new Map(); let ok=true; for(let i=0;i<n;i++){ const v=a[i]; if(typeof v!=='number'||v!==v){ ok=false; break; } m.set(v,(m.get(v)||0)+1); if(m.size>256){ ok=false; break; } }
+      if(ok){ const ks=[...m.keys()].sort((x,y)=>x-y),rk=new Map(),ties=[]; let i=0; for(const k of ks){ const c=m.get(k),j=i+c-1; rk.set(k,(i+j)/2+1); if(c>1) ties.push(c); i=j+1; } const r=new Array(n); for(let t=0;t<n;t++) r[t]=rk.get(a[t]); return {r,ties}; }
+      let num=true; for(let i=0;i<n;i++){ const v=a[i]; if(typeof v!=='number'||v!==v){ num=false; break; } }
+      if(num){ const v=Float64Array.from(a),o=new Uint32Array(n); for(let i=0;i<n;i++) o[i]=i; o.sort((x,y)=>v[x]-v[y]||x-y); const r=new Array(n),ties=[]; let i=0; while(i<n){ let j=i; while(j+1<n&&v[o[j+1]]===v[o[i]]) j++; const rk=(i+j)/2+1; for(let k=i;k<=j;k++) r[o[k]]=rk; if(j>i) ties.push(j-i+1); i=j+1; } return {r,ties}; } }
+    return ST.rank0(a); },
+  rank0(a){ const idx=a.map((v,i)=>[v,i]).sort((x,y)=>x[0]-y[0]),r=new Array(a.length),ties=[]; let i=0; while(i<idx.length){ let j=i; while(j+1<idx.length&&idx[j+1][0]===idx[i][0]) j++; const rk=(i+j)/2+1; for(let k=i;k<=j;k++) r[idx[k][1]]=rk; if(j>i) ties.push(j-i+1); i=j+1; } return {r,ties}; },
   pearson(x,y){ const n=x.length,mx=ST.mean(x),my=ST.mean(y); let sxy=0,sxx=0,syy=0; for(let i=0;i<n;i++){ sxy+=(x[i]-mx)*(y[i]-my); sxx+=(x[i]-mx)**2; syy+=(y[i]-my)**2; } const r=sxy/Math.sqrt(sxx*syy); const t=r*Math.sqrt((n-2)/(1-r*r)); return {r,n,p:n>2&&Math.abs(r)<1?ST.pT(t,n-2):(Math.abs(r)>=1?0:NaN)}; },
   spearman(x,y){ const o=ST.pearson(ST.rank(x).r,ST.rank(y).r); if(Math.abs(o.r)>=1&&o.n<=10){ let fct=1; for(let i=2;i<=o.n;i++) fct*=i; o.p=Math.min(1,2/fct); } return o; },
   welch(a,b){ const n1=a.length,n2=b.length,m1=ST.mean(a),m2=ST.mean(b),v1=ST.vari(a),v2=ST.vari(b); const se=Math.sqrt(v1/n1+v2/n2); if(!(se>0)){ const g=Math.sign(m1-m2); return g===0?{t:0,df:n1+n2-2,p:1,d:0}:{t:g*Infinity,df:n1+n2-2,p:0,d:g*Infinity,degenerate:true}; } const t=(m1-m2)/se; const df=(v1/n1+v2/n2)**2/((v1/n1)**2/(n1-1)+(v2/n2)**2/(n2-1)); const sp=Math.sqrt(((n1-1)*v1+(n2-1)*v2)/(n1+n2-2)); return {t,df,p:ST.pT(t,df),d:(m1-m2)/sp}; },
@@ -206,60 +219,72 @@ const RX={'بريد إلكتروني':/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p
 // A phone-shaped match counts only with 9–15 digits and when it is not a date.
 const piiOk=(k,m)=>{ if(k!=='رقم هاتف') return true; const d=m.replace(/\D/g,'').length; return d>=9&&d<=15&&!/^\d{4}[-.]\d{1,2}[-.]\d{1,2}|^\d{1,2}[-.]\d{1,2}[-.]\d{4}/.test(m.trim()); };
 const idCheck=s=>{ let t=0; for(let i=0;i<10;i++){ const d=+s[i]; if(i%2===0){ const x=d*2; t+=x>9?x-9:x; } else t+=d; } return t%10===0; };
-function piiKind(name,vals){ const dist=new Set(vals).size, closed=vals.length&&dist<=11&&vals.length>dist*2;   // few repeated values cannot be contact details
+function piiKind(name,vals,cnt){ cnt=cnt||countsOf(vals); const dist=cnt.size, closed=vals.length&&dist<=11&&vals.length>dist*2;   // few repeated values cannot be contact details
   if(!closed) for(const [rx,k] of PII_NAME) if(rx.test(name)) return k;
   if(!vals.length||closed) return null;
-  for(const k in RX){ let c=0; for(const v of vals){ const s=latin(v).trim(); RX[k].lastIndex=0; const m=RX[k].exec(s); if(m&&m[0].length>=s.length*.8&&piiOk(k,m[0])&&(k!=='رقم هوية'||idCheck(m[0]))) c++; else if(k==='رقم هاتف'&&/^5\d{8}$/.test(s)) c++; }
+  for(const k in RX){ let c=0,left=vals.length; for(const [v,w] of cnt){ if((c+left)*2<vals.length) break; left-=w; const s=latin(v).trim(); RX[k].lastIndex=0; const m=RX[k].exec(s); if(m&&m[0].length>=s.length*.8&&piiOk(k,m[0])&&(k!=='رقم هوية'||idCheck(m[0]))) c+=w; else if(k==='رقم هاتف'&&/^5\d{8}$/.test(s)) c+=w; }
     if(c/vals.length>=.5&&(k!=='رقم هوية'||dist/vals.length>.9)) return k; } return null; }
-function textPII(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; let m; while((m=RX[k].exec(s))){ if(piiOk(k,m[0])) return true; if(!m[0].length) RX[k].lastIndex++; } } return false; }
-function scrub(v){ let s=latin(v); for(const k in RX) s=s.replace(RX[k],m=>piiOk(k,m)?'[محذوف]':m); return s; }
+const textPII=memo1(v=>textPII0(v),200);
+function textPII0(v){ const s=latin(v); for(const k in RX){ RX[k].lastIndex=0; let m; while((m=RX[k].exec(s))){ if(piiOk(k,m[0])) return true; if(!m[0].length) RX[k].lastIndex++; } } return false; }
+const scrub=memo1(v=>scrub0(v),200);
+function scrub0(v){ let s=latin(v); for(const k in RX) s=s.replace(RX[k],m=>piiOk(k,m)?'[محذوف]':m); return s; }
 
 /* ============ data model ============ */
 const TYPES={scale:'مقياس ترتيبي (ليكرت)',numeric:'رقمي',nps:'توصية من 0 إلى 10',categorical:'فئوي',text:'نص مفتوح',pii:'بيانات شخصية',id:'معرّف',date:'تاريخ ووقت',ignore:'تجاهل'};
 const S={mode:'table',book:null,skipped:0,name:'',sample:false,cols:[],n:0,pop:null,qi:null,rel:null,checks:{},title:''};
 const MISSING=new Set(['','na','n/a','null','-','—']), NA_TOKENS=new Set(['لا يوجد','لا ينطبق','لا أعرف','لا اعرف']);
 const NPS_RX=/\bnps\b|توصي(?!ل|ات)|يوصي|recommend/i;
-function bestFam(vs){ let b=null,bs=0; for(const F of FAM){ const sh=vs.filter(v=>F.map[AR_NORM(v)]).length/(vs.length||1); if(sh>bs){bs=sh;b=F;} } return [b,bs]; }
-function makeCol(name,raw){ const c={name,raw:raw.map(v=>{ const s=v==null?'':String(v).trim(); return MISSING.has(s.toLowerCase())?'':s; }),type:'categorical',num:null,fam:null,pii:null,unmapped:0}; autoType(c); return c; }
-function autoType(c){ const all=c.raw.filter(v=>v!==''); c.pii=piiKind(c.name,all);
+const countsOf=vs=>{ const m=new Map(); for(const v of vs) m.set(v,(m.get(v)||0)+1); return m; };
+function bestFam(vs,cnt){ let b=null,bs=0; const m=cnt||countsOf(vs),ks=[...m.keys()].map(v=>[AR_NORM(v),m.get(v)]); for(const F of FAM){ let h=0; for(const [k,c] of ks) if(F.map[k]) h+=c; const sh=h/(vs.length||1); if(sh>bs){bs=sh;b=F;} } return [b,bs]; }
+function makeCol(name,raw){ const c={name,raw:raw.map(v=>{ const s=v==null?'':typeof v==='string'?v.trim():String(v).trim(); return s.length<=4&&MISSING.has(s.toLowerCase())?'':s; }),type:'categorical',num:null,fam:null,pii:null,unmapped:0}; autoType(c); return c; }
+function autoType(c){ const all=c.raw.filter(v=>v!==''), cnt0=countsOf(all); c.pii=piiKind(c.name,all,cnt0);
   if(c.pii) return setType(c,'pii'); if(!all.length) return setType(c,'ignore');
-  const vals=all.filter(v=>!NA_TOKENS.has(v)),n=vals.length||1,dist=new Set(vals).size;      // "not applicable" answers do not decide the type
+  const vals=all.filter(v=>!NA_TOKENS.has(v)),n=vals.length||1,cnt=new Map([...cnt0].filter(([v])=>!NA_TOKENS.has(v))),dist=cnt.size;      // "not applicable" answers do not decide the type
   const DT=/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}( \d{1,2}:\d{2}(:\d{2})?( ?[AaPp][Mm]|\s?[صم])?)?$/;
-  if(vals.length&&vals.filter(v=>DT.test(latin(v).trim())).length/vals.length>=.9) return setType(c,'date');
-  const [best,bs]=bestFam(vals);
+  if(vals.length){ let h=0; for(const [v,w] of cnt) if(DT.test(latin(v).trim())) h+=w; if(h/vals.length>=.9) return setType(c,'date'); }
+  const [best,bs]=bestFam(vals,cnt);
   if(bs>=.9&&dist>=2){ c.fam=best; return setType(c,'scale'); }
-  const nums=vals.map(toNum).filter(x=>x!=null);
-  if(nums.length&&nums.length/n>=.95){ const ints=nums.every(Number.isInteger),mn=amin(nums),mx=amax(nums),nd=new Set(nums).size,uniq=nd===nums.length;
+  // numeric summary over distinct values (weighted by their counts): same result as mapping every cell
+  let nl=0,ints=true,mn=Infinity,mx=-Infinity; const nset=new Set(); for(const [v,w] of cnt){ const x=toNum(v); if(x==null) continue; nl+=w; if(!Number.isInteger(x)) ints=false; if(x<mn) mn=x; if(x>mx) mx=x; nset.add(x); }
+  if(nl&&nl/n>=.95){ const nd=nset.size,uniq=nd===nl,nums={length:nl};
     const seq=uniq&&ints&&nums.length>=10&&mx-mn===nums.length-1;                                // 1,2,3… row counters
     if(/^(id|#|م|رقم|رقم الاستجابة|رقم المستجيب|respondent ?id|response ?id)$/i.test(c.name.trim())||seq||(uniq&&(/(^|[^a-z])id($|[^a-z])|معرف|معرّف|رقم\s+(ال)?(موظف|طالب|ملف|عضوية|وظيفي|جامعي|مستجيب|استجابة)|الرقم\s+(الوظيفي|الجامعي)/i.test(c.name)||/[a-z]ID$/.test(c.name)))) return setType(c,'id');
     if(ints&&mn>=0&&mx<=10&&((mn===0&&mx===10)||(mx>7&&NPS_RX.test(c.name)))) return setType(c,'nps');
     if(ints&&mn>=0&&mx<=7&&nd>=3&&nd<=8) return setType(c,'scale');
     if(ints&&nd<=2) return setType(c,'categorical');                                              // 1/2 codes are almost always nominal
     return setType(c,'numeric'); }
-  const avg=vals.reduce((a,v)=>a+v.length,0)/n;
+  let sl=0,sw=0; for(const [v,w] of cnt){ sl+=v.length*w; sw+=v.split(/\s+/).length*w; } const avg=sl/n;
   if(dist===vals.length&&vals.length>=10&&avg<24&&!/\s/.test(vals[0])) return setType(c,'id');
-  const wc=vals.reduce((a,v)=>a+v.split(/\s+/).length,0)/n;
+  const wc=sw/n;
   if(dist>Math.max(12,.4*n)||avg>40||(wc>=3&&dist>=8)) return setType(c,'text');
   setType(c,'categorical'); }
 function setType(c,t){ c.type=t; c.num=null; c.unmapped=0;
   if(t==='scale'&&!c.fam){ const vs=c.raw.filter(v=>v!==''&&!NA_TOKENS.has(v)),[b,bs]=bestFam(vs); if(bs>=.5) c.fam=b; }
   if(t==='scale'||t==='numeric'||t==='nps'){ const fam=t==='scale'?c.fam:null;
-    c.num=c.raw.map(v=>{ if(v==='') return null; const x=(fam&&fam.map[AR_NORM(v)])||toNum(v); if(x==null&&!NA_TOKENS.has(v)) c.unmapped++; return x; });
+    const lc=new Map(); c.num=c.raw.map(v=>{ if(v==='') return null; let x=lc.get(v); if(x===undefined){ x=(fam&&fam.map[AR_NORM(v)])||toNum(v); lc.set(v,x); } if(x==null&&!NA_TOKENS.has(v)) c.unmapped++; return x; });
     const xs=c.num.filter(x=>x!=null);
     if(t==='scale'){ const mx=xs.length?amax(xs):5,mn=xs.length?amin(xs):1; c.lo=fam?1:(mn<1?0:1); c.obs=Math.ceil(mx); c.hi=fam?5:Math.max(c.obs,c.lo+1); } } }
 // Can this column be shown as an ordinal scale? Integers only, at most 11 points.
 function scaleOk(c){ const vs=c.raw.filter(v=>v!==''&&!NA_TOKENS.has(v)); if(bestFam(vs)[1]>=.5) return true; const xs=vs.map(toNum).filter(x=>x!=null); return xs.length>0&&xs.every(Number.isInteger)&&amin(xs)>=0&&amax(xs)<=10; }
 const vals=c=>c.num?c.num.filter(x=>x!=null):c.raw.filter(v=>v!=='');
 const byType=(...t)=>S.cols.filter(c=>t.includes(c.type));
-function loadTable(rows,name,sample,keep){ MODS.forEach(m=>{ const r=modCall(m,'preprocess',rows,name); if(Array.isArray(r)) rows=r; }); rows=rows.filter(r=>r&&r.some(v=>v!=null&&String(v).trim()!=='')); if(rows.length<3){ toast('الملف لا يحتوي صفوفاً كافية: نحتاج صف عناوين وصفّي بيانات على الأقل'); return; }
+const nonEmptyRows=rows=>rows.filter(r=>r&&r.some(v=>v!=null&&String(v).trim()!==''));
+function preTable(rows,name){ MODS.forEach(m=>{ const r=modCall(m,'preprocess',rows,name); if(Array.isArray(r)) rows=r; }); return rows; }
+const TOO_FEW='الملف لا يحتوي صفوفاً كافية: نحتاج صف عناوين وصفّي بيانات على الأقل';
+function loadTable(rows,name,sample,keep){ rows=nonEmptyRows(preTable(rows,name)); if(rows.length<3){ toast(TOO_FEW); return; } tableState(keep); tableCols(rows,name,sample); analyze(); }
+function tableState(keep){ if(!keep) S.book=null; S.mode='table'; S.corpus=null; if(!keep||(cur[0]==='d'&&cur!=='data')) cur=''; }
+// Column building and typing: pure on S, so it also runs inside the analysis worker.
+function tableCols(rows,name,sample){
   const seen=new Set(),head=rows[0].map((h,i)=>{ const b=String(h??'').replace(/\s+/g,' ').trim()||('عمود '+(i+1)); let s=b,k=1; while(seen.has(s)) s=b+' ('+(++k)+')'; seen.add(s); return s; });
-  if(!keep) S.book=null; S.mode='table'; S.corpus=null; if(!keep||(cur[0]==='d'&&cur!=='data')) cur='';
-  const body=rows.slice(1); S.cols=head.map((h,j)=>makeCol(h,body.map(r=>r[j]))); S.n=body.length; S.name=name; S.sample=!!sample; S.qi=null; S.rel=null; S.pop=null; S.pair=null; S.checks={}; S.title=sample?'استبانة الارتباط الوظيفي (مثال)':name.replace(/\.[^.]+$/,'');
-  analyze(); }
+  const body=rows.slice(1); S.cols=head.map((h,j)=>makeCol(h,body.map(r=>r[j]))); S.n=body.length; S.name=name; S.sample=!!sample; S.qi=null; S.rel=null; S.pop=null; S.pair=null; S.checks={}; S.title=sample?'استبانة الارتباط الوظيفي (مثال)':name.replace(/\.[^.]+$/,''); }
 function parseCSV(text){ text=text.replace(/^﻿/,'').replace(/\r\n?/g,'\n');
   const cnt={'\t':0,';':0,',':0}; for(let i=0,q=false;i<text.length;i++){ const ch=text[i]; if(ch==='"') q=!q; else if(!q){ if(ch==='\n') break; if(ch in cnt) cnt[ch]++; } }
   const delim=['\t',';',','].sort((a,b)=>cnt[b]-cnt[a])[0];
-  const rows=[]; let row=[],cur='',q=false; for(let i=0;i<text.length;i++){ const ch=text[i]; if(q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; } else if(ch==='"'&&cur==='') q=true; else if(ch===delim){ row.push(cur); cur=''; } else if(ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; } else cur+=ch; }
+  // Lines without any quote are split directly (same result as the character loop, several times faster).
+  const rows=[]; let row=[],cur='',q=false,nq=text.indexOf('"'); for(let i=0;i<text.length;i++){
+    if(!q&&cur===''&&!row.length){ if(nq>=0&&nq<i) nq=text.indexOf('"',i); const j=text.indexOf('\n',i),e=j<0?text.length:j;
+      if(nq<0||nq>=e){ rows.push(text.slice(i,e).split(delim)); if(j<0) return rows; i=e; continue; } }
+    const ch=text[i]; if(q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; } else if(ch==='"'&&cur==='') q=true; else if(ch===delim){ row.push(cur); cur=''; } else if(ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; } else cur+=ch; }
   if(cur!==''||row.length){ row.push(cur); rows.push(row); } return rows; }
 const extOf=n=>(String(n).match(/\.([^./\\]+)$/)||['',''])[1].toLowerCase();
 const IMG_EXT=['jpg','jpeg','png','webp','gif','bmp','tif','tiff','heic','avif'];
@@ -292,10 +317,14 @@ function libError(e){ return e&&e.message==='lib'?'تعذّر تحميل مكت�
 // One file of a table or document opens in its own view; several files, a folder, an image, a zip or a web page go to the multi-file view.
 async function readFiles(list){ const files=[...list].filter(f=>f&&!/(^|\/)(\.|__MACOSX)/.test(f.relPath||f.webkitRelativePath||f.name)); if(!files.length){ toast('لا ملفات صالحة'); return; }
   const one=files.length===1&&!['zip','html','htm'].includes(extOf(files[0].name))&&!IMG_EXT.includes(extOf(files[0].name));
-  if(!one){ if(MB.api.corpus) return MB.api.corpus.load(files); toast('تحليل عدة ملفات غير متاح في هذه النسخة'); return; }
+  if(!one){ if(MB.api.corpus) return await MB.api.corpus.load(files); toast('تحليل عدة ملفات غير متاح في هذه النسخة'); return; }
   busy('جارٍ قراءة الملف…'); await new Promise(z=>setTimeout(z,20)); let r;
-  try{ r=await parseFile(files[0]); }catch(e){ console.error(e); render(); toast(libError(e)); return; }
-  if(r.type==='table'){ if(r.sheets) S.book={name:r.name,sheets:r.sheets,cur:r.sheet}; loadTable(r.rows,r.name,false,!!r.sheets); }
+  const f0=files[0],ext=extOf(f0.name),big=f0.size>1.5e6&&['csv','tsv','xlsx','xls','ods'].includes(ext); let wp=null; mark('start');
+  try{ if(big){ busy('جارٍ قراءة الملف في الخلفية…'); wp=await parseInWorker(f0,ext==='csv'||ext==='tsv'?'csv':'xlsx'); }
+    if(wp&&wp.empty) r={type:'other',name:f0.name,reason:'لا ورقة فيها صف عناوين وصفّا بيانات على الأقل'};
+    else if(wp){ S.skipped=wp.skipped; r={type:'table',rows:wp.rows,sheets:wp.sheets,sheet:wp.sheet,name:f0.relPath||f0.webkitRelativePath||f0.name}; }
+    else r=await parseFile(f0); }catch(e){ console.error(e); render(); toast(libError(e)); return; }
+  if(r.type==='table'){ if(r.sheets) S.book={name:r.name,sheets:r.sheets,cur:r.sheet}; if(big||r.rows.length>5000) await loadTableAsync(r.rows,r.name,false,!!r.sheets,wp&&wp.w,wp?wp.cacheRef:null); else loadTable(r.rows,r.name,false,!!r.sheets); }
   else if(r.type==='doc'){ const d=r.doc; if(!d.blocks.length&&!d.tables.length&&!d.pages){ render(); toast('الملف فارغ'); return; } loadDoc(d); }
   else{ render(); toast(r.reason||'صيغة غير مدعومة'); } }
 function readFile(file){ return readFiles([file]); }
@@ -321,7 +350,9 @@ function sampleData(){ let seed=20261121; const rnd=()=>{ seed|=0; seed=seed+0x6
 
 /* ============ analysis ============ */
 let A={};
-function analyze(){
+function analyze(){ analyzeCore(); if(!MB.quiet) MODS.forEach(m=>modCall(m,'onAnalyze'));
+  if(!MB.quiet) render(); }
+function analyzeCore(){
   const scales=byType('scale'), outs=byType('scale','numeric','nps'), cats=byType('categorical'), texts=byType('text'), use=S.cols.filter(c=>!['id','pii','ignore','date'].includes(c.type));
   const top={}; scales.forEach(c=>{ if(!c.fam) top[c.lo]=Math.max(top[c.lo]||0,c.obs); }); scales.forEach(c=>{ if(!c.fam) c.hi=Math.max(top[c.lo],c.lo+1); });   // a battery shares its top point
   A={scales,outs,cats,texts,use};
@@ -329,7 +360,7 @@ function analyze(){
   const closed=use.filter(c=>c.type!=='text'); let cells=0,miss=0,full=0; const rowMiss=new Array(S.n).fill(0);
   closed.forEach(c=>c.raw.forEach((v,i)=>{ cells++; if(v===''){ miss++; rowMiss[i]++; } })); full=rowMiss.filter(x=>x===0).length;
   const dur=S.cols.find(c=>c.type==='numeric'&&/(مدة|مده|زمن|duration|time taken|seconds)/i.test(c.name));
-  const key=i=>use.filter(c=>c!==dur).map(c=>c.raw[i]).join('\u0001'), seen=new Map(); let dup=0; for(let i=0;i<S.n;i++){ const k=key(i); if(seen.has(k)) dup++; else seen.set(k,i); }
+  const kc=use.filter(c=>c!==dur).map(c=>c.raw), key=i=>kc.map(r=>r[i]).join('\u0001'), seen=new Map(); let dup=0; for(let i=0;i<S.n;i++){ const k=key(i); if(seen.has(k)) dup++; else seen.set(k,i); }
   let straight=0; if(scales.length>=5) for(let i=0;i<S.n;i++){ const xs=scales.map(c=>c.num[i]).filter(x=>x!=null); if(xs.length>=5&&xs.every(x=>x===xs[0])) straight++; }
   let speed=null; if(dur){ const xs=vals(dur),med=ST.q([...xs].sort((a,b)=>a-b),.5); speed={col:dur.name,med,cut:med/3,n:xs.filter(x=>x<med/3).length}; }
   A.q={cells,miss,missRate:cells?miss/cells:0,full,dup,straight,speed,dur};
@@ -345,11 +376,13 @@ function analyze(){
   const adj=ST.bh(res.map(r=>r.p)); res.forEach((r,i)=>r.padj=adj[i]); res.sort((x,y)=>x.padj-y.padj||x.p-y.p); A.scan=res;
   /* compliance */
   if(!S.qi) S.qi=new Set(cats.slice(0,3).map(c=>c.name)); else S.qi=new Set(cats.filter(c=>S.qi.has(c.name)).map(c=>c.name));
-  A.comp=compliance(); A.ins=insights(); if(!MB.quiet) MODS.forEach(m=>modCall(m,'onAnalyze'));
-  if(!MB.quiet) render(); }
+  A.comp=compliance(); A.ins=insights(); }
 function nps(c){ const xs=vals(c),n=xs.length,p=xs.filter(x=>x>=9).length/n,d=xs.filter(x=>x<=6).length/n,se=Math.sqrt((p+d-(p-d)**2)/n); return {name:c.name,n,p,d,pa:1-p-d,score:100*(p-d),lo:Math.max(-100,100*(p-d-1.96*se)),hi:Math.min(100,100*(p-d+1.96*se))}; }
+// ST.alpha without item j, with the same arithmetic in the same order (precomputed column variances, row sums skipping j).
+function alphaDel(M,j,cv){ const k=cv.length-1; if(k<2||M.length<3) return NaN; let sv=0; for(let c=0;c<cv.length;c++) if(c!==j) sv+=cv[c];
+  const rs=new Array(M.length); for(let i=0;i<M.length;i++){ const r=M[i]; let t=0; for(let c=0;c<r.length;c++) if(c!==j) t+=r[c]; rs[i]=t; } const tv=ST.vari(rs); return k/(k-1)*(1-sv/tv); }
 function reliability(items){ if(items.length<2) return null; const M=[]; for(let i=0;i<S.n;i++){ const r=items.map(c=>c.num[i]); if(r.every(x=>x!=null)) M.push(r); } if(M.length<3) return null;
-  const a=ST.alpha(M); if(!isFinite(a)) return null; const tot=M.map(r=>r.reduce((x,y)=>x+y,0)); const rows=items.map((c,j)=>{ const col=M.map(r=>r[j]),rest=tot.map((t,i)=>t-col[i]); return {name:c.name,mean:ST.mean(col),sd:ST.sd(col),rit:ST.pearson(col,rest).r,del:items.length>2?ST.alpha(M.map(r=>r.filter((_,k)=>k!==j))):NaN}; });
+  const a=ST.alpha(M); if(!isFinite(a)) return null; const cv=items.map((_,j)=>ST.vari(M.map(r=>r[j]))); const tot=M.map(r=>r.reduce((x,y)=>x+y,0)); const rows=items.map((c,j)=>{ const col=M.map(r=>r[j]),rest=tot.map((t,i)=>t-col[i]); return {name:c.name,mean:ST.mean(col),sd:ST.sd(col),rit:ST.pearson(col,rest).r,del:items.length>2?alphaDel(M,j,cv):NaN}; });
   return {alpha:a,n:M.length,k:items.length,rows}; }
 const alphaLabel=a=>a>=.9?'ممتاز':a>=.8?'جيد':a>=.7?'مقبول':a>=.6?'مشكوك فيه':'ضعيف';
 function groups(a,b,minN){ const m=new Map(); for(let i=0;i<S.n;i++){ const g=a.raw[i],v=b.num[i]; if(g===''||v==null) continue; if(!m.has(g)) m.set(g,[]); m.get(g).push(v); } return [...m].filter(([,x])=>x.length>=minN); }
@@ -362,7 +395,7 @@ function testPair(a,b,minN=2){
     if(ord){ const r=ST.kw(arr); o={test:gs.length===2?'مان–ويتني (عبر كروسكال–واليس)':'كروسكال–واليس',line:`H(${r.df}) = ${f(r.H)}, ${pstr(r.p)}, ε² = ${f(r.eps2,3)}`,p:r.p,es:r.eps2,esName:'ε²',esL:esLabel(r.eps2,[.01,.06,.14]),warn:arr.some(g=>g.length<5)?'إحدى المجموعات أقل من 5 مشاهدات، وتقريب مربع كاي لقيمة p غير موثوق عند هذا الحجم.':''}; }
     else if(gs.length===2){ const r=ST.welch(arr[0],arr[1]); o={test:'اختبار ت لويلش',line:`t(${f(r.df,1)}) = ${f(r.t)}, ${pstr(r.p)}, d = ${f(r.d)}`,p:r.p,es:r.d,esName:'d كوهين',esL:esLabel(r.d,[.2,.5,.8]),warn:r.degenerate?'لا تباين داخل المجموعتين، فالنتيجة حدّية.':''}; }
     else{ const r=ST.anova(arr); o={test:'تحليل التباين الأحادي',line:`F(${r.df1}, ${r.df2}) = ${f(r.F)}, ${pstr(r.p)}, η² = ${f(r.eta2,3)}`,p:r.p,es:r.eta2,esName:'η²',esL:esLabel(r.eta2,[.01,.06,.14]),warn:'يفترض تجانس التباين بين المجموعات. تحقق منه قبل الاعتماد على النتيجة.'}; }
-    return {...o,n:N,detail:{kind:'groups',rows:gs.map(([g,x])=>({g,n:x.length,mean:ST.mean(x),sd:ST.sd(x),median:ST.q([...x].sort((p,q)=>p-q),.5)}))}}; }
+    return {...o,n:N,detail:{kind:'groups',rows:gs.map(([g,x])=>({g,n:x.length,mean:ST.mean(x),sd:ST.sd(x),median:ST.q(Float64Array.from(x).sort(),.5)}))}}; }
   if(isN(a)&&isN(b)){ const x=[],y=[]; for(let i=0;i<S.n;i++) if(a.num[i]!=null&&b.num[i]!=null){ x.push(a.num[i]); y.push(b.num[i]); } if(x.length<4) return null; const sp=ST.spearman(x,y),pe=ST.pearson(x,y),ord=a.type!=='numeric'||b.type!=='numeric',r=ord?sp:pe;
     return {test:ord?'ارتباط سبيرمان':'ارتباط بيرسون',line:ord?`ρ = ${f(sp.r)}, ${pstr(sp.p)}, n = ${x.length}`:`r = ${f(pe.r)}, ${pstr(pe.p)}, n = ${x.length} · ρ = ${f(sp.r)}`,p:r.p,es:r.r,esName:ord?'ρ':'r',esL:esLabel(r.r,[.1,.3,.5]),n:x.length,warn:x.length<10?'قيمة p تقريبية عند n أقل من 10.':'',detail:null}; }
   return null; }
@@ -427,6 +460,124 @@ const MB={api:{},quiet:false,
   render:()=>render(),
   goTab(id){ cur=id; if(TABS.some(t=>t[0]===id)) showTab(); else render(); },
   parseFile:f=>parseFile(f), lib:k=>loadLib(k), readFiles:l=>readFiles(l)};
+/* ============ analysis workers (created from a Blob, so they also run from file://) ============ */
+// A worker evaluates the core part of this script (everything before the module bundle) under a tiny DOM stub, so type
+// detection, quality, the pairwise scan, compliance and insights run off the main thread with the very same code and
+// give the same numbers. Module hooks (preprocess, onAnalyze, render) stay on the main thread. If a worker cannot start,
+// everything falls back to the synchronous path.
+const CORE_SRC=(()=>{ try{ const t=(document.currentScript&&document.currentScript.textContent)||'', i=t.indexOf('/*__CORE'+'_END__*/'); if(i<=0) return '';
+  // pure modules whose table results the worker computes as well (their own code, evaluated after the core)
+  let mods=''; for(const f of ['10-ingest.js','21-factor.js','63-integrity.js']){ const m='/* ---- module: '+f+' ---- */', a=t.indexOf(m); if(a<0) continue; let b=t.indexOf('/* ---- module: ',a+m.length); if(b<0) b=t.length; mods+='\n;try{'+t.slice(a,b)+'\n}catch(e){}\n'; }
+  return t.slice(0,i)+mods; }catch(_){ return ''; } })();
+const WSTUB="self.window=self;var document={documentElement:{},currentScript:null,addEventListener:function(){},querySelector:function(){return null},querySelectorAll:function(){return []},getElementById:function(){return null},createElement:function(){return {style:{},dataset:{},setAttribute:function(){},appendChild:function(){},getContext:function(){return null}}}};\n";
+const yieldUI=()=>new Promise(r=>setTimeout(r,0));
+// Timing marks of the last table load (for the benchmark in tools/bench): [[label, ms since the load started], …].
+const mark=l=>{ if(l==='start') MB.trace=[]; (MB.trace||(MB.trace=[])).push([l,Math.round(performance.now())]); };
+const WCHUNK=10000;
+// Runs inside the worker (stringified). Messages: parse {file,kind}, rows {key,rows}, analyze {key|rows,name,sample}.
+function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null,tok=0;
+  const post=(m,t)=>self.postMessage(m,t||[]);
+  const sendRows=(id,key,rows)=>{ for(let i=0;i<rows.length;i+=WCHUNK) post({id,op:'rows',key,rows:rows.slice(i,i+WCHUNK)}); };
+  const packStr=a=>{ for(const v of a) if(typeof v!=='string'||v.indexOf('\u0000')>=0) return a; return {s:a.join('\u0000'),n:a.length}; };
+  const packNum=a=>{ const f=new Float64Array(a.length); for(let i=0;i<a.length;i++){ const x=a[i]; if(x===null) f[i]=NaN; else if(typeof x!=='number'||x!==x) return a; else f[i]=x; } return f; };
+  const walker=()=>{ const idx=new Map(S.cols.map((c,i)=>[c,i])); const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(idx.has(x)) return {__col:idx.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x) o[k]=walk(x[k],d+1); return o; }; return walk; };
+  // After the results are sent: the integrity scan of the same table, delivered as a separate message (op 'ig').
+  function igAfter(t){ try{ if(!MB.api.integrity||S.n<5000||t!==tok) return; post({op:'ig',tok:t,ig:walker()(MB.api.integrity.table({S,A}),0)}); }catch(_){} }
+  function pack(){ const idx=new Map(S.cols.map((c,i)=>[c,i])), tr=[]; tok++;
+    const cols=S.cols.map(c=>{ const o={...c}; o.raw=packStr(c.raw); if(c.num){ o.num=packNum(c.num); if(o.num instanceof Float64Array) tr.push(o.num.buffer); } o.famI=c.fam?FAM.indexOf(c.fam):-1; delete o.fam; return o; });
+    const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(idx.has(x)) return {__col:idx.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x) o[k]=walk(x[k],d+1); return o; };
+    const s={}; for(const k of ['n','name','sample','qi','rel','pop','pair','checks','title']) s[k]=S[k];
+    return {res:{cols,A:walk(A,0),S:s,tok},tr,tok}; }
+  // The file-preparation module's pure clean() (multi-row headers, multi-select) also runs here when it is switched on.
+  // cache = the rows the analysis will see when the main-thread hooks change nothing else.
+  function pre(rows,m){ cache=rows; if(!m.ingest||!MB.api.ingest) return null; try{ const r=MB.api.ingest.clean(rows); cache=r.rows; return {changed:r.rows!==rows,log:r.log}; }catch(_){ cache=rows; return null; } }
+  // Starts the analysis of the parsed rows at once; it is used only when the module hooks leave the rows unchanged.
+  function speculate(name){ spec=null; if(!name) return; try{ const rows=nonEmptyRows(cache); if(rows.length<3) return; S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,name,false); analyzeCore(); spec={name,sample:false,p:pack()}; }catch(_){ spec=null; } }
+  self.onmessage=async e=>{ const m=e.data, id=m.id;
+    try{
+      if(m.op==='rows'){ const b=inbox[m.key]||(inbox[m.key]=[]); for(const r of m.rows) b.push(r); return; }
+      if(m.op==='parse'){ let out;
+        if(m.kind==='xlsx'){ if(!self.XLSX) (0,eval)(m.src); const wb=XLSX.read(await m.file.arrayBuffer(),{type:'array'}),sheets={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}).filter(x=>x.some(v=>String(v).trim()!=='')); if(rows.length>=3) sheets[n]=rows; });
+          const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const first=tableFrom(sheets[names[0]]), ig=pre(first,m);
+          names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{sheets:names,sheet:names[0],skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+        const rows=tableFrom(parseCSV(await m.file.text())), ig=pre(rows,m); sendRows(id,'rows',rows); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+      if(m.op==='call'){ const ok=['integrity.corpus','integrity.table','factor.parallel']; if(!ok.includes(m.fn)) throw new Error('not allowed'); const [a,f]=m.fn.split('.'); post({id,op:'done',res:MB.api[a][f](...m.args)}); return; }
+      if(m.op==='doc'){ D=m.doc; D.checks=D.checks||{}; analyzeDoc(); const bi=new Map(D.blocks.map((b,i)=>[b,i]));
+        const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(bi.has(x)) return {__blk:bi.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x){ o[k]=typeof x[k]==='function'?{__fn:k}:walk(x[k],d+1); } return o; };
+        post({id,op:'done',res:walk(DA,0)}); D=null; DA=null; return; }
+      if(m.op==='analyze'){ if(m.key==='cache'&&spec&&spec.name===m.name&&spec.sample===!!m.sample){ const p=spec.p; spec=null; post({id,op:'done',res:p.res},p.tr); if(m.ig) igAfter(p.tok); return; }
+        const src=m.rows||(m.key==='cache'?cache:inbox[m.key]); delete inbox[m.key]; const rows=nonEmptyRows(src||[]);
+        S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,m.name,m.sample); post({id,op:'types',cols:S.cols.map(c=>({name:c.name,type:c.type}))});
+        analyzeCore(); const {res,tr}=pack(); if(m.ig==='inline'){ try{ if(MB.api.integrity) res.ig=walker()(MB.api.integrity.table({S,A}),0); }catch(_){} } post({id,op:'done',res},tr); if(m.ig===true) igAfter(tok); return; }
+    }catch(err){ post({id,op:'error',error:String(err&&err.stack||err)}); } }; }
+const W={pool:[],url:null,seq:0,toks:new Map(),waiting:null,max:Math.max(1,Math.min(6,((typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||2)-1)),off:!CORE_SRC||typeof Worker==='undefined'};
+function newWorker(){ if(!W.url) W.url=URL.createObjectURL(new Blob([WSTUB,CORE_SRC,'\n;(',mbWorker.toString(),')();'],{type:'text/javascript'}));
+  const w=new Worker(W.url); w.jobs=new Map(); w.load=0;
+  w.onmessage=e=>{ if(e.data&&e.data.op==='ig') return igArrived(e.data); const j=w.jobs.get(e.data.id); if(j) j(e.data); };
+  w.onerror=e=>{ if(e&&e.preventDefault) e.preventDefault(); w.dead=true; W.pool=W.pool.filter(x=>x!==w); for(const j of w.jobs.values()) j({op:'error',error:'worker failed'}); w.jobs.clear(); };
+  return w; }
+// Least-loaded worker of the pool (grows up to hardwareConcurrency − 1, at most 6). null when workers are unavailable.
+function pickWorker(){ if(W.off) return null; try{ let w=W.pool.filter(x=>!x.dead).sort((a,b)=>a.load-b.load)[0]; if(!w||(w.load>0&&W.pool.length<W.max)){ w=newWorker(); W.pool.push(w); } return w; }catch(e){ W.off=true; return null; } }
+// Sends one request; resolves with the final result, calling onMsg for intermediate messages (row chunks, column types).
+function wJob(w,msg,onMsg,tr){ return new Promise((ok,no)=>{ const id=++W.seq; w.load++;
+  w.jobs.set(id,m=>{ if(m.op==='done'||m.op==='error'){ w.jobs.delete(id); w.load--; m.op==='done'?ok(m.res):no(new Error(m.error)); } else if(onMsg) onMsg(m); });
+  try{ w.postMessage({...msg,id},tr||[]); }catch(e){ w.jobs.delete(id); w.load--; no(e); } }); }
+async function wSendRows(w,key,rows){ for(let i=0;i<rows.length;i+=WCHUNK){ w.postMessage({op:'rows',key,rows:rows.slice(i,i+WCHUNK)}); if(rows.length>WCHUNK) await yieldUI(); } }
+async function unpackTable(res){ const cols=res.cols;
+  for(let i=0;i<cols.length;i++){ const c=cols[i]; if(c.raw&&!Array.isArray(c.raw)) c.raw=c.raw.n?c.raw.s.split('\u0000'):[];
+    if(c.num instanceof Float64Array){ const f=c.num,a=new Array(f.length); for(let k=0;k<f.length;k++){ const x=f[k]; a[k]=x!==x?null:x; } c.num=a; }
+    c.fam=c.famI>=0?FAM[c.famI]:null; delete c.famI; if(cols.length>4&&i%4===3) await yieldUI(); }
+  const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } const p=Object.getPrototypeOf(x); if(p!==Object.prototype) return x;
+    const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__col') return cols[x.__col]; for(const k of ks) x[k]=rev(x[k]); return x; };
+  const u={cols,A:rev(res.A),S:rev(res.S),tok:res.tok,ig:res.ig?rev(res.ig):null}; if(res.tok) W.toks.set(res.tok,{cols,A:u.A,rev}); return u; }
+// The integrity result of a table load arrives after the analysis; it seeds the integrity module's cache once the load is done.
+function igArrived(m){ const e=W.toks.get(m.tok); if(!e) return; W.toks.delete(m.tok); e.ig=e.rev(m.ig); if(A===e.A&&!MB.pending) seedIg(e); else W.waiting=e; if(W.igWait&&W.igWait.tok===m.tok){ W.igWait.done(); W.igWait=null; } }
+// Runs fn once the background results of the current table (the worker's integrity scan) have arrived, so a module that
+// needs them does not compute them again on the main thread. Without pending work it runs after `ms`.
+MB.afterBackground=(fn,ms=30)=>{ const w=W.igWait; if(w) w.p.then(()=>setTimeout(fn,0)); else setTimeout(fn,ms); };
+function seedIg(e){ try{ if(A===e.A&&MB.api.integrity&&MB.api.integrity.seedTable) MB.api.integrity.seedTable({S,A},e.ig); }catch(_){} }
+// Parses a large CSV/XLSX file in a worker. Resolves to {rows, sheets?, sheet?, skipped, w} or null to use the main thread.
+async function parseInWorker(file,kind){ const w=pickWorker(); if(!w) return null; let src=null;
+  if(kind==='xlsx'){ try{ await addScript('vendor/xlsx.src.js'); }catch(_){} src=window.MB_SRC&&window.MB_SRC.xlsx; if(!src) return null; }
+  const ig=MB.api.ingest; const got={}; try{ const r=await wJob(w,{op:'parse',file,kind,src,ingest:!!(ig&&ig.auto&&ig.auto()),name:file.relPath||file.webkitRelativePath||file.name},m=>{ if(m.op==='rows'){ const b=got[m.key]||(got[m.key]=[]); for(const x of m.rows) b.push(x); } });
+    if(r.empty) return {empty:true}; const out={rows:got.rows||[],skipped:r.skipped,w};
+    if(r.ingest&&ig&&ig.preset){ const clean=r.ingest.changed?(got.clean||[]):out.rows; ig.preset(out.rows,{rows:clean,log:r.ingest.log}); out.cacheRef=clean; } else out.cacheRef=out.rows;
+    if(r.sheets){ out.sheets={}; r.sheets.forEach(n=>out.sheets[n]=got['sheet:'+n]||[]); out.sheet=r.sheet; } return out; }catch(e){ console.warn('worker parse',e); return null; } }
+async function analyzeInWorker(w,rows,name,sample,useCache,onTypes,ig){ const key='t'+(++W.seq);
+  if(!useCache) await wSendRows(w,key,rows);
+  const res=await wJob(w,{op:'analyze',key:useCache?'cache':key,name,sample,ig:ig==='inline'?'inline':!!ig},m=>{ if(m.op==='types'&&onTypes) onTypes(m.cols); });
+  const u=await unpackTable(res); return u; }
+// Like MB.analyzeTableData, but the typing and analysis run in a worker of the pool (several calls run in parallel).
+MB.analyzeTableDataAsync=async function(rows,name){ let pre=null; MB.isolated(()=>{ pre=nonEmptyRows(preTable(rows,name)); });
+  if(pre.length<3||W.off) return MB.analyzeTableData(rows,name);
+  const w=pickWorker(); if(!w) return MB.analyzeTableData(rows,name);
+  try{ const u=await analyzeInWorker(w,pre,name,false,false,null,'inline'); if(u.tok) W.toks.delete(u.tok); const snap={S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; if(u.ig) Object.defineProperty(snap,'integrity',{value:u.ig}); return snap; }
+  catch(e){ console.warn('worker analysis, using the main thread',e); return MB.analyzeTableData(rows,name); } };
+// Runs a pure module function that the worker also has (integrity.corpus, integrity.table) in a worker of the pool.
+// Resolves to null when no worker can run it, so the caller computes on the main thread.
+MB.workerCall=async function(fn,...args){ const w=pickWorker(); if(!w) return null; try{ return await wJob(w,{op:'call',fn,args}); }catch(e){ console.warn('worker call '+fn,e); return null; } };
+// Like MB.analyzeDocData, with the text analysis in a worker of the pool. D is the same object (with b.i and checks set as
+// the synchronous call does); DA refers to D's own block objects. Falls back to the synchronous call.
+MB.analyzeDocDataAsync=async function(d){ const w=pickWorker(); if(!w||!d||!Array.isArray(d.blocks)) return MB.analyzeDocData(d);
+  try{ const lite={name:d.name,kind:d.kind,blocks:d.blocks.map(b=>{ const o={}; for(const k in b) if(typeof b[k]!=='object'||b[k]===null) o[k]=b[k]; return o; }),tables:d.tables||[],images:(d.images||[]).map(x=>({alt:x.alt,src:typeof x.src==='string'&&x.src.length<2000?x.src:'',page:x.page})),pages:d.pages,meta:d.meta,checks:d.checks||{}};
+    const res=await wJob(w,{op:'doc',doc:lite}); d.checks=d.checks||{}; d.blocks.forEach((b,i)=>b.i=i+1);
+    const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } if(Object.getPrototypeOf(x)!==Object.prototype) return x; const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__blk') return d.blocks[x.__blk]; if(ks.length===1&&ks[0]==='__fn') return x.__fn==='where'?(b=>b.page?'ص '+b.page:'فقرة '+b.i):undefined; for(const k of ks) x[k]=rev(x[k]); return x; };
+    const da=rev(res); return {D:d,DA:da}; }
+  catch(e){ console.warn('worker document analysis, using the main thread',e); return MB.analyzeDocData(d); } };
+function applyTable(u,keep){ tableState(keep); S.cols=u.cols; Object.assign(S,u.S); A=u.A; }
+// Async table load: module preprocess on the main thread, typing and analysis in a worker, then the module hooks and the render.
+// MB.pending is true while a table load is still running (results, hooks or render not finished yet).
+async function loadTableAsync(rows,name,sample,keep,w,cached){ MB.pending=true; try{ return await loadTableAsync0(rows,name,sample,keep,w,cached); } finally{ MB.pending=false; } }
+async function loadTableAsync0(rows,name,sample,keep,w,cached){ mark('parsed'); busy('جارٍ تهيئة الجدول…'); await yieldUI();
+  const pre=preTable(rows,name); mark('preprocessed'); const same=!!cached&&pre===(cached===true?rows:cached); rows=nonEmptyRows(pre); if(rows.length<3){ busy(null); render(); toast(TOO_FEW); return; }
+  let u=null; w=w||pickWorker();
+  if(w){ busy(`جارٍ تحليل ${rows.length-1} صف… (تحديد أنواع الأعمدة)`);
+    try{ u=await analyzeInWorker(w,rows,name,sample,same,cols=>(mark('types'),busy(`حُدّدت أنواع ${cols.length} عموداً. جارٍ حساب الجودة والثبات والعلاقات وفحص الامتثال…`)),true); }catch(e){ console.warn('worker analysis, using the main thread',e); u=null; } }
+  if(!u){ tableState(keep); tableCols(rows,name,sample); analyze(); return; }
+  mark('analysed'); if(u.tok&&rows.length>5000){ let done; const p=new Promise(r=>done=r); W.igWait={tok:u.tok,p,done}; setTimeout(()=>{ if(W.igWait&&W.igWait.tok===u.tok){ W.igWait.done(); W.igWait=null; } },20000); } applyTable(u,keep); busy('جارٍ عرض النتائج…'); await yieldUI();
+  for(const m of MODS){ if(!m.onAnalyze) continue; modCall(m,'onAnalyze'); mark('hook '+m.id); await yieldUI(); }
+  if(W.waiting&&W.waiting.A===A){ seedIg(W.waiting); } W.waiting=null;
+  render(); mark('rendered'); }
 // Module tabs go after the tab named in `after`; tabs without one (or whose anchor is missing) go last. The corpus view opens on its overview.
 function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]).slice(), mods=MODS.filter(m=>m.label&&m.render&&(m.mode||'table')===mode), tail=[];
   if(mode==='corpus'){ const ORD=['overview-c','cover','files','csummary','cfind','ccompliance','cdup','image','audit-c','qgenc','creport','cexport'],r=id=>{ const i=ORD.indexOf(id); return i<0?ORD.length-2.5:i; }; return mods.sort((x,y)=>r(x.id)-r(y.id)).map(m=>[m.id,m.label]); }
@@ -437,6 +588,10 @@ function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]
 const modCall=(m,fn,...a)=>{ try{ return m[fn]&&m[fn](...a); }catch(err){ console.error('module '+m.id,err); return fn==='render'||fn==='report'?'<div class="sheet"><p class="muted">تعذّر عرض هذا القسم.</p></div>':undefined; } };
 const TABS_T=[['sum','الملخص'],['ins','التقييم والتوصيات'],['data','البيانات'],['qual','الجودة'],['res','النتائج'],['rel','العلاقات'],['reli','الثبات'],['comp','الامتثال'],['rep','التقرير']];
 let TABS=TABS_T,cur='sum';
+// Pairwise Spearman ρ of the correlation matrix, computed once per pair and per analysis (ρ is symmetric).
+const RHO=new WeakMap();
+function pairRho(a,b){ let m=RHO.get(A); if(!m){ m=new Map(); RHO.set(A,m); } const ia=S.cols.indexOf(a),ib=S.cols.indexOf(b),k=Math.min(ia,ib)+':'+Math.max(ia,ib); let v=m.get(k);
+  if(!v){ const x=[],y=[]; for(let q=0;q<S.n;q++) if(a.num[q]!=null&&b.num[q]!=null){ x.push(a.num[q]); y.push(b.num[q]); } v={r:x.length>3?ST.spearman(x,y).r:NaN,n:x.length}; m.set(k,v); } return v; }
 function findings(){ const out=[],sc=A.scales; out.push(`حُلّلت <b class="num">${S.n}</b> استجابة على <b class="num">${A.use.length}</b> متغيراً. اكتمل <span class="num">${pc(A.q.full/S.n,0)}</span> من الاستجابات دون أي سؤال مغلق فارغ.`);
   if(sc.length>1){ const r=sc.map(c=>({n:c.name,m:ST.mean(vals(c)),hi:c.hi})).sort((a,b)=>b.m-a.m); out.push(`أعلى البنود تقييماً «${esc(r[0].n)}» بمتوسط <span class="num">${f(r[0].m)}</span> من ${r[0].hi}، وأدناها «${esc(r[r.length-1].n)}» بمتوسط <span class="num">${f(r[r.length-1].m)}</span>.`); }
   if(A.nps) out.push(`صافي نقاط الترويج <span class="num">${f(A.nps.score,0)}</span> (فترة الثقة 95%: <span class="num">${f(A.nps.lo,0)}</span> إلى <span class="num">${f(A.nps.hi,0)}</span>).`);
@@ -484,7 +639,7 @@ const P={
   const txt=A.texts.map(c=>{ const w=words(c),n=c.raw.filter(v=>v!=='').length; return `<div class="sheet"><header><h3>${esc(c.name)}</h3><span class="muted small num">n = ${n}</span></header>${w.length?barList(w,n):'<p class="muted">لا توجد إجابات.</p>'}<p class="muted small">أكثر الكلمات تكراراً بحسب عدد الإجابات التي وردت فيها. هذا عدّ كلمات. تصنيف المواضيع والنبرة في تبويب «النصوص».</p></div>`; });
   return blocks.join('')+`<div class="grid2">${cats.join('')}${nums.join('')}${txt.join('')}</div>`; },
  rel(){ const opt=A.use.filter(c=>c.type!=='text').map(c=>`<option value="${S.cols.indexOf(c)}">${esc(c.name)}</option>`).join(''), hv=A.outs.filter(c=>c!==A.q.dur).slice(0,12); let heat='';
-  if(hv.length>=3){ heat=`<div class="sheet"><header><h2>مصفوفة الارتباط</h2><span class="muted small">سبيرمان ρ، حذف زوجي</span></header><div class="scroll"><table class="heat"><thead><tr><th></th>${hv.map((_,i)=>`<th class="n">${i+1}</th>`).join('')}</tr></thead><tbody>${hv.map((a,i)=>`<tr><th style="text-align:start">${i+1}. ${esc(a.name)}</th>${hv.map((b,j)=>{ if(i===j) return '<td class="n muted">—</td>'; const x=[],y=[]; for(let k=0;k<S.n;k++) if(a.num[k]!=null&&b.num[k]!=null){ x.push(a.num[k]); y.push(b.num[k]); } const r=x.length>3?ST.spearman(x,y).r:NaN; return `<td class="n" style="background:color-mix(in srgb,var(${r<0?'--neg3':'--s1'}) ${Math.round(Math.abs(r||0)*70)}%,var(--surface))" data-tip="${esc(a.name)} × ${esc(b.name)}: ρ = ${f(r)}, n = ${x.length}">${f(r).replace(/0\./,'.')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`; }
+  if(hv.length>=3){ heat=`<div class="sheet"><header><h2>مصفوفة الارتباط</h2><span class="muted small">سبيرمان ρ، حذف زوجي</span></header><div class="scroll"><table class="heat"><thead><tr><th></th>${hv.map((_,i)=>`<th class="n">${i+1}</th>`).join('')}</tr></thead><tbody>${hv.map((a,i)=>`<tr><th style="text-align:start">${i+1}. ${esc(a.name)}</th>${hv.map((b,j)=>{ if(i===j) return '<td class="n muted">—</td>'; const {r,n:xn}=pairRho(a,b); return `<td class="n" style="background:color-mix(in srgb,var(${r<0?'--neg3':'--s1'}) ${Math.round(Math.abs(r||0)*70)}%,var(--surface))" data-tip="${esc(a.name)} × ${esc(b.name)}: ρ = ${f(r)}, n = ${xn}">${f(r).replace(/0\./,'.')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`; }
   return `<div class="sheet"><h2>اختبر علاقة بين متغيرين</h2><p class="muted small">يختار مستبين الاختبار بحسب نوعي المتغيرين: مربع كاي للفئوي × فئوي، كروسكال–واليس للمقياس الترتيبي بين مجموعات، اختبار ت لويلش أو تحليل التباين للرقمي، وسبيرمان أو بيرسون للارتباط.</p>
    <div class="row"><select id="va" aria-label="المتغير الأول">${opt}</select><span>×</span><select id="vb" aria-label="المتغير الثاني">${opt}</select><button class="primary" id="btnTest">اختبر</button></div><div id="testOut"></div></div>
   <div class="sheet"><header><h2>مسح آلي لكل الفروق</h2><span class="muted small">${A.scan.length} مقارنة · التصحيح: بنجاميني–هوكبرغ عند 5%</span></header>
@@ -595,12 +750,32 @@ const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
 function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
 let D=null,DA=null;
-const busy=m=>{ const b=$('#banner'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
-async function readDocx(buf,name){ if(!(buf instanceof ArrayBuffer)) buf=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength); await loadLib('mammoth'); const r=await window.mammoth.convertToHtml({arrayBuffer:buf}); const dom=new DOMParser().parseFromString(r.value,'text/html'),blocks=[],tables=[];
+const busy=m=>{ try{ document.dispatchEvent(new CustomEvent('mb-busy',{detail:m})); }catch(_){} const b=$('#banner'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
+async function readDocx(buf,name){ if(!(buf instanceof ArrayBuffer)) buf=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength); let r; try{ await loadLib('mammoth'); r=await window.mammoth.convertToHtml({arrayBuffer:buf}); }catch(e){ if(e&&e.message==='lib') throw e; return readDocxXml(buf,name,e); } const dom=new DOMParser().parseFromString(r.value,'text/html'),blocks=[],tables=[];
   const walk=el=>{ for(const n of el.children){ const tag=n.tagName,tx=n.textContent.replace(/\s+/g,' ').trim(); if(/^H[1-6]$/.test(tag)){ if(tx) blocks.push({t:'h',level:+tag[1],text:tx}); } else if(tag==='TABLE'){ const rows=[...n.rows].map(tr=>[...tr.cells].map(c=>c.textContent.replace(/\s+/g,' ').trim())); if(rows.length) tables.push({rows,at:blocks.length}); } else if(tag==='P'){ if(tx) blocks.push({t:'p',text:tx}); } else if(tag==='LI'&&!n.querySelector('ul,ol,p')){ if(tx) blocks.push({t:'p',text:tx,li:true}); } else walk(n); } };
   walk(dom.body); const bytes=new Uint8Array(buf.slice(0)); const images=[...dom.querySelectorAll('img')].map(im=>({alt:(im.getAttribute('alt')||'').trim(),src:im.getAttribute('src')||''})); return {name,kind:'Word',blocks,tables,images,pages:null,meta:null,bytes}; }
-async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf'); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc=window.pdfjsWorker?'':new URL(LIB.pdf[0][0],location.href).href; const pdf=await lib.getDocument({data:buf,isEvalSupported:false}).promise,lines=[];
-  for(let p=1;p<=pdf.numPages;p++){ if(p%10===1) busy(`جارٍ قراءة الصفحة ${p} من ${pdf.numPages}…`); const tc=await (await pdf.getPage(p)).getTextContent(); let cur=null,prev=null;
+// Fallback when mammoth cannot read a .docx (non-standard namespaces, odd tracked changes): reads word/document.xml directly.
+// Paragraph text includes inserted runs and excludes deleted and hidden (w:vanish) runs; tables keep their cell text.
+async function readDocxXml(buf,name,why){ let z,x; try{ await loadLib('jszip'); z=await JSZip.loadAsync(buf); const f=z.file('word/document.xml'); if(!f) throw why||new Error('docx'); x=new DOMParser().parseFromString(await f.async('string'),'application/xml'); }catch(e){ throw why||e; }
+  const ln=n=>String(n.localName||n.nodeName).replace(/^.*:/,''), kids=n=>[...n.childNodes].filter(c=>c.nodeType===1), attr=(n,k)=>{ for(const a of n.attributes||[]) if(a.name===k||a.name.endsWith(':'+k)) return a.value; return null; };
+  const runText=r=>{ let t=''; const pr=kids(r).find(c=>ln(c)==='rPr'); if(pr&&kids(pr).some(c=>ln(c)==='vanish'&&attr(c,'val')!=='0'&&attr(c,'val')!=='false')) return ''; for(const c of kids(r)){ const k=ln(c); if(k==='t') t+=c.textContent; else if(k==='tab') t+=' '; else if(k==='br'||k==='cr') t+=' '; } return t; };
+  const parText=p=>{ let t=''; const walk=n=>{ for(const c of kids(n)){ const k=ln(c); if(k==='r') t+=runText(c); else if(k==='del'||k==='pPr'||k==='moveFrom') continue; else walk(c); } }; walk(p); return t.replace(/\s+/g,' ').trim(); };
+  const blocks=[],tables=[],body=(x.documentElement&&kids(x.documentElement).find(n=>ln(n)==='body')); if(!body) throw why||new Error('docx');
+  const visit=n=>{ for(const c of kids(n)){ const k=ln(c);
+    if(k==='p'){ const tx=parText(c); if(!tx) continue; const pPr=kids(c).find(e=>ln(e)==='pPr'),st=pPr&&kids(pPr).find(e=>ln(e)==='pStyle'),sv=st?String(attr(st,'val')||''):'',hm=sv.match(/^(?:heading|Heading|عنوان)\s*(\d)$/)||(/^Title$/i.test(sv)?[0,'1']:null); blocks.push(hm?{t:'h',level:+hm[1],text:tx}:{t:'p',text:tx}); }
+    else if(k==='tbl'){ const rows=kids(c).filter(e=>ln(e)==='tr').map(tr=>kids(tr).filter(e=>ln(e)==='tc').map(tc=>kids(tc).filter(e=>ln(e)==='p').map(parText).join(' ').trim())); if(rows.length) tables.push({rows,at:blocks.length}); }
+    else if(k!=='sectPr') visit(c); } };
+  visit(body); return {name,kind:'Word',blocks,tables,images:[],pages:null,meta:null,bytes:new Uint8Array(buf.slice(0)),fallback:true}; }
+// pdf.js in a real worker made from a Blob of its source (vendor/pdf.worker.src.js), so parsing leaves the main thread even
+// from file://. Without that file, pdf.js keeps its own fallback (parsing on the main thread). Set once; every later getDocument uses it.
+let pdfPortP=null;
+function pdfPort(lib){ return pdfPortP||(pdfPortP=(async()=>{ try{ if(!(window.MB_SRC&&window.MB_SRC.pdfw)) await addScript('vendor/pdf.worker.src.js'); const src=window.MB_SRC&&window.MB_SRC.pdfw; if(!src||typeof Worker==='undefined') return;
+  lib.GlobalWorkerOptions.workerPort=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'}))); if(window.MB_SRC) delete window.MB_SRC.pdfw; }catch(e){ console.warn('pdf.js worker unavailable, parsing on the main thread',e); } })()); }
+async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf'); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc=window.pdfjsWorker?'':new URL(LIB.pdf[0][0],location.href).href; await pdfPort(lib); const pdf=await lib.getDocument({data:buf,isEvalSupported:false}).promise,lines=[];
+  // Text of up to 8 pages is requested at once (pdf.js extracts it in its worker); lines are then built page by page in order.
+  const N=pdf.numPages,TC=new Array(N+1); let nx=1,got=0;
+  await Promise.all(Array.from({length:Math.min(8,N)},async()=>{ while(nx<=N){ const p=nx++; const pg=await pdf.getPage(p); TC[p]=await pg.getTextContent(); if(pg.cleanup) pg.cleanup(); if(++got%20===0) busy(`جارٍ قراءة الصفحة ${got} من ${N}…`); } }));
+  for(let p=1;p<=N;p++){ const tc=TC[p]; TC[p]=null; let cur=null,prev=null;
     for(const it of tc.items){ if(!it.str) continue; const y=it.transform[5],x=it.transform[4],h=it.height||Math.abs(it.transform[3])||10,w=it.width||0;
       if(cur&&Math.abs(y-cur.y)<Math.max(h,cur.h)*.5){ const gap=Math.min(Math.abs(x-(prev.x+prev.w)),Math.abs(prev.x-(x+w))); cur.text+=(gap>.2*h&&!/\s$/.test(cur.text)&&!/^\s/.test(it.str)?' ':'')+it.str; cur.h=Math.max(cur.h,h); }
       else{ cur={text:it.str,y,h,page:p}; lines.push(cur); } prev={x,w}; } }
@@ -737,7 +912,7 @@ function docReport(){ const a=DA,I=a.ins,today=new Date().toISOString().slice(0,
 P.ins=()=>insightsHTML(A.ins,false); Object.assign(P,PD);
 
 /* ============ rendering & events ============ */
-function showTab(){ setTimeout(()=>{ const t=$('#tab-'+cur); if(t&&t.scrollIntoView) t.scrollIntoView({inline:'nearest',block:'nearest'}); },0); TABS.forEach(([k])=>{ const p=$('#p-'+k),t=$('#tab-'+k); if(p&&k===cur&&p.dataset.stale){ p.innerHTML=panelHTML(k); delete p.dataset.stale; if(k==='data'&&$('#paste')) $('#paste').value=S.pasted||''; if(k==='rel'&&S.pair&&$('#va')&&$('#va').querySelector(`option[value="${S.pair[0]}"]`)&&$('#vb').querySelector(`option[value="${S.pair[1]}"]`)){ $('#va').value=S.pair[0]; $('#vb').value=S.pair[1]; if(S.hadTest) runTest(); } } if(p) p.hidden=k!==cur; if(t){ t.setAttribute('aria-selected',k===cur); t.tabIndex=k===cur?0:-1; } }); }
+function showTab(){ setTimeout(()=>{ const t=$('#tab-'+cur); if(t&&t.scrollIntoView) t.scrollIntoView({inline:'nearest',block:'nearest'}); },0); TABS.forEach(([k])=>{ const p=$('#p-'+k),t=$('#tab-'+k); if(p&&k===cur&&p.dataset.stale){ p.innerHTML=panelHTML(k); delete p.dataset.stale; if(k==='data'&&$('#paste')) $('#paste').value=S.pasted||''; if(k==='rel'&&S.pair&&$('#va')&&$('#va').querySelector(`option[value="${S.pair[0]}"]`)&&$('#vb').querySelector(`option[value="${S.pair[1]}"]`)){ $('#va').value=S.pair[0]; $('#vb').value=S.pair[1]; if(S.hadTest) runTest(); } } if(p) p.hidden=k!==cur; if(t){ t.setAttribute('aria-selected',k===cur); t.tabIndex=k===cur?0:-1; } }); MODS.forEach(m=>modCall(m,'onRender')); }
 function panelHTML(k){ if(P[k]) return P[k](); const m=MODS.find(x=>x.id===k); return m?modCall(m,'render'):''; }
 function render(){ if(MB.quiet) return; const act=document.activeElement&&document.activeElement.id, paste=$('#paste')?$('#paste').value:(S.pasted||''), doc=S.mode==='doc';
   TABS=tabsFor(S.mode||'table'); if(TABS.length&&!cur) cur=TABS[0][0]; if(!TABS.length){ $('#tabs').innerHTML=''; $('#panels').innerHTML='<div class="sheet"><p class="muted">هذا العرض غير متاح في هذه النسخة.</p></div>'; return; } if(!TABS.some(t=>t[0]===cur)) cur=TABS[0][0];
@@ -745,7 +920,7 @@ function render(){ if(MB.quiet) return; const act=document.activeElement&&docume
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" id="tab-${k}" data-tab="${k}" aria-controls="p-${k}" aria-selected="${k===cur}">${l}</button>`).join('');
   $('#panels').innerHTML=TABS.map(([k])=>`<section class="panel" role="tabpanel" aria-labelledby="tab-${k}" id="p-${k}" data-stale="1" hidden></section>`).join('');
   S.pasted=paste; showTab(); if($('#paste')) $('#paste').value=paste;
-  if(act){ const e=document.getElementById(act); if(e) e.focus({preventScroll:true}); } }
+  if(act){ const e=document.getElementById(act); if(e) e.focus({preventScroll:true}); } MODS.forEach(m=>modCall(m,'onRender')); }
 function runTest(){ const a=S.cols[+$('#va').value],b=S.cols[+$('#vb').value],o=$('#testOut'); S.pair=[$('#va').value,$('#vb').value]; S.hadTest=true; if(!a||!b||a===b){ o.innerHTML='<p class="muted">اختر متغيرين مختلفين.</p>'; return; }
   const t=testPair(a,b); if(t&&(Number.isNaN(t.p)||Number.isNaN(t.es))){ o.innerHTML='<p class="muted">تعذّر حساب الاختبار: أحد المتغيرين أو إحدى المجموعات بلا تباين.</p>'; return; } if(!t){ o.innerHTML='<p class="muted">لا يمكن اختبار هذا الزوج: نحتاج مجموعتين على الأقل في كل منهما مشاهدتان.</p>'; return; }
   let d=''; if(t.detail&&t.detail.kind==='groups') d=`<div class="scroll"><table><thead><tr><th>المجموعة</th><th class="n">n</th><th class="n">المتوسط</th><th class="n">الوسيط</th><th class="n">الانحراف</th></tr></thead><tbody>${t.detail.rows.sort((x,y)=>y.mean-x.mean).map(r=>`<tr><td>${esc(r.g)}</td><td class="n">${r.n}</td><td class="n">${f(r.mean)}</td><td class="n">${f(r.median)}</td><td class="n">${f(r.sd)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -785,7 +960,7 @@ document.addEventListener('click',e=>{ const t=e.target.closest('button,[data-ta
     const raw=Array.from({length:S.n},(_,i)=>{ const r=items.map(c=>c.num[i]); return r.every(x=>x!=null)?String(+ST.mean(r).toFixed(3)):''; }); const c=makeCol(name,raw); setType(c,'numeric'); c.pii=null; c.compKey=key; S.cols.push(c); analyze(); toast('أُضيف المؤشر إلى المتغيرات'); }
   else if(id==='btnAnon') saveFile('mostabeen-anonymized.csv',anonCSV(),'text/csv');
   else if(id==='btnRep') saveFile('mostabeen-report.html','<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(S.title)+'</title><style>'+$('#app-style').textContent+'</style></head><body><div class="wrap" dir="rtl"><div class="paper">'+report()+'</div></div></body></html>','text/html');
-  else if(id==='btnXls'){ if(!window.XLSX){ toast('مكتبة Excel لم تُحمَّل'); return; } saveFile('mostabeen-tables.xlsx',new Blob([workbook()]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+  else if(id==='btnXls'){ if(!window.XLSX){ loadLib('xlsx').then(()=>t.click(),()=>toast('مكتبة Excel لم تُحمَّل')); return; } saveFile('mostabeen-tables.xlsx',new Blob([workbook()]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
   else if(id==='btnCopy'){ const txt=[...document.querySelectorAll('#exec li')].map(li=>'• '+li.textContent).join('\n'); (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('نُسخ الملخص'),()=>{ const r=document.createRange(); r.selectNodeContents($('#exec')); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast('حُدّد النص. انسخه يدوياً'); }); }
   else if(id==='btnPrint') window.print();
 });
@@ -813,8 +988,10 @@ document.addEventListener('drop',e=>{ if(!(e.target.closest&&e.target.closest('#
 const tip=$('#tip'); document.addEventListener('mousemove',e=>{ const t=e.target.closest&&e.target.closest('[data-tip]'); if(!t){ tip.hidden=true; return; } tip.textContent=t.dataset.tip; tip.hidden=false; const w=tip.offsetWidth; tip.style.left=Math.max(6,Math.min(innerWidth-w-6,e.clientX-w/2))+'px'; tip.style.top=(e.clientY+16)+'px'; });
 document.addEventListener('keydown',e=>{ const t=e.target.closest&&e.target.closest('[role=tab]'); if(!t||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')) return; const i=TABS.findIndex(x=>x[0]===cur),j=(i+(e.key==='ArrowLeft'?1:-1)+TABS.length)%TABS.length; cur=TABS[j][0]; showTab(); $('#tab-'+cur).focus(); e.preventDefault(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq'){ $('#dqOut').innerHTML=kwic(e.target.value); } });
+/*__CORE_END__*/
 /*__MODULES__*/
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!window.claude){ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال بالإنترنت. ملفاتك لا تغادر جهازك.'; } }).catch(()=>{}); }
 else if(location.protocol==='file:'){ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='تعمل الآن من ملف محلي دون إنترنت، وكل الميزات متاحة بما فيها التعرّف الضوئي على الحروف.'; } }
+MODS.forEach(m=>modCall(m,'onBoot'));
 sampleData();
 </script>

@@ -1,0 +1,20 @@
+// Integration: every tab in table (sample + 20k CSV via the worker path), doc (sample + docx + pdf) and corpus (sample + folder of files) modes.
+const { chromium } = require('playwright'); const path=require('path'); const [app, SP] = process.argv.slice(2);
+(async () => { const b = await chromium.launch(), ctx = await b.newContext(), ext = [], errs = [];
+  await ctx.route('**/*', r => { const u = r.request().url(); if (/^(file:|data:|blob:)/.test(u)) return r.continue(); ext.push(u); return r.abort(); });
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push('pageerror ' + e)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
+  await p.goto('file://' + app + '/app.html'); await p.waitForFunction(() => document.querySelector('#tabs button'));
+  const tabs = async (label) => { const ids = await p.$$eval('#tabs button', bs => bs.map(b => b.id)); const bad = [];
+    for (const id of ids){ await p.evaluate(id => document.getElementById(id).click(), id); await p.waitForTimeout(60);
+      const t = await p.evaluate(() => { const s = document.querySelector('#panels section:not([hidden])'); return s ? s.innerText : ''; }); if (/\bNaN\b|undefined|\[object Object\]|Infinity/.test(t)) bad.push(id + ':' + (t.match(/.{0,40}(NaN|undefined|\[object Object\]|Infinity).{0,20}/) || [''])[0]); }
+    console.log(label, ids.length, 'tabs', bad.length ? 'BAD ' + bad.join(' ; ') : 'ok'); };
+  await tabs('table sample');
+  await p.setInputFiles('#file', path.join(SP, 'survey-20k.csv')); await p.waitForFunction(() => S.n === 20000 && MB.trace && MB.trace.some(x => x[0] === 'rendered'), null, { timeout: 120000 }); await tabs('table 20k (worker)');
+  await p.evaluate(() => document.getElementById('btnSampleDoc').click()); await p.waitForFunction(() => S.mode === 'doc'); await tabs('doc sample');
+  await p.setInputFiles('#file', path.join(SP, 't.pdf')); await p.waitForFunction(() => S.mode === 'doc' && D.name === 't.pdf', null, { timeout: 60000 }); await tabs('doc pdf');
+  await p.setInputFiles('#file', path.join(SP, 'integrity-tricks.docx')); await p.waitForFunction(() => S.mode === 'doc' && D.name === 'integrity-tricks.docx', null, { timeout: 60000 }); await tabs('doc tricks.docx');
+  await p.evaluate(() => document.getElementById('btnSampleCorpus').click()); await p.waitForFunction(() => S.mode === 'corpus' && !document.querySelector('#corpus-cancel') && document.querySelector('#panels section:not([hidden]) .sheet'), null, { timeout: 120000 }); await tabs('corpus sample'); await p.waitForTimeout(3000);
+  await p.setInputFiles('#file', [path.join(SP, 't.docx'), path.join(SP, 't.pdf'), path.join(SP, 't.xlsx'), path.join(SP, 'survey-20k.csv'), path.join(SP, 'integrity-tricks.docx')]);
+  await p.waitForFunction(() => S.mode === 'corpus' && !document.querySelector('#corpus-cancel') && document.querySelectorAll('#panels section:not([hidden]) .sheet').length, null, { timeout: 120000 }); await p.waitForFunction(() => { const t = document.getElementById('tab-files'); if (t && t.getAttribute('aria-selected') !== 'true') t.click(); return !document.querySelector('#corpus-cancel') && document.querySelector('#panels').innerText.includes('integrity-tricks.docx'); }, null, { timeout: 60000, polling: 500 }).catch(async e => { console.log('DEBUG', await p.evaluate(() => ({ toast: document.getElementById('toast').textContent, cancel: !!document.querySelector('#corpus-cancel'), prog: (document.getElementById('corpus-prog')||{}).textContent, txt: document.querySelector('#panels section:not([hidden])').innerText.slice(0, 300) }))); }); await tabs('corpus 5 files');
+  await p.evaluate(() => document.getElementById('tab-files').click()); await p.waitForTimeout(200); const files = await p.evaluate(() => ['survey-20k.csv','t.pdf','integrity-tricks.docx','t.xlsx'].map(n=>document.querySelector('#panels').innerText.includes(n))); console.log('corpus lists files', files);
+  console.log('external requests', ext.length, ext.slice(0, 3)); console.log('errors', errs.length, errs.slice(0, 6).join('\n')); await b.close(); process.exit(errs.length || ext.length ? 1 : 0); })();
