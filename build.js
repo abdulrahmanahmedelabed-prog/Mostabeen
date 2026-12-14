@@ -2,9 +2,14 @@
 // Outputs: app.html, index.html (open anywhere, GitHub Pages) and build/app.fragment.html (body-only, for embedding).
 // Usage: node build.js
 const fs = require('fs'), path = require('path');
-const shell = (body) => '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-  '<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body>\n' + body + '</body></html>\n';
+const shell = (body) => {
+  // Leading <title>/<meta>/<link> tags belong in <head>: browsers ignore icons placed in <body>.
+  const m = body.match(/^(\s*(?:<title>[^<]*<\/title>|<meta\b[^>]*>|<link\b[^>]*>)\s*)+/);
+  const head = m ? m[0].trim() + '\n' : '', rest = m ? body.slice(m[0].length) : body;
+  return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' + head +
+    '<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body>\n' + rest + '</body></html>\n';
+};
 // Optional: `--only a,b` builds with only the modules whose file names contain a or b, `--out <dir>` writes app.html there instead of the repo root.
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const only = arg('--only'), out = arg('--out');
