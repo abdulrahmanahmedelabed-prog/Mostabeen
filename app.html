@@ -325,7 +325,7 @@ async function readFiles(list){ const files=[...list].filter(f=>f&&!/(^|\/)(\.|_
     if(wp&&wp.empty) r={type:'other',name:f0.name,reason:'لا ورقة فيها صف عناوين وصفّا بيانات على الأقل'};
     else if(wp){ S.skipped=wp.skipped; r={type:'table',rows:wp.rows,sheets:wp.sheets,sheet:wp.sheet,name:f0.relPath||f0.webkitRelativePath||f0.name}; }
     else r=await parseFile(f0); }catch(e){ console.error(e); render(); toast(libError(e)); return; }
-  if(r.type==='table'){ if(r.sheets) S.book={name:r.name,sheets:r.sheets,cur:r.sheet}; if(big||r.rows.length>5000) await loadTableAsync(r.rows,r.name,false,!!r.sheets,wp&&wp.w,!!wp); else loadTable(r.rows,r.name,false,!!r.sheets); }
+  if(r.type==='table'){ if(r.sheets) S.book={name:r.name,sheets:r.sheets,cur:r.sheet}; if(big||r.rows.length>5000) await loadTableAsync(r.rows,r.name,false,!!r.sheets,wp&&wp.w,wp?wp.cacheRef:null); else loadTable(r.rows,r.name,false,!!r.sheets); }
   else if(r.type==='doc'){ const d=r.doc; if(!d.blocks.length&&!d.tables.length&&!d.pages){ render(); toast('الملف فارغ'); return; } loadDoc(d); }
   else{ render(); toast(r.reason||'صيغة غير مدعومة'); } }
 function readFile(file){ return readFiles([file]); }
@@ -466,23 +466,32 @@ const MB={api:{},quiet:false,
 // detection, quality, the pairwise scan, compliance and insights run off the main thread with the very same code and
 // give the same numbers. Module hooks (preprocess, onAnalyze, render) stay on the main thread. If a worker cannot start,
 // everything falls back to the synchronous path.
-const CORE_SRC=(()=>{ try{ const t=(document.currentScript&&document.currentScript.textContent)||'', i=t.indexOf('/*__CORE'+'_END__*/'); return i>0?t.slice(0,i):''; }catch(_){ return ''; } })();
+const CORE_SRC=(()=>{ try{ const t=(document.currentScript&&document.currentScript.textContent)||'', i=t.indexOf('/*__CORE'+'_END__*/'); if(i<=0) return '';
+  // pure modules whose table results the worker computes as well (their own code, evaluated after the core)
+  let mods=''; for(const f of ['10-ingest.js','21-factor.js','63-integrity.js']){ const m='/* ---- module: '+f+' ---- */', a=t.indexOf(m); if(a<0) continue; let b=t.indexOf('/* ---- module: ',a+m.length); if(b<0) b=t.length; mods+='\n;try{'+t.slice(a,b)+'\n}catch(e){}\n'; }
+  return t.slice(0,i)+mods; }catch(_){ return ''; } })();
 const WSTUB="self.window=self;var document={documentElement:{},currentScript:null,addEventListener:function(){},querySelector:function(){return null},querySelectorAll:function(){return []},getElementById:function(){return null},createElement:function(){return {style:{},dataset:{},setAttribute:function(){},appendChild:function(){},getContext:function(){return null}}}};\n";
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
 // Timing marks of the last table load (for the benchmark in tools/bench): [[label, ms since the load started], …].
 const mark=l=>{ if(l==='start') MB.trace=[]; (MB.trace||(MB.trace=[])).push([l,Math.round(performance.now())]); };
 const WCHUNK=10000;
 // Runs inside the worker (stringified). Messages: parse {file,kind}, rows {key,rows}, analyze {key|rows,name,sample}.
-function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null;
+function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null,tok=0;
   const post=(m,t)=>self.postMessage(m,t||[]);
   const sendRows=(id,key,rows)=>{ for(let i=0;i<rows.length;i+=WCHUNK) post({id,op:'rows',key,rows:rows.slice(i,i+WCHUNK)}); };
   const packStr=a=>{ for(const v of a) if(typeof v!=='string'||v.indexOf('\u0000')>=0) return a; return {s:a.join('\u0000'),n:a.length}; };
   const packNum=a=>{ const f=new Float64Array(a.length); for(let i=0;i<a.length;i++){ const x=a[i]; if(x===null) f[i]=NaN; else if(typeof x!=='number'||x!==x) return a; else f[i]=x; } return f; };
-  function pack(){ const idx=new Map(S.cols.map((c,i)=>[c,i])), tr=[];
+  const walker=()=>{ const idx=new Map(S.cols.map((c,i)=>[c,i])); const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(idx.has(x)) return {__col:idx.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x) o[k]=walk(x[k],d+1); return o; }; return walk; };
+  // After the results are sent: the integrity scan of the same table, delivered as a separate message (op 'ig').
+  function igAfter(t){ try{ if(!MB.api.integrity||S.n<5000||t!==tok) return; post({op:'ig',tok:t,ig:walker()(MB.api.integrity.table({S,A}),0)}); }catch(_){} }
+  function pack(){ const idx=new Map(S.cols.map((c,i)=>[c,i])), tr=[]; tok++;
     const cols=S.cols.map(c=>{ const o={...c}; o.raw=packStr(c.raw); if(c.num){ o.num=packNum(c.num); if(o.num instanceof Float64Array) tr.push(o.num.buffer); } o.famI=c.fam?FAM.indexOf(c.fam):-1; delete o.fam; return o; });
     const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(idx.has(x)) return {__col:idx.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x) o[k]=walk(x[k],d+1); return o; };
     const s={}; for(const k of ['n','name','sample','qi','rel','pop','pair','checks','title']) s[k]=S[k];
-    return {res:{cols,A:walk(A,0),S:s},tr}; }
+    return {res:{cols,A:walk(A,0),S:s,tok},tr,tok}; }
+  // The file-preparation module's pure clean() (multi-row headers, multi-select) also runs here when it is switched on.
+  // cache = the rows the analysis will see when the main-thread hooks change nothing else.
+  function pre(rows,m){ cache=rows; if(!m.ingest||!MB.api.ingest) return null; try{ const r=MB.api.ingest.clean(rows); cache=r.rows; return {changed:r.rows!==rows,log:r.log}; }catch(_){ cache=rows; return null; } }
   // Starts the analysis of the parsed rows at once; it is used only when the module hooks leave the rows unchanged.
   function speculate(name){ spec=null; if(!name) return; try{ const rows=nonEmptyRows(cache); if(rows.length<3) return; S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,name,false); analyzeCore(); spec={name,sample:false,p:pack()}; }catch(_){ spec=null; } }
   self.onmessage=async e=>{ const m=e.data, id=m.id;
@@ -490,18 +499,22 @@ function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null;
       if(m.op==='rows'){ const b=inbox[m.key]||(inbox[m.key]=[]); for(const r of m.rows) b.push(r); return; }
       if(m.op==='parse'){ let out;
         if(m.kind==='xlsx'){ if(!self.XLSX) (0,eval)(m.src); const wb=XLSX.read(await m.file.arrayBuffer(),{type:'array'}),sheets={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}).filter(x=>x.some(v=>String(v).trim()!=='')); if(rows.length>=3) sheets[n]=rows; });
-          const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const first=tableFrom(sheets[names[0]]); cache=first;
-          names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); post({id,op:'done',res:{sheets:names,sheet:names[0],skipped:S.skipped}}); speculate(m.name); return; }
-        const rows=tableFrom(parseCSV(await m.file.text())); cache=rows; sendRows(id,'rows',rows); post({id,op:'done',res:{skipped:S.skipped}}); speculate(m.name); return; }
-      if(m.op==='analyze'){ if(m.key==='cache'&&spec&&spec.name===m.name&&spec.sample===!!m.sample){ const p=spec.p; spec=null; post({id,op:'done',res:p.res},p.tr); return; }
+          const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const first=tableFrom(sheets[names[0]]), ig=pre(first,m);
+          names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{sheets:names,sheet:names[0],skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+        const rows=tableFrom(parseCSV(await m.file.text())), ig=pre(rows,m); sendRows(id,'rows',rows); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+      if(m.op==='call'){ const ok=['integrity.corpus','integrity.table','factor.parallel']; if(!ok.includes(m.fn)) throw new Error('not allowed'); const [a,f]=m.fn.split('.'); post({id,op:'done',res:MB.api[a][f](...m.args)}); return; }
+      if(m.op==='doc'){ D=m.doc; D.checks=D.checks||{}; analyzeDoc(); const bi=new Map(D.blocks.map((b,i)=>[b,i]));
+        const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(bi.has(x)) return {__blk:bi.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x){ o[k]=typeof x[k]==='function'?{__fn:k}:walk(x[k],d+1); } return o; };
+        post({id,op:'done',res:walk(DA,0)}); D=null; DA=null; return; }
+      if(m.op==='analyze'){ if(m.key==='cache'&&spec&&spec.name===m.name&&spec.sample===!!m.sample){ const p=spec.p; spec=null; post({id,op:'done',res:p.res},p.tr); if(m.ig) igAfter(p.tok); return; }
         const src=m.rows||(m.key==='cache'?cache:inbox[m.key]); delete inbox[m.key]; const rows=nonEmptyRows(src||[]);
         S.book=null; S.cols=[]; S.n=0; A={}; tableCols(rows,m.name,m.sample); post({id,op:'types',cols:S.cols.map(c=>({name:c.name,type:c.type}))});
-        analyzeCore(); const {res,tr}=pack(); post({id,op:'done',res},tr); return; }
+        analyzeCore(); const {res,tr}=pack(); if(m.ig==='inline'){ try{ if(MB.api.integrity) res.ig=walker()(MB.api.integrity.table({S,A}),0); }catch(_){} } post({id,op:'done',res},tr); if(m.ig===true) igAfter(tok); return; }
     }catch(err){ post({id,op:'error',error:String(err&&err.stack||err)}); } }; }
-const W={pool:[],url:null,seq:0,max:Math.max(1,Math.min(6,((typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||2)-1)),off:!CORE_SRC||typeof Worker==='undefined'};
+const W={pool:[],url:null,seq:0,toks:new Map(),waiting:null,max:Math.max(1,Math.min(6,((typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||2)-1)),off:!CORE_SRC||typeof Worker==='undefined'};
 function newWorker(){ if(!W.url) W.url=URL.createObjectURL(new Blob([WSTUB,CORE_SRC,'\n;(',mbWorker.toString(),')();'],{type:'text/javascript'}));
   const w=new Worker(W.url); w.jobs=new Map(); w.load=0;
-  w.onmessage=e=>{ const j=w.jobs.get(e.data.id); if(j) j(e.data); };
+  w.onmessage=e=>{ if(e.data&&e.data.op==='ig') return igArrived(e.data); const j=w.jobs.get(e.data.id); if(j) j(e.data); };
   w.onerror=e=>{ if(e&&e.preventDefault) e.preventDefault(); w.dead=true; W.pool=W.pool.filter(x=>x!==w); for(const j of w.jobs.values()) j({op:'error',error:'worker failed'}); w.jobs.clear(); };
   return w; }
 // Least-loaded worker of the pool (grows up to hardwareConcurrency − 1, at most 6). null when workers are unavailable.
@@ -517,33 +530,54 @@ async function unpackTable(res){ const cols=res.cols;
     c.fam=c.famI>=0?FAM[c.famI]:null; delete c.famI; if(cols.length>4&&i%4===3) await yieldUI(); }
   const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } const p=Object.getPrototypeOf(x); if(p!==Object.prototype) return x;
     const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__col') return cols[x.__col]; for(const k of ks) x[k]=rev(x[k]); return x; };
-  return {cols,A:rev(res.A),S:rev(res.S)}; }
+  const u={cols,A:rev(res.A),S:rev(res.S),tok:res.tok,ig:res.ig?rev(res.ig):null}; if(res.tok) W.toks.set(res.tok,{cols,A:u.A,rev}); return u; }
+// The integrity result of a table load arrives after the analysis; it seeds the integrity module's cache once the load is done.
+function igArrived(m){ const e=W.toks.get(m.tok); if(!e) return; W.toks.delete(m.tok); e.ig=e.rev(m.ig); if(A===e.A&&!MB.pending) seedIg(e); else W.waiting=e; if(W.igWait&&W.igWait.tok===m.tok){ W.igWait.done(); W.igWait=null; } }
+// Runs fn once the background results of the current table (the worker's integrity scan) have arrived, so a module that
+// needs them does not compute them again on the main thread. Without pending work it runs after `ms`.
+MB.afterBackground=(fn,ms=30)=>{ const w=W.igWait; if(w) w.p.then(()=>setTimeout(fn,0)); else setTimeout(fn,ms); };
+function seedIg(e){ try{ if(A===e.A&&MB.api.integrity&&MB.api.integrity.seedTable) MB.api.integrity.seedTable({S,A},e.ig); }catch(_){} }
 // Parses a large CSV/XLSX file in a worker. Resolves to {rows, sheets?, sheet?, skipped, w} or null to use the main thread.
 async function parseInWorker(file,kind){ const w=pickWorker(); if(!w) return null; let src=null;
   if(kind==='xlsx'){ try{ await addScript('vendor/xlsx.src.js'); }catch(_){} src=window.MB_SRC&&window.MB_SRC.xlsx; if(!src) return null; }
-  const got={}; try{ const r=await wJob(w,{op:'parse',file,kind,src,name:file.relPath||file.webkitRelativePath||file.name},m=>{ if(m.op==='rows'){ const b=got[m.key]||(got[m.key]=[]); for(const x of m.rows) b.push(x); } });
+  const ig=MB.api.ingest; const got={}; try{ const r=await wJob(w,{op:'parse',file,kind,src,ingest:!!(ig&&ig.auto&&ig.auto()),name:file.relPath||file.webkitRelativePath||file.name},m=>{ if(m.op==='rows'){ const b=got[m.key]||(got[m.key]=[]); for(const x of m.rows) b.push(x); } });
     if(r.empty) return {empty:true}; const out={rows:got.rows||[],skipped:r.skipped,w};
+    if(r.ingest&&ig&&ig.preset){ const clean=r.ingest.changed?(got.clean||[]):out.rows; ig.preset(out.rows,{rows:clean,log:r.ingest.log}); out.cacheRef=clean; } else out.cacheRef=out.rows;
     if(r.sheets){ out.sheets={}; r.sheets.forEach(n=>out.sheets[n]=got['sheet:'+n]||[]); out.sheet=r.sheet; } return out; }catch(e){ console.warn('worker parse',e); return null; } }
-async function analyzeInWorker(w,rows,name,sample,useCache,onTypes){ const key='t'+(++W.seq);
+async function analyzeInWorker(w,rows,name,sample,useCache,onTypes,ig){ const key='t'+(++W.seq);
   if(!useCache) await wSendRows(w,key,rows);
-  const res=await wJob(w,{op:'analyze',key:useCache?'cache':key,name,sample},m=>{ if(m.op==='types'&&onTypes) onTypes(m.cols); });
+  const res=await wJob(w,{op:'analyze',key:useCache?'cache':key,name,sample,ig:ig==='inline'?'inline':!!ig},m=>{ if(m.op==='types'&&onTypes) onTypes(m.cols); });
   const u=await unpackTable(res); return u; }
 // Like MB.analyzeTableData, but the typing and analysis run in a worker of the pool (several calls run in parallel).
 MB.analyzeTableDataAsync=async function(rows,name){ let pre=null; MB.isolated(()=>{ pre=nonEmptyRows(preTable(rows,name)); });
   if(pre.length<3||W.off) return MB.analyzeTableData(rows,name);
   const w=pickWorker(); if(!w) return MB.analyzeTableData(rows,name);
-  try{ const u=await analyzeInWorker(w,pre,name,false,false); return {S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; }
+  try{ const u=await analyzeInWorker(w,pre,name,false,false,null,'inline'); if(u.tok) W.toks.delete(u.tok); const snap={S:{...S,book:null,mode:'table',corpus:null,...u.S,cols:u.cols},A:u.A}; if(u.ig) Object.defineProperty(snap,'integrity',{value:u.ig}); return snap; }
   catch(e){ console.warn('worker analysis, using the main thread',e); return MB.analyzeTableData(rows,name); } };
+// Runs a pure module function that the worker also has (integrity.corpus, integrity.table) in a worker of the pool.
+// Resolves to null when no worker can run it, so the caller computes on the main thread.
+MB.workerCall=async function(fn,...args){ const w=pickWorker(); if(!w) return null; try{ return await wJob(w,{op:'call',fn,args}); }catch(e){ console.warn('worker call '+fn,e); return null; } };
+// Like MB.analyzeDocData, with the text analysis in a worker of the pool. D is the same object (with b.i and checks set as
+// the synchronous call does); DA refers to D's own block objects. Falls back to the synchronous call.
+MB.analyzeDocDataAsync=async function(d){ const w=pickWorker(); if(!w||!d||!Array.isArray(d.blocks)) return MB.analyzeDocData(d);
+  try{ const lite={name:d.name,kind:d.kind,blocks:d.blocks.map(b=>{ const o={}; for(const k in b) if(typeof b[k]!=='object'||b[k]===null) o[k]=b[k]; return o; }),tables:d.tables||[],images:(d.images||[]).map(x=>({alt:x.alt,src:typeof x.src==='string'&&x.src.length<2000?x.src:'',page:x.page})),pages:d.pages,meta:d.meta,checks:d.checks||{}};
+    const res=await wJob(w,{op:'doc',doc:lite}); d.checks=d.checks||{}; d.blocks.forEach((b,i)=>b.i=i+1);
+    const rev=x=>{ if(!x||typeof x!=='object') return x; if(Array.isArray(x)){ for(let i=0;i<x.length;i++) x[i]=rev(x[i]); return x; } if(Object.getPrototypeOf(x)!==Object.prototype) return x; const ks=Object.keys(x); if(ks.length===1&&ks[0]==='__blk') return d.blocks[x.__blk]; if(ks.length===1&&ks[0]==='__fn') return x.__fn==='where'?(b=>b.page?'ص '+b.page:'فقرة '+b.i):undefined; for(const k of ks) x[k]=rev(x[k]); return x; };
+    const da=rev(res); return {D:d,DA:da}; }
+  catch(e){ console.warn('worker document analysis, using the main thread',e); return MB.analyzeDocData(d); } };
 function applyTable(u,keep){ tableState(keep); S.cols=u.cols; Object.assign(S,u.S); A=u.A; }
 // Async table load: module preprocess on the main thread, typing and analysis in a worker, then the module hooks and the render.
-async function loadTableAsync(rows,name,sample,keep,w,cached){ mark('parsed'); busy('جارٍ تهيئة الجدول…'); await yieldUI();
-  const pre=preTable(rows,name); mark('preprocessed'); const same=cached&&pre===rows; rows=nonEmptyRows(pre); if(rows.length<3){ busy(null); render(); toast(TOO_FEW); return; }
+// MB.pending is true while a table load is still running (results, hooks or render not finished yet).
+async function loadTableAsync(rows,name,sample,keep,w,cached){ MB.pending=true; try{ return await loadTableAsync0(rows,name,sample,keep,w,cached); } finally{ MB.pending=false; } }
+async function loadTableAsync0(rows,name,sample,keep,w,cached){ mark('parsed'); busy('جارٍ تهيئة الجدول…'); await yieldUI();
+  const pre=preTable(rows,name); mark('preprocessed'); const same=!!cached&&pre===(cached===true?rows:cached); rows=nonEmptyRows(pre); if(rows.length<3){ busy(null); render(); toast(TOO_FEW); return; }
   let u=null; w=w||pickWorker();
   if(w){ busy(`جارٍ تحليل ${rows.length-1} صف… (تحديد أنواع الأعمدة)`);
-    try{ u=await analyzeInWorker(w,rows,name,sample,same,cols=>(mark('types'),busy(`حُدّدت أنواع ${cols.length} عموداً. جارٍ حساب الجودة والثبات والعلاقات وفحص الامتثال…`))); }catch(e){ console.warn('worker analysis, using the main thread',e); u=null; } }
+    try{ u=await analyzeInWorker(w,rows,name,sample,same,cols=>(mark('types'),busy(`حُدّدت أنواع ${cols.length} عموداً. جارٍ حساب الجودة والثبات والعلاقات وفحص الامتثال…`)),true); }catch(e){ console.warn('worker analysis, using the main thread',e); u=null; } }
   if(!u){ tableState(keep); tableCols(rows,name,sample); analyze(); return; }
-  mark('analysed'); applyTable(u,keep); busy('جارٍ عرض النتائج…'); await yieldUI();
+  mark('analysed'); if(u.tok&&rows.length>5000){ let done; const p=new Promise(r=>done=r); W.igWait={tok:u.tok,p,done}; setTimeout(()=>{ if(W.igWait&&W.igWait.tok===u.tok){ W.igWait.done(); W.igWait=null; } },20000); } applyTable(u,keep); busy('جارٍ عرض النتائج…'); await yieldUI();
   for(const m of MODS){ if(!m.onAnalyze) continue; modCall(m,'onAnalyze'); mark('hook '+m.id); await yieldUI(); }
+  if(W.waiting&&W.waiting.A===A){ seedIg(W.waiting); } W.waiting=null;
   render(); mark('rendered'); }
 // Module tabs go after the tab named in `after`; tabs without one (or whose anchor is missing) go last. The corpus view opens on its overview.
 function tabsFor(mode){ const base=(mode==='doc'?TABS_D:mode==='table'?TABS_T:[]).slice(), mods=MODS.filter(m=>m.label&&m.render&&(m.mode||'table')===mode), tail=[];
@@ -1794,22 +1828,24 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   // Returns {delim, options:[label…]} when the values look like a multi-select question, else null.
   const optKey = s => s.toLowerCase();   // «Email» and «email» are one option
   function detectMulti(values){
-    const cells = values.map(cell).filter(Boolean), n = cells.length;
+    // distinct cell texts with their counts, in order of first occurrence: same decisions as looping over every cell
+    const cm = new Map(); let n = 0; const rawSeen = new Map();
+    for (const v of values){ let c = rawSeen.get(v); if (c === undefined){ c = cell(v); if (rawSeen.size < 50000) rawSeen.set(v, c); } if (!c) continue; n++; cm.set(c, (cm.get(c) || 0) + 1); }
     if (n < 6) return null;
-    if (cells.filter(numLike).length > .2 * n) return null;
+    let nl = 0; for (const [c, w] of cm) if (numLike(c)) nl += w; if (nl > .2 * n) return null;
     for (const d of DELIMS) {
-      const withD = cells.filter(d.has).length;
+      let withD = 0; for (const [c, w] of cm) if (d.has(c)) withD += w;
       if (withD < 3 || withD < .2 * n) continue;
       const freq = new Map(), combos = new Map(), sizes = new Set(), label = new Map(), first = new Set(), later = new Set();
       let dupCells = 0, tokens = 0, bad = false;
-      for (const c of cells) {
+      for (const [c, cw] of cm) {
         const raw = d.split(c).map(flat).filter(Boolean), parts = raw.map(optKey), set = new Set(parts);
         if (!parts.length) { bad = true; break; }
-        if (set.size < parts.length) dupCells++;
+        if (set.size < parts.length) dupCells += cw;
         sizes.add(set.size);
         const key = [...set].sort().join('\u0001');
         parts.forEach((p, i) => { if (!label.has(p)) label.set(p, raw[i]); (i ? later : first).add(p); });
-        for (const p of set) { freq.set(p, (freq.get(p) || 0) + 1); tokens++; if (!combos.has(p)) combos.set(p, new Set()); combos.get(p).add(key); }
+        for (const p of set) { freq.set(p, (freq.get(p) || 0) + cw); tokens += cw; if (!combos.has(p)) combos.set(p, new Set()); combos.get(p).add(key); }
       }
       if (bad) continue;
       const opts = [...freq.keys()], K = opts.length;
@@ -1862,7 +1898,10 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   }
 
   /* ---------- UI ---------- */
-  let last = null, raw = null, rawName = '', auto = true;
+  let last = null, raw = null, rawName = '', auto = true, preset = null;
+  // The core's analysis worker runs clean() (pure) right after parsing a large file; preset() hands that result to the
+  // next preprocess() call for the very same rows array, so the main thread does not repeat the work.
+  if (typeof MB !== 'undefined') MB.api.ingest = { clean: rows => clean(rows), auto: () => auto, preset(rows, res){ preset = rows && res ? { rows, res } : null; } };
   const num = x => `<span class="num">${x}</span>`;
   function summary(log){
     const parts = [];
@@ -1904,7 +1943,8 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   addModule({
     id: 'ingest', label: 'تهيئة الملف', mode: 'table', after: 'data',
     preprocess(rows, name){
-      const r = auto ? clean(rows) : { rows, log: { before: { rows: rows.length, cols: widthOf(rows) }, after: { rows: rows.length, cols: widthOf(rows) }, steps: [] } };
+      const pr = preset && preset.rows === rows ? preset.res : null; preset = null;
+      const r = auto ? (pr || clean(rows)) : { rows, log: { before: { rows: rows.length, cols: widthOf(rows) }, after: { rows: rows.length, cols: widthOf(rows) }, steps: [] } };
       // an isolated analysis (corpus, comparisons) must not replace the log of the table on screen
       if (typeof MB !== 'undefined' && MB.quiet) return r.rows;
       raw = rows; rawName = name;
@@ -2358,6 +2398,15 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   const zeros = (r, c) => Array.from({ length: r }, () => new Array(c).fill(0));
 
   // Pearson correlation matrix of the columns of M (rows = cases, no missing values).
+  // corr() on a row-major flat buffer: identical arithmetic, in the same order, without an array per row.
+  function corrFlat(F, n, p){
+    const mu = new Array(p).fill(0), sd = new Array(p).fill(0), R = zeros(p, p);
+    for (let i = 0, o = 0; i < n; i++, o += p) for (let j = 0; j < p; j++) mu[j] += F[o + j] / n;
+    for (let i = 0, o = 0; i < n; i++, o += p) for (let j = 0; j < p; j++){ const dj = F[o + j] - mu[j], Rj = R[j]; for (let k = j; k < p; k++) Rj[k] += dj * (F[o + k] - mu[k]); }
+    for (let j = 0; j < p; j++) sd[j] = Math.sqrt(R[j][j]);
+    for (let j = 0; j < p; j++) for (let k = j; k < p; k++){ const v = j === k ? 1 : R[j][k] / (sd[j] * sd[k]); R[j][k] = R[k][j] = v; }
+    return R;
+  }
   function corr(M){
     const n = M.length, p = M[0].length, mu = new Array(p).fill(0), sd = new Array(p).fill(0), R = zeros(p, p);
     for (const r of M) for (let j = 0; j < p; j++) mu[j] += r[j] / n;
@@ -2432,9 +2481,10 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   // Horn's parallel analysis: eigenvalues of correlation matrices of random normal data of the same size.
   function parallel(n, p, reps = 100, seed = 20240521, pct = .95){
     const g = rng(seed), all = Array.from({ length: p }, () => []);
+    const F = new Float64Array(n * p);   // one flat buffer reused per repetition; same draws in the same order as rows of arrays
     for (let r = 0; r < reps; r++){
-      const M = Array.from({ length: n }, () => Array.from({ length: p }, g.normal));
-      jacobi(corr(M)).values.forEach((v, j) => all[j].push(v));
+      for (let i = 0; i < F.length; i++) F[i] = g.normal();
+      jacobi(corrFlat(F, n, p)).values.forEach((v, j) => all[j].push(v));
     }
     all.forEach(a => a.sort((x, y) => x - y));
     return { threshold: all.map(a => ST.q(a, pct)), mean: all.map(a => ST.mean(a)), reps, pct };
@@ -2529,7 +2579,8 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
 
   /* ================= UI ================= */
   const MAX_ITEMS = 40;
-  let sel = null, method = 'paf', nf = 'pa', rot = 'varimax', cache = null, paCache = null;
+  let sel = null, method = 'paf', nf = 'pa', rot = 'varimax', cache = null, paCache = null, paJob = null;
+  if (typeof MB !== 'undefined' && MB.api) MB.api.factor = Object.assign(MB.api.factor || {}, { parallel: (n, p, reps, seed) => parallel(n, p, reps, seed) });
 
   const cands = () => byType('scale', 'numeric', 'nps').filter(c => !(A.q && c === A.q.dur));
   function selected(){
@@ -2556,7 +2607,12 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
       // keep the simulation fast on big tables: fewer repetitions, never fewer than 30
       const reps = Math.max(30, Math.min(100, Math.floor(2e8 / (M.length * p * p))));
       const pk = M.length + 'x' + p + 'x' + reps;
-      if (!paCache || paCache.key !== pk) paCache = { key: pk, pa: parallel(M.length, p, reps) };
+      if (!paCache || paCache.key !== pk){
+        // big tables: the simulation runs in a worker of the core's pool and the tab re-renders when it is done
+        if (M.length * p * reps > 2e7 && typeof MB !== 'undefined' && MB.workerCall && !(paJob && paJob.failed === pk)){
+          if (!paJob || paJob.key !== pk){ const job = paJob = { key: pk }; MB.workerCall('factor.parallel', M.length, p, reps).then(pa => { if (paJob !== job) return; paJob = null; if (pa && pa.threshold){ paCache = { key: pk, pa }; cache = null; } else paJob = { key: null, failed: pk }; if (typeof cur !== 'undefined' && cur === 'factor' && typeof render === 'function') render(); }); }
+          return { pending: true, reps }; }
+        paCache = { key: pk, pa: parallel(M.length, p, reps) }; }
       const res = efa(M, { method, nf: /^\d+$/.test(nf) ? +nf : nf, rotate: rot === 'varimax', pa: paCache.pa });
       return { res, cols, M, constant, alphas: factorAlphas(M, res), reps };
     })();
@@ -2652,6 +2708,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
         <label for="factor-nf">عدد العوامل</label><select id="factor-nf">${opt('pa', 'التحليل الموازي (مستحسن)', nf)}${opt('kaiser', 'معيار كايزر (قيمة ذاتية > 1)', nf)}${Array.from({ length: maxK }, (_, i) => opt(String(i + 1), 'يدوي: ' + (i + 1), nf)).join('')}</select>
         <label for="factor-rot">التدوير</label><select id="factor-rot">${opt('varimax', 'فاريماكس (متعامد)', rot)}${opt('none', 'بلا تدوير', rot)}</select>
       </div></div>`;
+    if (o.pending) return head + `<div class="sheet"><p class="muted" id="factor-wait">جارٍ محاكاة التحليل الموازي (${o.reps} تكراراً) في الخلفية على جدول كبير… تظهر النتائج هنا تلقائياً.</p></div>`;
     if (o.err) return head + `<div class="sheet"><p class="muted">${o.err}</p></div>`;
     const { res, cols, alphas } = o, w = warnings(o), B = res.bartlett;
     return head + `
@@ -2683,7 +2740,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
 
   function report(){
     const cs = cands(); if (cs.length < 3) return '';
-    const o = compute(); if (o.err) return '';
+    const o = compute(); if (o.err || o.pending) return '';
     return `<section><h2>التحليل العاملي الاستكشافي</h2><p>${interpretation(o)}</p>${loadingsTable(o)}<p class="muted small">${ASSUME}</p></section>`;
   }
 
@@ -2697,7 +2754,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
         if (cs.length > MAX_ITEMS) toast(`اختيرت أول ${MAX_ITEMS} بنداً فقط`);
         sel = new Set(cs.slice(0, MAX_ITEMS).map(c => c.name)); render(); return true;
       }
-      if (t.id === 'factor-csv'){ const o = compute(); if (!o.err) saveFile('mostabeen-factor-loadings.csv', csv(o), 'text/csv;charset=utf-8'); return true; }
+      if (t.id === 'factor-csv'){ const o = compute(); if (!o.err && !o.pending) saveFile('mostabeen-factor-loadings.csv', csv(o), 'text/csv;charset=utf-8'); return true; }
     },
     change(t){
       if (t.dataset && t.dataset.factorItem != null){
@@ -3178,10 +3235,12 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   function analyzeTexts(texts, cb){
     const comp = compile(cb), T = cb.length, units = [], count = new Array(T).fill(0), co = Array.from({ length: T }, () => new Array(T).fill(0));
     const dist = { pos: 0, neg: 0, neu: 0, mix: 0 }, by = Array.from({ length: T }, () => ({ pos: 0, neg: 0, neu: 0, mix: 0, sum: 0 }));
-    let uncoded = 0, sum = 0;
+    let uncoded = 0, sum = 0; const seen = new Map();
     texts.forEach((x, i) => {
       const text = String(x == null ? '' : x).trim(); if (!text) return;
-      const th = codeText(text, comp), s = sentiment(text);
+      // the same answer repeats in large surveys: code and score each distinct text once (fresh copies per unit)
+      let memo = seen.get(text); if (!memo){ memo = { th: codeText(text, comp), s: sentiment(text) }; if (seen.size < 100000) seen.set(text, memo); }
+      const cp = o => { const c = { ...o }; for (const k in c) if (Array.isArray(c[k])) c[k] = c[k].slice(); return c; }, th = memo.th.map(cp), s = cp(memo.s);
       units.push({ i, text, themes: th, sent: s });
       dist[s.label]++; sum += s.score; if (!th.length) uncoded++;
       th.forEach(a => { count[a.theme]++; by[a.theme][s.label]++; by[a.theme].sum += s.score; th.forEach(b => { co[a.theme][b.theme]++; }); });
@@ -7114,8 +7173,8 @@ ${body}${appendix}</main></body></html>`;
     if (snap.S.n > BIG_ROWS){ it.rowsDropped = true; it.notes.push(`الجدول ${snap.S.n} صفاً: حُذفت الصفوف الخام من الذاكرة بعد التحليل، ويُعاد قراءتها من الملف عند الفتح.`); }
     else if (it.keepRows) it.rows = rows;
   }
-  function docItem(it, d, type){
-    const snap = MB.analyzeDocData(d); const { D: dd, DA: da } = snap;
+  async function docItem(it, d, type){
+    const snap = MB.analyzeDocDataAsync ? await MB.analyzeDocDataAsync(d) : MB.analyzeDocData(d); const { D: dd, DA: da } = snap;
     it.type = type || 'doc'; it.kind = dd.kind; it.stats = { pages: dd.pages || 0, words: da.words || 0, images: (dd.images || []).length, tables: (dd.tables || []).length };
     const sc = api('score'); it.card = fixCard(sc && sc.doc ? safe(() => sc.doc(snap), null) : null, 'doc', it.name) || fallbackCard('doc', it.name, da.ins, da.auto);
     if (dd.web && sc && sc.web){ const w = fixCard(safe(() => sc.web(dd), null), 'web', it.name); if (w) it.card = w; }
@@ -7163,8 +7222,8 @@ ${body}${appendix}</main></body></html>`;
         for (const sn of sheets){ const si = newItem(path + ' › ' + sn, 0); si.file = file; si.sheet = sn; si.workbook = path; si.folder = it.folder; si.hash = null; si.hashOfFile = it.hash; await tableItem(si, typeof tableFrom === 'function' ? tableFrom(r.sheets[sn]) : r.sheets[sn], path + ' · ' + sn); out.push(si); await tick(); }
         out[out.length - sheets.length].size = file.size; return;
       }
-      if (r.type === 'doc'){ docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
-      if (r.type === 'html'){ docItem(it, htmlToDoc(r.html, path), 'html'); out.push(it); return; }
+      if (r.type === 'doc'){ await docItem(it, r.doc, 'doc'); if (it.pending){ await it.pending; delete it.pending; } if (!it.stats.words && !it.stats.tables){ it.card.gaps.push({ t: it.scanned ? 'ملف مصوّر بلا طبقة نصية' : 'مستند فارغ أو شبه فارغ', e: it.scanned ? 'يحتاج تعرّفاً ضوئياً على الحروف قبل تحليل محتواه' : 'لا نص قابلاً للتحليل', severity: it.scanned ? 4 : 3 }); } out.push(it); return; }
+      if (r.type === 'html'){ await docItem(it, htmlToDoc(r.html, path), 'html'); out.push(it); return; }
       if (r.type === 'image'){ await imageItem(it, file, false); out.push(it); return; }
       if (r.type === 'zip'){ it.reason = 'أرشيف داخل أرشيف داخل أرشيف: نفتح مستوى تداخل واحداً فقط'; out.push(it); return; }
       it.reason = r.reason || 'صيغة غير مدعومة'; out.push(it);
@@ -7212,7 +7271,7 @@ ${body}${appendix}</main></body></html>`;
       const path = x.path || x.name || 'بلا اسم', it = newItem(path, x.size || 0);
       try {
         if (x.type === 'table' && x.rows){ it.keepRows = true; it.hash = await hashOf(JSON.stringify(x.rows)); await tableItem(it, x.rows, path); }
-        else if (x.type === 'doc' && x.doc){ it.keepDoc = true; it.hash = await hashOf(x.doc.blocks.map(b => b.text).join('\n')); docItem(it, x.doc, x.doc.web ? 'html' : 'doc'); }
+        else if (x.type === 'doc' && x.doc){ it.keepDoc = true; it.hash = await hashOf(x.doc.blocks.map(b => b.text).join('\n')); await docItem(it, x.doc, x.doc.web ? 'html' : 'doc'); }
         else if (x.type === 'image' && x.file){ it.file = x.file; it.size = x.file.size; it.hash = await hashOf(x.file); await imageItem(it, x.file, false); }
         else if (x.file){ await processFile(x.file, path, items); continue; }
         else it.reason = 'عنصر بلا محتوى';
@@ -7227,7 +7286,7 @@ ${body}${appendix}</main></body></html>`;
     items.forEach((x, i) => x.id = i);
     C = { items, notes, sample, at: new Date().toISOString().slice(0, 16).replace('T', ' ') };
     if (job) progress(items.length, items.length, 'جارٍ تجميع النتائج والملخص…'); await tick();
-    await summarise(); await tick(); duplicates(); gaps();
+    await summarise(); await tick(); await duplicates(); gaps();
     const sc = api('score'); C.cards = items.filter(x => x.card).map(x => x.card);
     const agg = aggregate(items); C.agg = agg;
     C.card = sc && sc.corpus ? fixCard(safe(() => sc.corpus(C.cards), null), 'corpus', 'المجموعة') : null;
@@ -7261,12 +7320,15 @@ ${body}${appendix}</main></body></html>`;
     if (tx && typeof tx.themes === 'function') themes = safe(() => tx.themes(docs.map(d => d.text.slice(0, 50000)), docs.map(d => d.path)), null);
     C.summary = { sentences: sel.map(c => ({ text: c.text, path: c.item.path, score: c.score })), pool: ci.length, docs: docs.length, keywords: kw, named, timeline: timeline.slice(0, 200), folders, themes };
   }
-  function duplicates(){
+  async function duplicates(){
     const items = C.items, ex = groupByHash(items.filter(x => x.hash).map(x => ({ hash: x.hash, path: x.path, id: x.id })));
     const exSet = new Set(); ex.forEach(g => g.slice(1).forEach(x => exSet.add(x.id)));
-    let near = [], passages = [], flags = [], checks = [], engine = 'own';
+    let near = [], passages = [], flags = [], checks = [], engine = 'own', igRaw = null;
     const ig = api('integrity');
-    if (ig && ig.corpus){ const r = safe(() => ig.corpus(items), null); if (r && Array.isArray(r.flags)){ engine = 'integrity'; flags = r.flags.filter(x => x && x.t); checks = r.checks || []; } }
+    // the cross-file scan runs in a worker when possible (plain copies of the fields it reads); same result
+    const lite = () => items.map(x => ({ path: x.path, name: x.name, type: x.type, text: x.text, info: x.info && { phash: x.info.phash }, image: x.image && { phash: x.image.phash }, doc: !x.text && x.doc && x.doc.blocks ? { blocks: x.doc.blocks.map(b => ({ text: b.text })) } : undefined }));
+    let wr = null; if (ig && ig.corpus && MB.workerCall) wr = await MB.workerCall('integrity.corpus', lite());
+    if (ig && ig.corpus){ const r = wr || safe(() => ig.corpus(items), null); if (r && Array.isArray(r.flags)){ igRaw = r; engine = 'integrity'; flags = r.flags.filter(x => x && x.t); checks = r.checks || []; } }
     const docs = items.filter(x => x.text && x.type !== 'table').map(x => ({ id: x.id, tokens: words(x.text).slice(0, 20000) })).filter(d => d.tokens.length >= 20);
     const pairs = similarPairs(docs);
     pairs.forEach(p => { const A2 = items[p.a], B2 = items[p.b]; if (A2.hash && A2.hash === B2.hash) return;
@@ -7282,7 +7344,7 @@ ${body}${appendix}</main></body></html>`;
     ex.forEach(g => own.push({ id: 'corpus-exact', t: 'ملفات متطابقة تماماً بالبصمة', e: g.map(x => x.path).join(' = '), severity: 2, category: 'duplication', files: g.map(x => x.path) }));
     near.forEach(p => own.push({ id: 'corpus-near', t: 'ملفان شبه متطابقين', e: `${p.a} ≈ ${p.b} (تشابه ${(100 * p.j).toFixed(0)}%)`, severity: 3, category: 'duplication', files: [p.a, p.b] }));
     passages.slice(0, 50).forEach(p => own.push({ id: 'corpus-passage', t: 'مقطع منسوخ بين ملفين', e: `${p.a} ↔ ${p.b}: ${p.shared} مقطعاً مشتركاً`, severity: 2, category: 'duplication', files: [p.a, p.b] }));
-    C.dup = { exact: ex, near, passages: passages.slice(0, 50), flags, checks, engine, own, hashed: items.filter(x => x.hash).length };
+    C.dup = { exact: ex, near, passages: passages.slice(0, 50), flags, checks, engine, own, integrity: igRaw, hashed: items.filter(x => x.hash).length };
   }
   function gaps(){
     const items = C.items, out = [], add = (t, e, severity, files) => files.length && out.push({ kind: 'gap', t, e, severity, files });
@@ -7326,7 +7388,7 @@ ${body}${appendix}</main></body></html>`;
     job = { cancel: false, i: 0, n: ims.length, msg: '' }; updateStrip();
     try { for (let i = 0; i < ims.length && !job.cancel; i++){ progress(i, ims.length, `تعرّف ضوئي على الحروف ${i + 1} من ${ims.length}: ${ims[i].path}`); await tick(); await imageItem(ims[i], ims[i].file, true); } }
     finally { job = null; }
-    await summarise(); duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
+    await summarise(); await duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
   }
 
   /* ---- drill into one file ---- */
@@ -7496,7 +7558,7 @@ ${body}${appendix}</main></body></html>`;
       onAnalyzeDoc(){ if (drill && drill.doc && C) S.corpus = C; else { drill = null; S.corpus = null; } updateStrip(); },
     } : {})
   }));
-  MB.api.corpus = { load, loadItems, sample, current: () => C ? { items: C.items, cards: C.cards || [], summary: C.summary, sample: !!C.sample } : null };
+  MB.api.corpus = { load, loadItems, sample, current: () => C ? { items: C.items, cards: C.cards || [], summary: C.summary, sample: !!C.sample, dup: C.dup } : null };
 })();
 
 /* ---- module: 61-web.js ---- */
@@ -8871,6 +8933,7 @@ ${body}${appendix}</main></body></html>`;
   // Cached per analysis (same S.cols array, n and A object): the scorecard calls this on every render, and a full scan of 100,000 rows takes seconds.
   let tCache = null;
   function table(snap){ const s = snap && snap.S ? snap.S : (typeof S !== 'undefined' ? S : { cols: [], n: 0 }), a = snap && 'A' in snap ? snap.A : (typeof A !== 'undefined' ? A : null);
+    if (snap && snap.integrity && snap.integrity.flags) return snap.integrity;   // computed by the analysis worker for this very snapshot
     if (tCache && tCache.cols === s.cols && tCache.n === s.n && tCache.a === a && a) return tCache.res;
     const res = tableScan(s.cols || [], s.n || 0); tCache = { cols: s.cols, n: s.n, a, res }; return res; }
 
@@ -8913,7 +8976,9 @@ ${body}${appendix}</main></body></html>`;
       click(t){ if (t.id === 'dintegrity-json'){ saveJSON('integrity-document.json', dRes || docSync({ D })); return true; } },
       report(){ return repSection(dRes || (D ? docSync({ D }) : null)); } });
   }
-  if (typeof MB !== 'undefined') MB.api.integrity = { table, doc, docAsync, image, corpus, NOTE };
+  // The core's analysis worker computes table(snap) next to the analysis and hands the result over (same code, same numbers).
+  function seedTable(snap, res){ if (!snap || !snap.S || !res) return; tCache = { cols: snap.S.cols, n: snap.S.n, a: snap.A, res }; tKey = snap.A; tRes = res; }
+  if (typeof MB !== 'undefined') MB.api.integrity = { seedTable, table, doc, docAsync, image, corpus, NOTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = { table, digits, benford1, benford2, lastDigit, heaping, holm, modZ, mahal, nearDupClusters, nearDupPlain, zigzag, tableScan, textScan, numericScan, pdfScan, ooxmlScan, docAsync, doc, image, corpus, parseStamp, pdfStr, B1, B2 };
 })();
 
@@ -9504,9 +9569,9 @@ ${body}${appendix}</main></body></html>`;
   // `out` = name prefix of the re-split parts. Licences verified on the model cards (2026-12).
   const NATIVE = {
     'qwen2.5-7b': { repo: 'Qwen/Qwen2.5-7B-Instruct-GGUF', src: ['qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf', 'qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf'], out: 'qwen2.5-7b-instruct-q4_k_m', bytes: 4683073632, match: /qwen2\.5-7b-instruct/i, rank: 1, ram: 12,
-      licence: 'Apache-2.0 (Qwen/Qwen2.5-7B-Instruct)', ar: 'Qwen2.5 بسبعة مليارات معامل (الأقوى، يحتاج 12 غ.ب ذاكرة أو أكثر)' },
+      licence: 'Apache-2.0 (Qwen/Qwen2.5-7B-Instruct)', ar: 'Qwen2.5 بسبعة مليارات معامل (الأدق، أبطأ على المعالج؛ 12 غ.ب ذاكرة أو أكثر)' },
     'qwen3-4b': { repo: 'unsloth/Qwen3-4B-Instruct-2507-GGUF', src: ['Qwen3-4B-Instruct-2507-Q4_K_M.gguf'], out: 'qwen3-4b-instruct-2507-q4_k_m', bytes: 2497281120, match: /qwen3-4b-instruct/i, rank: 2, ram: 8,
-      licence: 'Apache-2.0 (Qwen/Qwen3-4B-Instruct-2507; GGUF conversion by unsloth)', ar: 'Qwen3 بأربعة مليارات معامل (أسرع، يكفيه 8 غ.ب ذاكرة)' },
+      licence: 'Apache-2.0 (Qwen/Qwen3-4B-Instruct-2507; GGUF conversion by unsloth)', ar: 'Qwen3 بأربعة مليارات معامل (الافتراضي على المعالج: أسرع بمرتين، يكفيه 8 غ.ب)' },
     'allam-7b': { repo: 'bartowski/ALLaM-AI_ALLaM-7B-Instruct-preview-GGUF', src: ['ALLaM-AI_ALLaM-7B-Instruct-preview-Q4_K_M.gguf'], out: 'allam-7b-instruct-preview-q4_k_m', bytes: 4263194400, match: /allam-7b/i, rank: 3, ram: 12,
       licence: 'Apache-2.0 (humain-ai/ALLaM-7B-Instruct-preview)', ar: 'ALLaM بسبعة مليارات معامل (مدرَّب على العربية)' },
     'qwen2.5-3b': { repo: 'Qwen/Qwen2.5-3B-Instruct-GGUF', src: ['qwen2.5-3b-instruct-q4_k_m.gguf'], out: null, bytes: 2104932768, match: /qwen2\.5-3b-instruct/i, rank: 4, ram: 8, noRedistribute: true,
@@ -9516,14 +9581,17 @@ ${body}${appendix}</main></body></html>`;
   };
   const NATIVE_PACKS = { native: ['qwen2.5-7b'], 'native-small': ['qwen3-4b'], 'native-arabic': ['allam-7b'], 'native-test': ['qwen2.5-0.5b'] };
   const nativeInfo = m => { const n = String(m && (m.file || m.name) || ''); for (const [k, c] of Object.entries(NATIVE)) if (c.match.test(n)) return { key: k, ...c }; return null; };
-  // Default model: the strongest known one that fits in memory (RAM in bytes, when the desktop app reports it), else the largest.
-  function pickNative(models, ram, prefer){
+  // Default model. Measured here on 4 CPU cores: Qwen3-4B 4.9 tokens/s with 10/10 correct cited answers on our Arabic set,
+  // Qwen2.5-7B 2.5 tokens/s and 10/10. So on CPU the 4B model is the default (twice as fast, same Q&A score); with a GPU
+  // (Vulkan/CUDA, where speed is not the bottleneck) or by the user's choice the 7B model is used. RAM in bytes when known.
+  function pickNative(models, ram, prefer, gpu){
     const ok = (models || []).filter(m => m.complete && m.kind !== 'embed'); if (!ok.length) return null;
     if (prefer) { const p = ok.find(m => m.id === prefer); if (p) return p; }
     const gb = ram ? ram / 1024 ** 3 : null, info = m => nativeInfo(m);
     const fits = ok.filter(m => { const i = info(m); return !gb || !i || i.ram <= gb + 0.5; });
     const pool = fits.length ? fits : ok;
-    return pool.slice().sort((a, b) => { const ia = info(a), ib = info(b); return (ia ? ia.rank : 5) - (ib ? ib.rank : 5) || b.bytes - a.bytes; })[0];
+    const rk = i => !i ? 5 : !gpu && i.key === 'qwen3-4b' ? 0 : i.rank;
+    return pool.slice().sort((a, b) => rk(info(a)) - rk(info(b)) || b.bytes - a.bytes)[0];
   }
 
   /* ---- lexical retrieval (used when no embedding model is available) ---- */
@@ -9797,7 +9865,7 @@ ${body}${appendix}</main></body></html>`;
   async function ensureNative(){
     const nb = NB(); if (!nb) throw Object.assign(new Error('no native'), { ar: 'المحرك المحلي متاح في تطبيق سطح المكتب فقط.' });
     if (!R.native.models.length) await nativeRefresh();
-    const ram = R.native.st && R.native.st.totalMem, m = pickNative(R.native.models, ram, R.native.pick);
+    const ram = R.native.st && R.native.st.totalMem, m = pickNative(R.native.models, ram, R.native.pick, R.native.st && R.native.st.gpu);
     if (!m) throw Object.assign(new Error('no gguf'), { ar: 'لا يوجد نموذج GGUF في مجلد النماذج. اختر المجلد من زر «اختر مجلد نماذج GGUF».' });
     if (R.native.loaded === m.id) return m;
     if (R.native.loading) return R.native.loading;
@@ -9817,10 +9885,15 @@ ${body}${appendix}</main></body></html>`;
   }
   const backendName = () => useNative() ? 'native' : R.tier === 'full' ? 'browser-full' : 'browser-light';
   // onToken(text so far) streams partial output to the page. opts.temperature applies to the native tier.
+  const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+  const withLangRule = ms => ms.map((m, i) => i === 0 && m.role === 'system' ? { ...m, content: m.content + ' اكتب بلغة المطلوب فقط (العربية ما لم يُطلب غيرها)، ولا تستخدم الصينية أو أي لغة أخرى إطلاقاً.' } : m);
   async function generate(messages, max = 200, onToken, opts = {}){
     if (R.policy && R.policy.llm === false) throw Object.assign(new Error('llm disabled'), { ar: R.policy.reason || 'النموذج اللغوي غير متاح على هذا الجهاز.' });
     if (NB() && R.backend !== 'browser' && !R.native.models.length) await nativeRefresh();
-    if (useNative()) { guard(); return generateNative(messages, max, onToken, opts.temperature || 0); }
+    if (useNative()) { guard(); const out = await generateNative(messages, max, onToken, opts.temperature || 0);
+      // Qwen models sometimes switch to Chinese mid-answer (seen once in 20 Arabic summaries with Qwen2.5-7B); retry once with an explicit rule.
+      if (!CJK.test(out) || opts.retried) return out;
+      return generate(withLangRule(messages), max, onToken, { ...opts, retried: true }); }
     const kind = await pipe('llm'), c = CATALOG[kind], t0 = performance.now(); guard();
     const msgs = c.noThink ? messages.map((m, i) => i === messages.length - 1 && m.role === 'user' ? { ...m, content: m.content + ' /no_think' } : m) : messages;
     const r = await call('generate', { kind, messages: msgs, max, rep: c.rep || 1.1 }, { onToken: m => { busy(`النموذج اللغوي يكتب… ${m.n} وحدة نصية`); const f = onToken || R.onToken; if (f) f(cleanGen(m.text)); } });
@@ -9998,7 +10071,7 @@ ${body}${appendix}</main></body></html>`;
   function nativePanel(P){
     const nb = NB();
     if (!nb) return `<p class="muted small">تطبيق مستبين لسطح المكتب (ويندوز ولينكس) يشغّل نماذج أكبر وأقوى بالعربية (Qwen2.5 بسبعة مليارات معامل) بسرعة المعالج الأصلية ومعالج الرسوميات، من ملفات GGUF على جهازك.</p>`;
-    const n = R.native, st = n.st || {}, ms = n.models || [], chat = ms.filter(m => m.kind !== 'embed'), cur = pickNative(ms, st.totalMem, n.pick);
+    const n = R.native, st = n.st || {}, ms = n.models || [], chat = ms.filter(m => m.kind !== 'embed'), cur = pickNative(ms, st.totalMem, n.pick, st.gpu);
     const gpu = st.gpu ? `${String(st.gpu).toUpperCase()}${st.gpuNames && st.gpuNames.length ? ' — ' + esc(st.gpuNames.join('، ')) : ''}` : st.running === false || st.gpu == null ? 'يُحدَّد عند تحميل النموذج' : 'المعالج المركزي فقط (لا يوجد معالج رسوميات مدعوم)';
     const sp = n.speed, tps = sp && sp.genMs ? sp.toks / (sp.genMs / 1000) : null;
     return `<div class="paper" id="${P}-native"><h4>المحرك الأصلي على هذا الحاسوب (llama.cpp)</h4>
@@ -10296,7 +10369,7 @@ ${body}${appendix}</main></body></html>`;
     runtime: { lookup, async spawn(mainFn){ if (!window.MB_AI_WORKER_SRC) await addScript('vendor/ai/worker-src.js');
       const u = URL.createObjectURL(new Blob(['self.window=self;\n', window.MB_AI_WORKER_SRC, '\n;(', String(mainFn), ')();'], { type: 'text/javascript' })); return new Worker(u); } } };
   if (typeof window !== 'undefined' && typeof document !== 'undefined') setTimeout(() => { refreshAvail(false).then(() => { if (S && ['table', 'doc', 'corpus'].includes(S.mode) && typeof cur !== 'undefined' && /^ai/.test(cur)) rerender(); }).catch(() => {}); }, 0);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { NATIVE, NATIVE_PACKS, nativeInfo, pickNative, bm25, terms, TOOL_PROMPTS, words, wordDiff, applyHunks, parsePipeTable, inSource, parseDialect, parseQuestions, statsDigest, explainPrompt, numbersNotIn, themesPrompt, parseThemes, codePrompt, parseCodes, autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { CJK, withLangRule, NATIVE, NATIVE_PACKS, nativeInfo, pickNative, bm25, terms, TOOL_PROMPTS, words, wordDiff, applyHunks, parsePipeTable, inSource, parseDialect, parseQuestions, statsDigest, explainPrompt, numbersNotIn, themesPrompt, parseThemes, codePrompt, parseCodes, autoCite, cleanGen, sentLabel, workerMain, CATALOG, SIZES, PACKS, PACK_ROOT, packFiles, packIndex, cacheKey, folderKey, makeCache, chunkText, passagesFromBlocks, groupEntities, dedupeEntities, maskText, maskName, tallyEntities, cosine, retrieve, similarPairs, parseCitations, stripCites, parseBullets, overlap, askPrompt, summaryPrompt, pickCentral, llmLabel, agreement, LBL, REFUSAL };
 })();
 
 /* ---- module: 71-vision.js ---- */
@@ -10877,7 +10950,8 @@ ${body}${appendix}</main></body></html>`;
       const cur = a.corpus && safe(() => a.corpus.current()); m.name = 'مجموعة ملفات'; m.sample = !!(cur && cur.sample);
       m.count = cur && cur.items ? cur.items.length : 0;
       m.card = cur && a.score && a.score.corpus ? safe(() => a.score.corpus(cur.cards || [])) : null;
-      const ig = cur && a.integrity && a.integrity.corpus ? safe(() => a.integrity.corpus(cur.items || [])) : null; m.flags = ig && ig.flags || []; m.checks = ig && ig.checks || [];
+      // the corpus already ran the cross-file integrity scan on these items (C.dup.integrity); reuse it instead of a second scan
+      const ig = cur && cur.dup && cur.dup.integrity ? cur.dup.integrity : cur && a.integrity && a.integrity.corpus ? safe(() => a.integrity.corpus(cur.items || [])) : null; m.flags = ig && ig.flags || []; m.checks = ig && ig.checks || [];
       m.insights = null;
     } else {
       const doc = mode === 'doc', snap = doc ? { D, DA } : { S, A };
@@ -10976,7 +11050,7 @@ ${body}${appendix}</main></body></html>`;
       <p class="muted small">يجمع هذا التقرير نتائج الأقسام الأخرى كما هي، ويدمج توصياتها المتشابهة. لا يضيف حكماً جديداً، ودقته من دقة كل قسم. ${expert ? 'وضع الخبير يعرض الأدلة والصيغ والمصادر.' : 'فعّل وضع الخبير لرؤية الأدلة والصيغ.'}</p></div>`; }
   function view(){
     const big = S.mode === 'table' && S.n > 20000 && !(cache.key === A && cache.m);
-    if (big){ if (!pend){ pend = true; if (typeof busy === 'function') busy('جارٍ تجميع التقرير الشامل…'); setTimeout(() => { try { model(); } catch (e) { console.error(e); } pend = false; if (typeof busy === 'function') busy(null); if (typeof render === 'function') render(); }, 30); }
+    if (big){ if (!pend){ pend = true; if (typeof busy === 'function') busy('جارٍ تجميع التقرير الشامل…'); (typeof MB !== 'undefined' && MB.afterBackground || setTimeout)(() => { try { model(); } catch (e) { console.error(e); } pend = false; if (typeof busy === 'function') busy(null); if (typeof render === 'function') render(); }, 30); }
       return CSS + '<div class="sheet"><p id="overview-wait">جارٍ تجميع النتائج من الأقسام على جدول كبير…</p></div>'; }
     const m = model(), sample = m.sample;
     return CSS + (sample ? guided() : '') + bar() + body(m, false);
