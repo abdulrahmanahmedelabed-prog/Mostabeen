@@ -235,7 +235,7 @@
     const cell = (s, g) => o.rows.filter(x => Math.round(x.sev) === s && gi(x.p) === g);
     return `<div class="scroll"><table><thead><tr><th>الخطورة \\ فجوة الأداء</th>${gaps.map(g => `<th class="n">${g}</th>`).join('')}</tr></thead><tbody>
       ${[5, 4, 3, 2, 1].map(s => `<tr><th style="text-align:start">${s} ${sevLab[s]}</th>${gaps.map((_, g) => { const its = cell(s, g), lvl = s * (g + .5) / 25;
-        return `<td class="n" style="background:color-mix(in srgb,var(--crit) ${Math.round(lvl * 75)}%,var(--surface));color:${lvl > .5 ? 'var(--surface)' : 'var(--ink)'}" data-tip="${its.length ? esc(its.map(x => x.name).join('، ')) : 'لا بنود'}">${its.length ? its.map(x => x.j + 1).join('، ') : '·'}</td>`; }).join('')}</tr>`).join('')}
+        return `<td class="n" style="background:color-mix(in srgb,var(--crit) ${Math.round(lvl * 75)}%,var(--surface));color:var(--ink)" data-tip="${its.length ? esc(its.map(x => x.name).join('، ')) : 'لا بنود'}">${its.length ? its.map(x => x.j + 1).join('، ') : '·'}</td>`; }).join('')}</tr>`).join('')}
     </tbody></table></div><p class="muted small">الفجوة = 100 − الأداء. الخلايا تذكر أرقام البنود، ولونها يشتد مع حاصل الخطورة × الفجوة. لا تدخل الأهمية في هذه المصفوفة، وتدخل في درجة الخطر.</p>`;
   }
 

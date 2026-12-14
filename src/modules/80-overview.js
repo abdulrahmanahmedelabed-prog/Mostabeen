@@ -26,8 +26,8 @@
     const out = [];
     (list || []).forEach((a, i) => { if (!a || !String(a.t || '').trim()) return;
       const sev = clamp5(a.severity), hit = out.find(o => similar(o.t, a.t));
-      if (hit){ if (sev > hit.severity){ hit.severity = sev; } if (a.tab && !hit.tabs.includes(a.tab)) hit.tabs.push(a.tab); if (a.src && !hit.srcs.includes(a.src)) hit.srcs.push(a.src); if (a.e && !hit.e) hit.e = a.e; return; }
-      out.push({ t: String(a.t).trim(), e: a.e || '', severity: sev, tabs: a.tab ? [a.tab] : [], srcs: a.src ? [a.src] : [], order: i }); });
+      if (hit){ if (sev > hit.severity){ hit.severity = sev; } if (a.tab && !hit.tabs.includes(a.tab)) hit.tabs.push(a.tab); if (a.src && !hit.srcs.includes(a.src)) hit.srcs.push(a.src); if (a.e && !hit.e) hit.e = a.e; if (a.btn && !hit.btn) hit.btn = a.btn; return; }
+      out.push({ t: String(a.t).trim(), e: a.e || '', btn: a.btn || '', severity: sev, tabs: a.tab ? [a.tab] : [], srcs: a.src ? [a.src] : [], order: i }); });
     return out.sort((x, y) => y.severity - x.severity || x.order - y.order);
   }
   // Top n items by a numeric key (desc), de-duplicated by text.
@@ -35,6 +35,57 @@
     (list || []).filter(x => x && x.t).slice().sort((a, b) => (b[key] || 0) - (a[key] || 0)).forEach(x => { const k = norm(x.t); if (!seen.has(k) && r.length < n){ seen.add(k); r.push(x); } }); return r; }
   function complianceSummary(rows){ const c = { pass: 0, warn: 0, fail: 0, na: 0 }; (rows || []).forEach(r => { if (c[r.status] != null) c[r.status]++; }); c.total = c.pass + c.warn + c.fail; return c; }
   function plainGrade(card){ if (!card || card.overall == null || !isFinite(card.overall)) return null; const g = card.grade || 'E'; return { g, score: Math.round(card.overall), label: card.gradeLabel || '', text: GRADE_PLAIN[g] || '' }; }
+
+
+  // Action library: a concrete Arabic instruction per scorecard dimension and per integrity-flag category, with the user's own numbers,
+  // and the tab that fixes it (per mode). Used instead of repeating the problem («حسّن: القوة الإحصائية: 0 من 100»).
+  const NUM = n => (+n).toLocaleString('en-US');
+  const plural = (n, f) => (typeof arN === 'function' ? arN(n, f) : NUM(n) + ' ' + f[n === 1 ? 0 : n >= 3 && n <= 10 ? 2 : 3]);
+  const DIM_ACT = {
+    power: c => c.n != null && c.n < 30 ? { t: `اجمع 30 إجابة على الأقل قبل استخلاص النتائج (لديك ${NUM(c.n)})`, tab: ['collect', 'qgen', 'qgenc'], btn: 'اجمع إجابات' }
+      : { t: `زد عدد الإجابات لتضييق هامش الخطأ${c.n != null ? ` (لديك ${NUM(c.n)}؛ نحو 400 إجابة تكفي لهامش ±5% تقريباً)` : ''}`, tab: ['collect', 'qgen', 'qgenc'], btn: 'اجمع إجابات' },
+    disclosure: () => ({ t: 'اكتب كيف اختيرت العينة ومتى وكيف جُمعت الإجابات، ثم أكّد ذلك في قسم الامتثال', tab: ['comp', 'dcomp', 'ccompliance'], btn: 'أكمل وصف المنهجية' }),
+    completeness: c => ({ t: `أكمل الإجابات الناقصة من مصدرها أو اذكرها في التقرير (الاكتمال ${NUM(c.score)} من 100)`, tab: ['qual', 'ingest'], btn: 'اعرض الإجابات الناقصة' }),
+    uniqueness: () => ({ t: 'احذف الإجابات المكررة ثم أعد التحليل', tab: ['integrity', 'qual'], btn: 'اعرض المكرر' }),
+    consistency: c => c.mode === 'doc' ? { t: 'وحّد الأرقام والمصطلحات المتعارضة داخل المستند', tab: ['dfacts', 'dintegrity'], btn: 'اعرض المواضع' }
+      : { t: 'صحّح القيم المكتوبة بصيغ مختلفة أو الخارجة عن المدى المسموح', tab: ['qual', 'ingest'], btn: 'اعرض القيم' },
+    credibility: () => ({ t: 'راجع الإجابات المتسرعة أو ذات النمط الواحد واستبعد المشبوه منها', tab: ['integrity'], btn: 'اعرض الإجابات المشبوهة' }),
+    reliability: () => ({ t: 'أعد صياغة الأسئلة الضعيفة الترابط مع بقية المحور أو احذفها، ثم أعد الحساب', tab: ['reli'], btn: 'اعرض الأسئلة' }),
+    privacy: c => c.mode === 'doc' ? { t: 'احذف البيانات الشخصية واسم المؤلف من المستند وخصائصه قبل نشره', tab: ['dintegrity', 'improve'], btn: 'اعرض ما يكشف الهوية' }
+      : { t: 'احذف الأعمدة التي تكشف هوية الأشخاص (الاسم، البريد، الهاتف) قبل مشاركة الملف', tab: ['comp', 'export', 'ccompliance'], btn: 'اعرض الأعمدة' },
+    plain: c => ({ t: `قصّر الجمل الطويلة وقسّم الفقرات الكبيرة (الوضوح ${NUM(c.score)} من 100)`, tab: ['improve'], btn: 'اقترح تحسينات' }),
+    structure: () => ({ t: 'أضف عناوين واضحة للأقسام لتسهيل التنقل في المستند', tab: ['dstruct', 'improve'], btn: 'اعرض البنية' }),
+    evidence: () => ({ t: 'أضف مصدراً أو رقماً موثقاً لكل ادعاء مهم', tab: ['improve', 'dfacts'], btn: 'اعرض الادعاءات' }),
+    currency: () => ({ t: 'حدّث التواريخ والأرقام القديمة أو اذكر تاريخ آخر مراجعة', tab: ['dfacts'], btn: 'اعرض التواريخ' }),
+    access: () => ({ t: 'أضف نصاً بديلاً للصور وعناوين للجداول ليقرأها قارئ الشاشة', tab: ['improve', 'imagedoc'], btn: 'اعرض المواضع' }),
+    integrity: () => ({ t: 'راجع علامات التعديل المرصودة وقارن الملف بنسخته الأصلية', tab: ['dintegrity', 'integrity', 'cdup'], btn: 'اعرض العلامات' }),
+    wcag: () => ({ t: 'أصلح مشكلات إتاحة الصفحة لذوي الإعاقة (النص البديل، التباين، العناوين)', tab: ['web'], btn: 'اعرض الفحوص' }),
+    seo: () => ({ t: 'أضف للصفحة عنواناً ووصفاً واضحين', tab: ['web'], btn: 'اعرض الفحوص' }),
+    webprivacy: () => ({ t: 'اطلب موافقة الزائر قبل أدوات التتبع أو أزلها', tab: ['web'], btn: 'اعرض أدوات التتبع' }),
+    security: () => ({ t: 'استخدم روابط https وأزل المحتوى المحمّل من مصادر غير آمنة', tab: ['web'], btn: 'اعرض الفحوص' }),
+    technical: () => ({ t: 'استخدم صورة أوضح وأعلى دقة', tab: ['imagedoc', 'image'], btn: 'اعرض الصور' }),
+    dedup: c => ({ t: c.dupFiles ? `احتفظ بنسخة واحدة من كل مجموعة مكررة واحذف البقية (${plural(c.dupFiles, ['ملف مكرر', 'ملفان مكرران', 'ملفات مكررة', 'ملفاً مكرراً'])})` : 'احتفظ بنسخة واحدة من كل ملف مكرر واحذف البقية', tab: ['cdup'], btn: 'اعرض المكرر' }),
+  };
+  const FLAG_ACT = { duplication: 'احذف المكرر ثم أعد التحليل', fabrication: 'تحقّق من مصدر هذه الإجابات قبل اعتمادها', tampering: 'قارن الملف بنسخته الأصلية',
+    'hidden-content': 'افتح المحتوى المخفي وراجعه قبل النشر', inconsistency: 'صحّح الأرقام أو البيانات المتعارضة', security: 'أزل الروابط أو المحتوى غير الآمن' };
+  // w: {t, dim?, category?, score?}; ctx: {mode, n, dupFiles}. Returns {t, tab: [candidate ids], btn} or null when no specific action is known.
+  function actionFor(w, ctx){
+    if (!w) return null; const c = Object.assign({ mode: 'table' }, ctx || {});
+    if (w.dim && DIM_ACT[w.dim]){ const sc = w.score != null ? w.score : (String(w.t || '').match(/(\d+)\s*من\s*100/) || [])[1]; return DIM_ACT[w.dim](Object.assign({}, c, { score: sc != null ? Math.round(+sc) : '—' })); }
+    if (w.category && FLAG_ACT[w.category]) return { t: `${FLAG_ACT[w.category]}: ${w.t}`, tab: w.category === 'duplication' ? ['cdup', 'integrity', 'dintegrity'] : ['integrity', 'dintegrity', 'cdup'], btn: 'اعرض التفاصيل' };
+    return null;
+  }
+  // Files that belong to some duplicate group beyond the one copy kept: exact groups plus near-duplicate pairs, merged (union-find).
+  function dupGroups(dup){
+    const par = new Map(), f = x => { while (par.get(x) !== x){ par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+    const add = x => { if (!par.has(x)) par.set(x, x); }, uni = (a, b) => { add(a); add(b); const ra = f(a), rb = f(b); if (ra !== rb) par.set(ra, rb); };
+    const kind = new Map(), pth = x => typeof x === 'string' ? x : x && (x.path || x.name);
+    ((dup && dup.exact) || []).forEach(g => { const ps = g.map(pth).filter(Boolean); ps.forEach(p => add(p)); for (let i = 1; i < ps.length; i++) uni(ps[0], ps[i]); });
+    ((dup && dup.near) || []).forEach(p => { if (p && p.a != null && p.b != null){ uni(pth(p.a), pth(p.b)); kind.set(pth(p.a), 'near'); kind.set(pth(p.b), 'near'); } });
+    const G = new Map(); [...par.keys()].forEach(p => { const r = f(p); if (!G.has(r)) G.set(r, []); G.get(r).push(p); });
+    return [...G.values()].filter(g => g.length > 1).map(g => ({ files: g.sort(), exact: !g.some(p => kind.get(p) === 'near') })).sort((a, b) => b.files.length - a.files.length);
+  }
+  function dupFileCount(dup){ return dupGroups(dup).reduce((s, g) => s + g.files.length - 1, 0); }
 
   /* ================= gathering (browser) ================= */
   const api = () => (typeof MB !== 'undefined' && MB.api) || {};
@@ -78,8 +129,11 @@
     // action plan, merged across modules
     const L = m.acts, it = tab.t('integrity', 'dintegrity', 'cdup'), sc = tab.t('score', 'dscore', 'cfind');
     (I.ac || []).forEach((x, i) => L.push({ t: x.t, e: x.e, severity: i < 3 ? 4 : 3, tab: tab.t('ins', 'dins', ''), src: 'التقييم والتوصيات' }));
-    (m.flags || []).filter(x => x.severity >= 3).forEach(x => L.push({ t: 'تحقّق من: ' + x.t, e: x.e, severity: x.severity, tab: it, src: 'النزاهة' }));
-    (c.weaknesses || []).filter(x => x.severity >= 3).forEach(x => L.push({ t: 'حسّن: ' + x.t, e: x.e, severity: x.severity, tab: sc, src: 'الدرجات' }));
+    const cur = mode === 'corpus' && a.corpus ? safe(() => a.corpus.current()) : null;
+    const ctx = { mode, n: mode === 'table' ? S.n : null, dupFiles: cur && cur.dup ? dupFileCount(cur.dup) : 0 };
+    const act = (x, fbT, fbTab) => { const r = actionFor(x, ctx); return r ? { t: r.t, tab: r.tab.find(has) || fbTab, btn: r.btn } : { t: fbT, tab: fbTab, btn: '' }; };
+    (m.flags || []).filter(x => x.severity >= 3).forEach(x => { const r = act(x, 'تحقّق من: ' + x.t, it); L.push({ t: r.t, e: x.e, severity: x.severity, tab: r.tab, btn: r.btn, src: 'النزاهة' }); });
+    (c.weaknesses || []).filter(x => x.severity >= 3).forEach(x => { const r = act(x, 'عالج: ' + x.t, sc); L.push({ t: r.t, e: x.t + (x.e ? ' · ' + x.e : ''), severity: x.severity, tab: r.tab, btn: r.btn, src: 'الدرجات' }); });
     (c.gaps || []).filter(x => x.severity >= 3).forEach(x => L.push({ t: 'استكمل ما ينقص: ' + x.t, e: x.e, severity: x.severity, tab: sc, src: 'الدرجات' }));
     m.compFails.forEach(x => L.push({ t: 'عالج بند الامتثال: ' + x.t, e: [x.standard, x.clause].filter(Boolean).join(' · '), severity: 4, tab: tab.t('comp', 'dcomp', 'ccompliance'), src: 'الامتثال' }));
     if (m.weights) m.weights.items.slice().sort((x, y) => (y.risk || 0) - (x.risk || 0)).slice(0, 3).filter(x => (x.risk || 0) > 0)
@@ -99,11 +153,11 @@
   const CSS = `<style>
   .ov-hero{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
   .ov-grade{width:84px;height:84px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:4px solid var(--accent);font-family:var(--display)}
-  .ov-grade b{font-size:1.8rem;line-height:1} .ov-grade span{font-size:.8rem;font-family:var(--mono)}
+  .ov-grade b{font-size:1.8rem;line-height:1} .ov-grade span{font-size:.8rem}
   .ov-list{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:8px}
   .ov-list li{overflow-wrap:anywhere}
   .ov-lv{display:inline-block;font-size:.78rem;padding:0 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;margin-inline-start:6px}
-  .ov-lv.s4,.ov-lv.s5{border-color:var(--crit);color:var(--crit)} .ov-lv.d4,.ov-lv.d5{border-color:var(--good);color:var(--good-ink)}
+  .ov-lv.s4,.ov-lv.s5{border-color:var(--crit);color:var(--crit-ink,var(--crit))} .ov-lv.d4,.ov-lv.d5{border-color:var(--good);color:var(--good-ink)}
   .ov-go{border:0;background:none;color:var(--accent);padding:8px 4px;min-height:40px;text-decoration:underline;cursor:pointer}
   .ov-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
   .ov-choices button{min-height:56px;text-align:start;display:flex;flex-direction:column;gap:2px;padding:12px 14px;font-size:1rem}
@@ -115,7 +169,7 @@
   @media (max-width:420px){ .ov-hero{grid-template-columns:1fr;justify-items:start} .sheet{padding:14px} }
   </style>`;
   const lv = (n, kind) => `<span class="ov-lv ${kind}${n}">${kind === 'd' ? 'قوة' : 'خطورة'} ${n} من 5 · ${(kind === 'd' ? DEG_L : SEV_L)[n - 1]}</span>`;
-  const goBtn = id => id && has(id) ? ` <button class="ov-go" type="button" data-overview-go="${E(id)}">التفاصيل</button>` : '';
+  const goBtn = (id, label) => id && has(id) ? ` <button class="ov-go" type="button" data-overview-go="${E(id)}">${E(label || 'التفاصيل')}</button>` : '';
   const ev = x => (expert = expert || shellExpert()) && x.e ? `<br><span class="small muted">${E(x.e)}</span>` : '';
   function guided(){ const mode = S.mode || 'table';
     const ch = [['table', 'استبانة أو جدول', 'Excel أو CSV أو تصدير منصة استبيانات'], ['doc', 'مستند', 'Word أو PDF أو PowerPoint أو نص'], ['folder', 'عدة ملفات أو مجلد', 'تحليل كل ملف ثم نتائج مجمّعة'],
@@ -125,13 +179,13 @@
       <p class="muted small">ما تراه أدناه نتائج ${mode === 'doc' ? 'مستند تجريبي' : mode === 'corpus' ? 'ملفات تجريبية' : 'بيانات تجريبية'} للتوضيح فقط.</p></div>`; }
   function body(m, forFile){
     const g = m.grade, out = [];
-    out.push(`<div class="sheet"><div class="ov-hero">${g ? `<div class="ov-grade" aria-label="التقدير"><b>${E(g.g)}</b><span>${g.score}/100</span></div>` : '<div class="ov-grade"><b>—</b></div>'}
+    out.push(`<div class="sheet"><div class="ov-hero">${g ? `<div class="ov-grade" aria-label="التقدير"><b>${E(g.g)}</b><span>${g.score} من 100</span></div>` : '<div class="ov-grade"><b>—</b></div>'}
       <div><h2>${g ? `التقدير العام: ${E(g.label)}` : 'لا يتوفر تقدير عام'}</h2><p>${g ? E(g.text) : 'وحدة الدرجات غير متاحة في هذه النسخة، فنعرض الاستنتاجات المتاحة فقط.'}</p>
       <p class="muted small">${E(m.name)}${m.count ? ` · <span class="num">${E(m.count)}</span> ${m.mode === 'doc' ? 'كلمة' : m.mode === 'corpus' ? 'ملف' : 'صف'}` : ''}${m.sample ? ' · بيانات تجريبية' : ''}</p></div></div>
       ${expert && m.card && m.card.dims ? `<div class="ov-exp"><h3>الأبعاد وصيغها</h3><div class="scroll"><table><thead><tr><th>البعد</th><th class="n">الدرجة</th><th class="n">الوزن</th><th>الصيغة</th><th>المرجع</th></tr></thead><tbody>${m.card.dims.map(d => `<tr><td>${E(d.name)}</td><td class="n">${d.score == null ? '—' : Math.round(d.score)}</td><td class="n">${E(d.weight)}</td><td class="small">${E(d.method)}</td><td class="small">${E(d.standard)}</td></tr>`).join('')}</tbody></table></div><p class="small muted">الدرجة العامة متوسط مرجّح لأبعاد لها قيمة؛ البعد بلا قيمة يُعدّ فجوة ولا يدخل المتوسط.</p></div>` : ''}</div>`);
     const li = (arr, kind, empty) => arr.length ? `<ol class="ov-list">${arr.map(x => `<li><b>${E(x.t)}</b>${lv(kind === 'd' ? x.degree : x.severity, kind)}${forFile ? '' : goBtn(x.tab)}${ev(x)}</li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`;
     out.push(`<div class="grid2"><div class="sheet"><h2>أبرز نقاط القوة</h2>${li(m.strengths, 'd', 'لم يُرصد ما يبلغ عتبة القوة.')}</div><div class="sheet"><h2>أبرز نقاط الضعف</h2>${li(m.weaknesses, 's', 'لم يُرصد ما يبلغ عتبة الضعف.')}</div></div>`);
-    out.push(`<div class="sheet" id="overview-plan"><header><h2>خطة العمل</h2><span class="muted small">مدموجة من كل الأقسام بلا تكرار، الأهم أولاً</span></header>${m.plan.length ? `<ol class="ov-list">${m.plan.map(x => `<li><b>${E(x.t)}</b>${lv(x.severity, 's')}${forFile ? '' : goBtn(x.tab)}${expert ? `<br><span class="small muted">${E([x.e, 'المصدر: ' + x.srcs.join('، ')].filter(Boolean).join(' · '))}</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted">لا إجراءات مقترحة آلياً.</p>'}</div>`);
+    out.push(`<div class="sheet" id="overview-plan"><header><h2>خطة العمل</h2><span class="muted small">مدموجة من كل الأقسام بلا تكرار، الأهم أولاً</span></header>${m.plan.length ? `<ol class="ov-list">${m.plan.map(x => `<li><b>${E(x.t)}</b>${lv(x.severity, 's')}${forFile ? '' : goBtn(x.tab, x.btn)}${expert ? `<br><span class="small muted">${E([x.e, 'المصدر: ' + x.srcs.join('، ')].filter(Boolean).join(' · '))}</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted">لا إجراءات مقترحة آلياً.</p>'}</div>`);
     const side = [];
     side.push(`<div class="sheet"><h2>ما ينقص التحليل</h2>${li(m.gaps, 's', 'لا فجوات مرصودة.')}</div>`);
     side.push(`<div class="sheet"><header><h2>علامات تلاعب أو خلل</h2>${forFile ? '' : goBtn(m.mode === 'doc' ? 'dintegrity' : m.mode === 'corpus' ? 'cdup' : 'integrity')}</header>${m.flags.length ? li(m.flags, 's', '') : '<p>لم تُرصد علامات بالفحوص الآلية. هذا لا يثبت سلامة الملف.</p>'}${expert && m.checks.length ? `<p class="small muted">فحوص: ${m.checks.filter(c => c.status === 'pass').length} سليم، ${m.checks.filter(c => c.status === 'warn').length} تنبيه، ${m.checks.filter(c => c.status === 'fail').length} مخالف من ${m.checks.length}.</p>` : ''}</div>`);
@@ -209,6 +263,6 @@
     addModule(Object.assign({ id: 'overview-d', mode: 'doc', after: 'dsum' }, common));
     addModule(Object.assign({ id: 'overview-c', mode: 'corpus' }, common));
   }
-  if (typeof MB !== 'undefined' && MB.api) MB.api.overview = { model: () => model(), html: () => htmlFile(), lines: () => plainLines(model()) };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { norm, tokens, similar, mergeActions, topN, complianceSummary, plainGrade };
+  if (typeof MB !== 'undefined' && MB.api) MB.api.overview = { model: () => model(), html: () => htmlFile(), lines: () => plainLines(model()), actionFor, dupGroups };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { norm, tokens, similar, mergeActions, topN, complianceSummary, plainGrade, actionFor, dupGroups, dupFileCount, DIM_ACT };
 })();

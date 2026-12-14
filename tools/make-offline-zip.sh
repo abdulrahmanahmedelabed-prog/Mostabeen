@@ -7,7 +7,7 @@ case "$OUT" in /*) ;; *) OUT="$(pwd)/$OUT" ;; esac
 node tools/build-ocr-pack.js
 STAGE="$(mktemp -d)/mostabeen"
 mkdir -p "$STAGE/tools"
-cp -r index.html app.html manifest.webmanifest icon.svg vendor start-windows.bat start-mac.command start-linux.sh "$STAGE/"
+cp -r index.html app.html manifest.webmanifest icon.svg vendor brand start-windows.bat start-mac.command start-linux.sh "$STAGE/"
 cp tools/serve.ps1 "$STAGE/tools/"
 cp tools/README-OFFLINE.txt "$STAGE/README-OFFLINE.txt"
 chmod +x "$STAGE/start-mac.command" "$STAGE/start-linux.sh"

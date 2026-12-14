@@ -37,7 +37,7 @@ jobs:
           node tools/build-ocr-pack.js
           node build.js
           mkdir -p _site
-          cp -r index.html app.html sw.js manifest.webmanifest icon.svg vendor _site/
+          cp -r index.html app.html sw.js manifest.webmanifest icon.svg vendor brand _site/
           touch _site/.nojekyll
       - name: Build offline package
         run: |

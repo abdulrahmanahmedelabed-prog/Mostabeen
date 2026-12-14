@@ -9,22 +9,22 @@
 <style id="app-style">
 /* Layout: a working bench. One header, a tab rail, then a single reading column of result sheets. */
 :root{
-  --bg:#f1f5f4; --surface:#fcfdfc; --ink:#10282b; --ink2:#465d5c; --muted:#75878a; --line:#d5dedc;
+  --bg:#f1f5f4; --surface:#fcfdfc; --ink:#10282b; --ink2:#465d5c; --muted:#56686b; --line:#d5dedc;
   --accent:#0a6b6b; --accent-ink:#ffffff; --accent-soft:#dbebe9; --mark:#f3d27a;
   --s1:#2a78d6; --neg3:#c43c3c; --neg2:#e27f7f; --neg1:#f2b8b8; --mid:#dcdcd6; --pos1:#b7d3f6; --pos2:#6da7ec; --pos3:#256abf;
-  --good:#0ca30c; --good-ink:#006300; --warn:#fab219; --crit:#d03b3b;
+  --good:#0ca30c; --good-ink:#006300; --warn:#fab219; --crit:#d03b3b; --crit-ink:#b3261e; --warn-ink:#7a4f00;
   --display:"Alexandria","IBM Plex Sans Arabic",Tahoma,sans-serif;
   --body:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#80928f; --line:#263637;
+  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#93a5a2; --line:#263637;
   --accent:#43b8b0; --accent-ink:#04201f; --accent-soft:#16302f; --mark:#6b5514;
-  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; color-scheme:dark } }
+  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; --crit-ink:#ff8a80; --warn-ink:#fab219; color-scheme:dark } }
 :root[data-theme="dark"]{
-  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#80928f; --line:#263637;
+  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#93a5a2; --line:#263637;
   --accent:#43b8b0; --accent-ink:#04201f; --accent-soft:#16302f; --mark:#6b5514;
-  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; color-scheme:dark }
+  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; --crit-ink:#ff8a80; --warn-ink:#fab219; color-scheme:dark }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.7}
 .wrap{max-width:1080px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 64px;display:flex;flex-direction:column;gap:18px}
@@ -125,7 +125,7 @@ label.pill{min-height:36px}
 <div id="sh-root"></div>
 <div class="wrap" dir="rtl" lang="ar">
   <header class="top">
-    <div class="brand"><b>مُستبين</b><span class="muted">تحليل الملفات والمجلدات والمواقع · الإحصاء · النزاهة · الامتثال · التقارير</span></div>
+    <div class="brand"><b><svg viewBox="0 0 533.7 120" height="30" role="img" aria-label="مُستبين" style="display:block;height:30px;width:auto;color:var(--ink)"><path transform="translate(0 90.3) scale(0.09844134536505332)" fill="currentColor" d="M1356 0L1356 -202Q1364 -202 1370 -174Q1376 -147 1376 -102Q1376 -56 1370 -28Q1364 0 1356 0ZM1321 0Q1237 0 1177 -34Q1117 -68 1085 -132Q1053 -197 1053 -286L1053 -525L1227 -525L1227 -286Q1227 -253 1235 -235Q1242 -217 1263 -209Q1283 -202 1321 -202L1356 -202L1356 0ZM929 -223Q856 -223 787 -233Q717 -244 651 -263L651 -473Q709 -449 781 -437Q853 -425 929 -425Q1007 -425 1077 -437Q1147 -450 1207 -474L1207 -263Q1142 -244 1073 -233Q1003 -223 929 -223ZM424 285Q327 285 255 252Q183 218 136 158Q88 98 64 19Q40 -61 40 -153Q40 -189 44 -225Q48 -262 56 -297L224 -266Q218 -237 216 -209Q214 -181 214 -153Q214 -77 236 -24Q257 29 304 56Q350 83 424 83Q498 83 549 56Q599 29 625 -24Q651 -77 651 -156L651 -525L825 -525L825 -156Q825 -62 799 18Q773 98 722 158Q670 218 596 252Q521 285 424 285ZM433 -527Q391 -527 364 -554Q337 -581 337 -623Q337 -665 364 -692Q391 -719 433 -719Q475 -719 502 -692Q529 -665 529 -623Q529 -581 502 -554Q475 -527 433 -527ZM1227 241Q1194 241 1173 220Q1151 198 1151 165Q1151 132 1173 111Q1194 89 1227 89Q1260 89 1282 111Q1303 132 1303 165Q1303 198 1282 220Q1260 241 1227 241ZM1053 241Q1020 241 999 220Q977 198 977 165Q977 132 999 111Q1020 89 1053 89Q1086 89 1108 111Q1130 132 1130 165Q1130 198 1108 220Q1086 241 1053 241ZM1356 0L1356 -202L1413 -202Q1451 -202 1471 -209Q1491 -217 1499 -235Q1507 -253 1507 -286L1507 -525L1681 -525L1681 -286Q1681 -197 1649 -133Q1616 -69 1557 -35Q1497 -1 1413 0ZM1775 0Q1691 0 1631 -34Q1571 -68 1539 -132Q1507 -197 1507 -286L1681 -286Q1681 -253 1689 -235Q1696 -217 1717 -209Q1737 -202 1775 -202L1809 -202L1809 0ZM1809 0L1809 -202Q1818 -202 1824 -174Q1829 -147 1829 -102Q1829 -56 1824 -28Q1818 0 1809 0ZM1356 0Q1347 0 1342 -28Q1336 -56 1336 -102Q1336 -147 1342 -174Q1347 -202 1356 -202ZM1581 302Q1539 302 1512 275Q1485 248 1485 206Q1485 164 1512 137Q1539 110 1581 110Q1624 110 1651 137Q1677 164 1677 206Q1677 248 1651 275Q1624 302 1581 302ZM1809 0L1809 -202L1866 -202Q1904 -202 1924 -209Q1944 -217 1952 -235Q1960 -253 1960 -286L1960 -525L2134 -525L2134 -286Q2134 -197 2102 -133Q2069 -69 2010 -35Q1950 -1 1866 0ZM2228 0Q2144 0 2084 -34Q2024 -68 1992 -132Q1960 -197 1960 -286L2134 -286Q2134 -253 2142 -235Q2149 -217 2170 -209Q2190 -202 2228 -202L2262 -202L2262 0ZM2262 0L2262 -202Q2271 -202 2277 -174Q2282 -147 2282 -102Q2282 -56 2277 -28Q2271 0 2262 0ZM1809 0Q1800 0 1795 -28Q1789 -56 1789 -102Q1789 -147 1795 -174Q1800 -202 1809 -202ZM2122 -615Q2089 -615 2068 -636Q2046 -657 2046 -690Q2046 -724 2068 -745Q2089 -767 2122 -767Q2156 -767 2177 -745Q2198 -724 2198 -690Q2198 -657 2177 -636Q2156 -615 2122 -615ZM1948 -615Q1915 -615 1894 -636Q1872 -657 1872 -690Q1872 -724 1894 -745Q1915 -767 1948 -767Q1982 -767 2004 -745Q2025 -724 2025 -690Q2025 -657 2004 -636Q1982 -615 1948 -615ZM3347 0Q3263 0 3203 -34Q3143 -68 3111 -132Q3079 -197 3079 -286L3253 -286Q3253 -253 3261 -235Q3269 -217 3289 -209Q3309 -202 3347 -202L3382 -202L3382 0ZM2262 0Q2253 0 2248 -28Q2242 -56 2242 -102Q2242 -147 2248 -174Q2253 -202 2262 -202ZM3033 0Q2980 0 2932 -24Q2883 -49 2851 -101Q2819 -153 2816 -233L2913 -279Q2914 -238 2940 -216Q2966 -195 2996 -195Q3028 -195 3054 -217Q3079 -240 3079 -286L3079 -525L3253 -525L3253 -250Q3253 -164 3221 -108Q3189 -53 3139 -26Q3089 0 3033 0ZM2262 0L2262 -202L2318 -202Q2357 -202 2377 -209Q2397 -217 2405 -235Q2413 -253 2413 -286L2413 -427L2586 -427L2586 -286Q2586 -197 2554 -132Q2522 -68 2463 -34Q2403 0 2318 0ZM2701 0Q2648 0 2600 -24Q2551 -49 2519 -101Q2486 -153 2483 -233L2580 -279Q2582 -238 2608 -216Q2634 -195 2664 -195Q2696 -195 2722 -217Q2747 -240 2747 -286L2747 -476L2921 -476L2921 -250Q2921 -164 2889 -108Q2857 -53 2807 -26Q2757 0 2701 0ZM3382 0L3382 -202Q3391 -202 3397 -174Q3402 -147 3402 -102Q3402 -56 3397 -28Q3391 0 3382 0ZM3830 -637Q3802 -637 3764 -643Q3725 -650 3687 -662L3715 -743Q3742 -734 3773 -728Q3804 -723 3829 -723Q3838 -723 3846 -724Q3854 -725 3862 -726Q3848 -745 3840 -765Q3832 -785 3832 -807Q3832 -837 3847 -862Q3861 -887 3886 -902Q3911 -917 3941 -917Q3986 -917 4016 -886Q4046 -855 4046 -806Q4046 -758 4015 -719Q3984 -680 3935 -658Q3886 -637 3830 -637ZM3943 -767Q3951 -776 3955 -786Q3959 -797 3959 -808Q3959 -819 3955 -824Q3950 -830 3942 -830Q3933 -830 3926 -824Q3918 -818 3918 -807Q3918 -797 3925 -787Q3931 -778 3943 -767ZM3382 0L3382 -202Q3422 -202 3451 -213Q3479 -224 3504 -249Q3529 -275 3557 -316Q3583 -352 3613 -389Q3643 -426 3680 -457Q3717 -489 3763 -508Q3808 -527 3866 -527Q3923 -527 3968 -503Q4013 -479 4045 -436Q4076 -394 4093 -336Q4109 -278 4109 -209Q4109 -151 4095 -86Q4081 -22 4056 32L3888 -35Q3911 -75 3923 -119Q3935 -164 3935 -209Q3935 -271 3916 -299Q3897 -328 3863 -328Q3840 -328 3814 -313Q3787 -299 3758 -270Q3729 -241 3697 -196Q3649 -127 3603 -84Q3556 -41 3504 -20Q3451 0 3382 0ZM4046 -170L4056 32Q3953 38 3878 31Q3802 23 3746 4Q3689 -15 3645 -45Q3601 -75 3563 -115L3676 -234Q3709 -200 3759 -184Q3808 -169 3879 -167Q3950 -165 4046 -170ZM3382 0Q3373 0 3368 -28Q3362 -56 3362 -102Q3362 -147 3368 -174Q3373 -202 3382 -202Z"/><g transform="translate(408 -27.6) scale(0.3207)"><circle cx="282" cy="196" r="81" fill="none" style="stroke:var(--accent)" stroke-width="58"/><path d="M226 254C206 290 200 330 200 376q0 48-48 48h-36" fill="none" style="stroke:var(--accent)" stroke-width="58" stroke-linecap="round"/><circle cx="282" cy="196" r="30" fill="#f3d27a"/></g></svg></b><span class="muted">تحليل الملفات والمجلدات والمواقع · الإحصاء · النزاهة · الامتثال · التقارير</span></div>
     <div class="actions">
       <button class="primary" id="btnFile" type="button">حمّل ملفات</button>
       <button id="btnFolder" type="button">حمّل مجلداً</button>
@@ -148,6 +148,12 @@ label.pill{min-height:36px}
 document.documentElement.dir='rtl';document.documentElement.lang='ar';
 /* ============ helpers ============ */
 const $=s=>document.querySelector(s);
+// Arabic counted noun: arN(3,['صف','صفّان','صفوف','صفاً']) → «3 صفوف»; forms = [singular, dual, plural 3-10, accusative singular 11+].
+// File title for display: drops only a known file extension (keeps «تقرير 2.5», «x.xlsx · ورقة1» and names without extension intact).
+function baseName(name){ return String(name??'').replace(/\.(xlsx|xlsm|xlsb|xls|ods|csv|tsv|txt|json|sav|zsav|por|dta|sas7bdat|xml|docx|doc|pdf|pptx|odt|rtf|html?|md)$/i,''); }
+function arN(n,forms){ n=Math.round(+n||0); const a=Math.abs(n),m=a%100,f=forms||[];
+  if(a===2) return f[1]||('2 '+f[0]); const w=a===1?f[0]:a===0||(m>=3&&m<=10)?f[2]:(m>=11)?(f[3]||f[0]):f[0];
+  return n.toLocaleString('en-US')+' '+w; }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f=(x,d=2)=>{ if(x==null||!isFinite(x)) return '—'; const s=Math.abs(x).toFixed(d); return x<0&&+s!==0?'\u200E\u2212'+s:s; };
 const pf=p=>p==null||!isFinite(p)?'—':p<.001?'< .001':p.toFixed(3).replace(/^0/,'');
@@ -277,7 +283,7 @@ function tableState(keep){ if(!keep) S.book=null; S.mode='table'; S.corpus=null;
 // Column building and typing: pure on S, so it also runs inside the analysis worker.
 function tableCols(rows,name,sample){
   const seen=new Set(),head=rows[0].map((h,i)=>{ const b=String(h??'').replace(/\s+/g,' ').trim()||('عمود '+(i+1)); let s=b,k=1; while(seen.has(s)) s=b+' ('+(++k)+')'; seen.add(s); return s; });
-  const body=rows.slice(1); S.cols=head.map((h,j)=>makeCol(h,body.map(r=>r[j]))); S.n=body.length; S.name=name; S.sample=!!sample; S.qi=null; S.rel=null; S.pop=null; S.pair=null; S.checks={}; S.title=sample?'استبانة الارتباط الوظيفي (مثال)':name.replace(/\.[^.]+$/,''); }
+  const body=rows.slice(1); S.cols=head.map((h,j)=>makeCol(h,body.map(r=>r[j]))); S.n=body.length; S.name=name; S.sample=!!sample; S.qi=null; S.rel=null; S.pop=null; S.pair=null; S.checks={}; S.title=sample?'استبانة الارتباط الوظيفي (مثال)':baseName(name); }
 function parseCSV(text){ text=text.replace(/^﻿/,'').replace(/\r\n?/g,'\n');
   const cnt={'\t':0,';':0,',':0}; for(let i=0,q=false;i<text.length;i++){ const ch=text[i]; if(ch==='"') q=!q; else if(!q){ if(ch==='\n') break; if(ch in cnt) cnt[ch]++; } }
   const delim=['\t',';',','].sort((a,b)=>cnt[b]-cnt[a])[0];
@@ -751,7 +757,7 @@ const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
 function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
 let D=null,DA=null;
-const busy=m=>{ try{ document.dispatchEvent(new CustomEvent('mb-busy',{detail:m})); }catch(_){} const b=$('#banner'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
+const busy=m=>{ try{ document.dispatchEvent(new CustomEvent('mb-busy',{detail:m})); }catch(_){} const b=$('#banner'); b.classList.remove('is-sample'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
 async function readDocx(buf,name){ if(!(buf instanceof ArrayBuffer)) buf=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength); let r; try{ await loadLib('mammoth'); r=await window.mammoth.convertToHtml({arrayBuffer:buf}); }catch(e){ if(e&&e.message==='lib') throw e; return readDocxXml(buf,name,e); } const dom=new DOMParser().parseFromString(r.value,'text/html'),blocks=[],tables=[];
   const walk=el=>{ for(const n of el.children){ const tag=n.tagName,tx=n.textContent.replace(/\s+/g,' ').trim(); if(/^H[1-6]$/.test(tag)){ if(tx) blocks.push({t:'h',level:+tag[1],text:tx}); } else if(tag==='TABLE'){ const rows=[...n.rows].map(tr=>[...tr.cells].map(c=>c.textContent.replace(/\s+/g,' ').trim())); if(rows.length) tables.push({rows,at:blocks.length}); } else if(tag==='P'){ if(tx) blocks.push({t:'p',text:tx}); } else if(tag==='LI'&&!n.querySelector('ul,ol,p')){ if(tx) blocks.push({t:'p',text:tx,li:true}); } else walk(n); } };
   walk(dom.body); const bytes=new Uint8Array(buf.slice(0)); const images=[...dom.querySelectorAll('img')].map(im=>({alt:(im.getAttribute('alt')||'').trim(),src:im.getAttribute('src')||''})); return {name,kind:'Word',blocks,tables,images,pages:null,meta:null,bytes}; }
@@ -917,7 +923,7 @@ function showTab(){ setTimeout(()=>{ const t=$('#tab-'+cur); if(t&&t.scrollIntoV
 function panelHTML(k){ if(P[k]) return P[k](); const m=MODS.find(x=>x.id===k); return m?modCall(m,'render'):''; }
 function render(){ if(MB.quiet) return; const act=document.activeElement&&document.activeElement.id, paste=$('#paste')?$('#paste').value:(S.pasted||''), doc=S.mode==='doc';
   TABS=tabsFor(S.mode||'table'); if(TABS.length&&!cur) cur=TABS[0][0]; if(!TABS.length){ $('#tabs').innerHTML=''; $('#panels').innerHTML='<div class="sheet"><p class="muted">هذا العرض غير متاح في هذه النسخة.</p></div>'; return; } if(!TABS.some(t=>t[0]===cur)) cur=TABS[0][0];
-  const b=$('#banner'); b.hidden=S.mode==='corpus'?!(S.corpus&&S.corpus.sample):!(doc?D.sample:S.sample); b.textContent=S.mode==='corpus'?'تعرض الصفحة الآن ملفات تجريبية مولّدة للعرض. حمّل ملفاتك أو مجلداً لتحليلها.':doc?'تعرض الصفحة الآن مستنداً تجريبياً مكتوباً للعرض. حمّل ملفك لتحليل محتواه.':'تعرض الصفحة الآن بيانات تجريبية مولّدة آلياً (242 استجابة افتراضية). حمّل ملفك لتحليل بياناتك.';
+  const b=$('#banner'); b.classList.add('is-sample'); b.hidden=S.mode==='corpus'?!(S.corpus&&S.corpus.sample):!(doc?D.sample:S.sample); b.textContent=S.mode==='corpus'?'تعرض الصفحة الآن ملفات تجريبية مولّدة للعرض. حمّل ملفاتك أو مجلداً لتحليلها.':doc?'تعرض الصفحة الآن مستنداً تجريبياً مكتوباً للعرض. حمّل ملفك لتحليل محتواه.':'تعرض الصفحة الآن بيانات تجريبية مولّدة آلياً (242 استجابة افتراضية). حمّل ملفك لتحليل بياناتك.';
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" id="tab-${k}" data-tab="${k}" aria-controls="p-${k}" aria-selected="${k===cur}">${l}</button>`).join('');
   $('#panels').innerHTML=TABS.map(([k])=>`<section class="panel" role="tabpanel" aria-labelledby="tab-${k}" id="p-${k}" data-stale="1" hidden></section>`).join('');
   S.pasted=paste; showTab(); if($('#paste')) $('#paste').value=paste;
@@ -1011,6 +1017,11 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
     ['البيانات الشخصية', 'معلومات تكشف هوية الأشخاص'], ['إخفاء الهوية', 'حذف ما يكشف الهوية'], ['التوزيع الطبيعي', 'التوزيع المعتاد'],
     ['صافي نقاط الترويج', 'استعداد الناس للتوصية'], ['حجم العينة', 'عدد المشاركين'], ['هامش الخطأ', 'مقدار عدم الدقة المتوقع'],
     ['انحياز', 'ميل غير متوازن'], ['التحيز', 'الميل غير المتوازن'], ['الثبات', 'اتساق الإجابات'], ['الوسيط', 'القيمة الوسطى'], ['التباين', 'التفاوت'],
+    // scorecard dimension names (exact terms stay in expert mode)
+    ['القوة الإحصائية', 'حجم العينة كافٍ؟'], ['الإفصاح المنهجي', 'هل وُصفت طريقة جمع البيانات؟'], ['التفرّد بين الملفات', 'تكرار الملفات'], ['التفرّد (عدم التكرار)', 'عدم تكرار الإجابات'],
+    ['ثبات القياس', 'اتساق الأسئلة'], ['المصداقية', 'جدية الإجابات'], ['السلامة وعدم التلاعب', 'سلامة الملف من التعديل'], ['إتاحة الوصول', 'سهولة القراءة لذوي الإعاقة'],
+    ['دعم الادعاءات بالأدلة', 'هل الادعاءات موثقة؟'], ['الاختبارات الإحصائية ضعيفة القوة', 'النتائج قد لا تكون موثوقة'], ['الاختبارات الإحصائية', 'المقارنات'],
+    ['الجودة التقنية', 'وضوح الصورة'], ['أمان الترميز', 'أمان الصفحة'], ['أساسيات محركات البحث', 'ظهور الصفحة في البحث'], ['شبه المتطابقة', 'المتشابهة جداً'], ['شبه متطابقين', 'متشابهان جداً'],
   ];
   // Short explanations behind «ماذا يعني هذا؟».
   const TIPS = {
@@ -1018,7 +1029,8 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
     strengths: 'أمور قاسها البرنامج ووجدها في مستوى جيد. لا تحتاج تدخلاً الآن.',
     problems: 'أمور تقلّل الثقة في النتيجة أو الملف، مرتبة من الأخطر. كل مشكلة معها كلمة تبيّن خطورتها.',
     actions: 'خطوات عملية مقترحة مأخوذة من كل أقسام التحليل بعد دمج المتكرر منها، الأهم أولاً.',
-    dup: 'ملفات محتواها متطابق أو متقارب جداً بحسب بصمتها ونصها. لا يكشف الترجمة أو إعادة الصياغة.',
+    dup: 'ملفات محتواها متطابق تماماً (البصمة نفسها) أو متقارب جداً في النص. الطريقة: بصمة SHA-256 للتطابق التام، وتشابه جاكارد ≥ 0.8 على مقاطع من خمس كلمات بعد التطبيع (تقدير MinHash) للتقارب. إشارة تستدعي التحقق وليست دليلاً على التلاعب، ولا تكشف الترجمة أو إعادة الصياغة.',
+    basis: 'التقدير العام متوسط درجات الملفات التي أمكن تحليلها. الملفات التي تعذّر تحليلها لا تدخل فيه.',
     expert: 'وضع الخبير يعرض كل الأقسام والجداول والأرقام الإحصائية كما هي. الوضع المبسّط يعرض الخلاصة فقط.',
   };
   function simplify(text, expert){
@@ -1048,6 +1060,24 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   // Which of the four progress steps a core / corpus status message belongs to (0-based).
   function stepOf(msg){ const m = String(msg || '');
     if (/تجميع|الملخص|إعداد|التقرير/.test(m)) return 2; if (/تحليل|تهيئة|أنواع|فحص|التعرّف/.test(m)) return 1; if (/قراءة|فك|استخراج/.test(m)) return 0; return -1; }
+  // Arabic counted noun (same rule as the core's arN; kept here so the helpers run under Node).
+  function countAr(n, f){ if (typeof arN === 'function') return arN(n, f); n = Math.round(+n || 0); const a = Math.abs(n), m = a % 100;
+    if (a === 2) return f[1]; const w = a === 1 ? f[0] : a === 0 || (m >= 3 && m <= 10) ? f[2] : m >= 11 ? (f[3] || f[0]) : f[0]; return n.toLocaleString('en-US') + ' ' + w; }
+  const F_FILE = ['ملف', 'ملفين', 'ملفات', 'ملفاً'], F_ROW = ['صف', 'صفّان', 'صفوف', 'صفاً'];
+  // «وجدنا مجموعتين من النسخ المتطابقة تضمّان 38 ملفاً من 50»
+  function dupSummary(groups, total){
+    const G = groups || [], k = G.length; if (!k) return 'لم نجد نسخاً مكررة.';
+    const files = G.reduce((s, g) => s + g.files.length, 0), exact = G.every(g => g.exact), what = exact ? 'النسخ المتطابقة' : 'الملفات المتطابقة أو المتقاربة جداً';
+    const gw = k === 1 ? 'مجموعة واحدة' : k === 2 ? 'مجموعتين' : countAr(k, ['مجموعة', 'مجموعتين', 'مجموعات', 'مجموعةً']);
+    const verb = k === 1 ? 'تضمّ' : k === 2 ? 'تضمّان' : 'تضمّ';
+    const extra = files - k; // one copy kept per group
+    return `وجدنا ${gw} من ${what} ${verb} ${countAr(files, F_FILE)}${total ? ` من ${Number(total).toLocaleString('en-US')}` : ''}${extra > 0 ? `؛ يمكن حذف ${extra === 1 ? 'ملف واحد' : countAr(extra, F_FILE)} والاحتفاظ بنسخة واحدة من كل مجموعة` : ''}`;
+  }
+  // corpus items → [{type, n, label}] of the files the overall grade is built on
+  const KIND = { table: ['جدول أو استبانة', 'جدولين أو استبانتين', 'جداول أو استبانات', 'جدولاً أو استبانة'], doc: ['مستند', 'مستندين', 'مستندات', 'مستنداً'], image: ['صورة', 'صورتين', 'صور', 'صورة'], web: ['صفحة ويب', 'صفحتي ويب', 'صفحات ويب', 'صفحة ويب'] };
+  function composition(items){ const c = {}; let skipped = 0;
+    (items || []).forEach(it => { if (!it) return; if (it.type === 'skipped' || !it.card){ if (it.type === 'skipped' || it.status === 'error') skipped++; return; } const t = KIND[it.type] ? it.type : 'doc'; c[t] = (c[t] || 0) + 1; });
+    return { parts: Object.keys(KIND).filter(t => c[t]).map(t => ({ type: t, n: c[t], label: countAr(c[t], KIND[t]) })), skipped }; }
   // The tab to open for a purpose in a mode, among the tabs that exist.
   const WANT = { ai: { table: ['ai'], doc: ['aid'], corpus: ['aic'] }, check: { table: ['audit-t'], doc: ['audit'], corpus: ['audit-c'] },
     survey: { table: ['collect'], doc: ['qgen'], corpus: ['qgenc'] }, report: { table: ['rep'], doc: ['drep'], corpus: ['creport'] }, dup: { table: [], doc: [], corpus: ['cdup'] },
@@ -1068,7 +1098,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   /* ================= state ================= */
   const LS = 'mostabeen.shell.mode', LT = 'mostabeen.theme';
   const store = { get(k){ try { return localStorage.getItem(k); } catch (_){ return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch (_){ } } };
-  let mode = 'simple', screen = 'home', detail = '', prev = 'home', job = null, tipOpen = '', root = null, mounted = false, deb = 0, pollT = 0, renders = 0;
+  let filesKind = '', touched = false, mode = 'simple', screen = 'home', detail = '', prev = 'home', job = null, tipOpen = '', root = null, mounted = false, deb = 0, pollT = 0, renders = 0;
   const hasDoc = () => typeof document !== 'undefined' && document.body;
   const tabIds = () => (typeof TABS !== 'undefined' ? TABS.map(t => t[0]) : []);
   const curMode = () => (typeof S !== 'undefined' && S.mode) || 'table';
@@ -1113,11 +1143,11 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   .sh-res{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
   .sh-grade{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
   .sh-ring{width:120px;height:120px;border-radius:50%;border:8px solid var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;font-family:var(--display)}
-  .sh-ring b{font-size:2.6rem;line-height:1} .sh-ring span{font-family:var(--mono);font-size:.95rem;direction:ltr}
+  .sh-ring b{font-size:2.6rem;line-height:1} .sh-ring span{font-size:.95rem}
   .sh-good .sh-ring{border-color:var(--good)} .sh-warn .sh-ring{border-color:var(--warn)} .sh-bad .sh-ring{border-color:var(--crit)}
   .sh-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-weight:600;font-size:.92rem;border:2px solid currentColor}
   .sh-tag .sh-ic{width:18px;height:18px}
-  .sh-tag.good{color:var(--good-ink)} .sh-tag.warn{color:#8a5a00} .sh-tag.bad{color:var(--crit)} .sh-tag.low{color:var(--ink2)}
+  .sh-tag.good{color:var(--good-ink)} .sh-tag.warn{color:#8a5a00} .sh-tag.bad{color:var(--crit-ink,var(--crit))} .sh-tag.low{color:var(--ink2)}
   :root[data-theme="dark"] .sh-tag.warn{color:var(--warn)}
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sh-tag.warn{color:var(--warn)} }
   .sh-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
@@ -1147,6 +1177,15 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   .sh-gloss dt{font-weight:600} .sh-gloss dd{margin:0 0 8px;color:var(--ink2)}
   .sh-note{font-size:.88rem;color:var(--muted)}
   .sh-sample{background:var(--mark);color:#10282b;border-radius:10px;padding:8px 14px;font-size:.92rem}
+  :root[data-theme="dark"] .sh-sample{color:#f5ecd0}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sh-sample{color:#f5ecd0} }
+  .sh-list li .sh-go{grid-column:2;justify-self:start;min-height:44px;padding:6px 14px;font-size:.92rem}
+  .sh-groups summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}
+  .sh-groups ol{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:10px} .sh-groups li{overflow-wrap:anywhere}
+  .sh-dupsum{display:flex;gap:10px;align-items:flex-start;font-weight:600} .sh-dupsum .sh-ic{color:var(--warn-ink,#7a4f00)}
+  .sh-basis{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+  .sh-link{border:0;background:none;color:var(--accent);text-decoration:underline;min-height:44px;padding:4px 2px;font:inherit;cursor:pointer}
+  html[data-sh-tool] #banner.is-sample{display:none}
   @media (min-width:900px){
     #sh-main{padding-inline:32px}
     .sh-res{grid-template-columns:minmax(320px,400px) 1fr}
@@ -1166,10 +1205,10 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   function vHome(){
     const C = [['files', 'files', 'حلّل ملفاً أو أكثر', 'استبانة، جدول Excel، Word، PDF، صور أو ملف ZIP', true], ['folder', 'folder', 'حلّل مجلداً كاملاً', 'كل ملفات المجلد معاً، مع كشف المكرر'],
       ['check', 'check', 'قائمة فحص', 'دقّق بنوداً ومتطلبات (مالية، موارد بشرية…) وصدّرها'], ['survey', 'survey', 'أنشئ استبانة', 'صمّم أسئلة واجمع الإجابات'],
-      ['web', 'web', 'حلّل صفحة محفوظة', 'ملف HTML حفظته من المتصفح'], ['sample', 'sample', 'تجربة بملفات نموذجية', 'شاهد كيف تبدو النتيجة دون ملفاتك']];
+      ['web', 'web', 'حلّل صفحة ويب حفظتها', 'ملف HTML حفظته من المتصفح'], ['sample', 'sample', 'تجربة بملفات نموذجية', 'شاهد كيف تبدو النتيجة دون ملفاتك']];
     return `${flow(0)}<div class="sh-card"><h2>ماذا تريد أن تفعل؟</h2><p class="sh-lead">اختر، أو اسحب ملفاتك وأفلتها في أي مكان من الشاشة. كل التحليل يجري على جهازك ولا يُرسل شيء.</p>
       <div class="sh-choices">${C.map(([k, ic, t, s, big]) => `<button type="button" class="sh-choice${big ? ' big' : ''}" id="shell-go-${k}" data-shell-go="${k}">${ico(ic)}<span><b>${t}</b><small>${s}</small></span></button>`).join('')}</div></div>
-      ${haveResult() ? `<div class="sh-card"><div class="sh-h">${ico('result')}<h2>آخر نتيجة</h2></div><p>${E(currentName())}</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-open-result">اعرض النتيجة</button></div></div>` : ''}`;
+      ${haveResult() && (touched || !isSample()) ? `<div class="sh-card"><div class="sh-h">${ico('result')}<h2>${isSample() ? 'مثال جاهز للتجربة' : 'آخر نتيجة'}</h2></div><p>${nameHTML()}</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-open-result">${isSample() ? 'اعرض المثال' : 'اعرض النتيجة'}</button></div></div>` : ''}`;
   }
   const STEPS = ['قراءة الملفات', 'فهم البنية وأنواع البيانات', 'الحساب والفحوص', 'إعداد النتيجة'];
   function vProgress(){
@@ -1185,7 +1224,10 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   }
   function haveResult(){ return curMode() === 'corpus' ? !!(typeof S !== 'undefined' && S.corpus) : curMode() === 'doc' ? !!(typeof D !== 'undefined' && D) : !!(typeof S !== 'undefined' && S.n); }
   function isSample(){ const m = curMode(); return m === 'corpus' ? !!(S.corpus && S.corpus.sample) : m === 'doc' ? !!(typeof D !== 'undefined' && D && D.sample) : !!S.sample; }
-  function currentName(){ const m = curMode(); return m === 'corpus' ? `مجموعة من ${(S.corpus && S.corpus.items || []).length} ملف` : m === 'doc' ? (D && D.name) || 'مستند' : (S.title || S.name || 'جدول') + ` · ${S.n} صف`; }
+  function currentName(){ const m = curMode(); return m === 'corpus' ? `مجموعة من ${countAr((S.corpus && S.corpus.items || []).length, F_FILE)}` : m === 'doc' ? (D && D.name) || 'مستند' : (S.sample ? S.title : S.name || S.title || 'جدول') + ` · ${countAr(S.n, F_ROW)}`; }
+  // the same, as HTML: file names isolated with <bdi> so Latin names and extensions keep their order inside Arabic text
+  function nameHTML(){ const m = curMode(); if (m === 'corpus') return E(currentName()); if (m === 'doc') return `<bdi>${E((D && D.name) || 'مستند')}</bdi>`;
+    return `<bdi>${E(S.sample ? S.title : S.name || S.title || 'جدول')}</bdi> · ${E(countAr(S.n, F_ROW))}`; }
   function model(){
     const ov = MB.api.overview; if (ov && ov.model){ const m = safe(() => ov.model()); if (m) return m; }
     const I = (curMode() === 'doc' ? (typeof DA !== 'undefined' && DA && DA.ins) : (typeof A !== 'undefined' && A && A.ins)) || {};
@@ -1195,19 +1237,35 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   function items(arr, kind, n, empty){
     const ex = mode === 'expert';
     if (!arr || !arr.length) return `<p class="sh-note">${empty}</p>`;
-    return `<ul class="sh-list">${arr.slice(0, n).map(x => { const L = kind === 'st' ? { c: 'good', w: 'نقطة قوة', i: 'ok' } : light(x.severity);
+    return `<ul class="sh-list">${arr.slice(0, n).map((x, i) => { const L = kind === 'st' ? { c: 'good', w: 'نقطة قوة', i: 'ok' } : light(x.severity);
       const icon = kind === 'st' ? 'ok' : kind === 'ac' ? 'todo' : L.i;
-      return `<li>${ico(icon, 'k')}<span>${E(simplify(x.t, ex))}</span>${kind === 'st' ? '' : `<span class="sh-tag ${L.c}">${ico(L.i)}${L.w}</span>`}${ex && x.e ? `<small>${E(x.e)}</small>` : ''}</li>`; }).join('')}</ul>`;
+      const go = kind === 'ac' && x.tab && tabIds().includes(x.tab) ? `<button type="button" class="sh-btn sh-go" id="shell-act-${i}" data-shell-tab="${E(x.tab)}">${E(x.btn || 'افتح القسم')}</button>` : '';
+      return `<li>${ico(icon, 'k')}<span>${E(simplify(x.t, ex))}</span>${kind === 'st' ? '' : `<span class="sh-tag ${L.c}">${ico(L.i)}${L.w}</span>`}${go}${ex && x.e ? `<small>${E(x.e)}</small>` : ''}</li>`; }).join('')}</ul>`;
+  }
+  function basisHTML(md){
+    if (md !== 'corpus' || !S.corpus) return ''; const c = composition(S.corpus.items); if (!c.parts.length) return '';
+    return `<p class="sh-basis" id="shell-basis"><span>الدرجة مبنية على:</span>${c.parts.map((p, i) => `<button type="button" class="sh-link" id="shell-basis-${p.type}" data-shell-files="${p.type}">${E(p.label)}</button>${i < c.parts.length - 1 ? '<span aria-hidden="true">،</span>' : ''}`).join('')}${c.skipped ? `<span class="sh-note">(و${E(countAr(c.skipped, F_FILE))} لم يُحلَّل)</span>` : ''}</p>`;
+  }
+  function dupHTML(md, dups, dupTab){
+    if (md === 'corpus'){
+      const d = S.corpus && S.corpus.dup, ov = MB.api.overview, G = d && ov && ov.dupGroups ? safe(() => ov.dupGroups(d)) || [] : [];
+      if (!G.length && !dups.length) return '<p class="sh-note">لم نجد نسخاً مكررة.</p>';
+      if (!G.length) return `<p><span class="sh-tag warn">${ico('dup')}رُصد تشابه بين بعض الملفات</span></p>${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}اعرض الملفات المتشابهة</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
+      return `<p id="shell-dup-sum" class="sh-dupsum">${ico('dup')}<span>${E(dupSummary(G, (S.corpus.items || []).length))}</span></p>
+        <details class="sh-groups" id="shell-dup-groups"><summary>اعرض المجموعات</summary><ol>${G.slice(0, 20).map((g, i) => `<li><b>المجموعة ${i + 1}</b> · ${E(countAr(g.files.length, F_FILE))}${g.exact ? '' : ' (بعضها متقارب لا متطابق)'}<br><small>${g.files.slice(0, 12).map(f => `<bdi dir="ltr">${E(f)}</bdi>`).join('، ')}${g.files.length > 12 ? ` و${E(countAr(g.files.length - 12, F_FILE))} أخرى` : ''}</small></li>`).join('')}</ol>${G.length > 20 ? `<p class="sh-note">تظهر أول 20 مجموعة؛ القائمة الكاملة في قسم التكرار.</p>` : ''}</details>
+        ${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}افتح قسم التكرار</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
+    }
+    return dups.length ? `<p><span class="sh-tag warn">${ico('dup')}${md === 'doc' ? 'رُصد محتوى مكرر' : 'رُصدت إجابات أو صفوف مكررة'}</span></p>${tipBtn('dup')}${tipBox('dup')}` : '';
   }
   function vResult(){
     if (!haveResult()) return `${flow(2)}<div class="sh-card"><h2>لا نتيجة بعد</h2><p>اختر ملفاً من الرئيسية لتظهر نتيجته هنا.</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-home2">${ico('home')}الرئيسية</button></div></div>`;
     const m = model(), g = m.grade, L = g ? light(g.g) : null, md = curMode();
     const dups = (m.flags || []).filter(x => x.category === 'duplication'), dupTab = pickTab('dup', md, tabIds()), aiTab = pickTab('ai', md, tabIds());
-    const gradeCard = `<div class="sh-card ${L ? 'sh-' + L.c : ''}" id="shell-grade"><div class="sh-grade"><div class="sh-ring" role="img" aria-label="${g ? `التقدير ${E(g.g)}، ${g.score} من 100` : 'لا تقدير'}"><b>${g ? E(g.g) : '—'}</b><span>${g ? `${g.score}/100` : ''}</span></div>
+    const gradeCard = `<div class="sh-card ${L ? 'sh-' + L.c : ''}" id="shell-grade"><div class="sh-grade"><div class="sh-ring" role="img" aria-label="${g ? `التقدير ${E(g.g)}، ${g.score} من 100` : 'لا تقدير'}"><b>${g ? E(g.g) : '—'}</b><span>${g ? `${g.score} من 100` : ''}</span></div>
       <div><h2 tabindex="-1" id="shell-result-h">${g ? 'التقدير العام' : 'النتيجة'}</h2>${L ? `<p><span class="sh-tag ${L.c}">${ico(L.i)}${E(g.label || L.w)}</span></p>` : ''}
       <p>${g ? E(String(g.text || '').replace(/^[^:]{1,12}:\s*/, '')) : 'لا يتوفر تقدير عام في هذه النسخة؛ نعرض أبرز ما وجده التحليل.'}</p></div></div>
-      <p class="sh-note">${E(currentName())}</p>${tipBtn('grade')}${tipBox('grade')}
-      ${dups.length ? `<p><span class="sh-tag warn">${ico('dup')}${md === 'corpus' ? 'رُصدت ملفات مكررة أو متقاربة' : md === 'doc' ? 'رُصد محتوى مكرر' : 'رُصدت إجابات أو صفوف مكررة'} (${dups.length})</span></p>${md === 'corpus' ? `<ul class="sh-list" id="shell-dup-list">${dups.slice(0, 3).map(x => `<li>${ico('dup', 'k')}<span>${E(x.e || x.t)}</span></li>`).join('')}</ul>` : ''}${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}اعرض الملفات المكررة</button>` : ''}${tipBtn('dup')}${tipBox('dup')}` : (md === 'corpus' ? '<p class="sh-note">لم تُرصد ملفات مكررة.</p>' : '')}
+      <p class="sh-note">${nameHTML()}</p>${basisHTML(md)}${tipBtn('grade')}${tipBox('grade')}
+      ${dupHTML(md, dups, dupTab)}
       <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}نزّل التقرير</button>${aiTab ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-tab="${aiTab}">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
       <p class="sh-note">التقرير ملف HTML يُفتح في المتصفح أو Word، ويُطبع PDF من قائمة الطباعة.</p></div>`;
     const card = (cls, ic, t, tip, body) => `<div class="sh-card ${cls}"><div class="sh-h">${ico(ic)}<h2>${t}</h2></div>${body}${tipBtn(tip)}${tipBox(tip)}</div>`;
@@ -1223,16 +1281,17 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
     const md = curMode(), ft = pickTab('files', md, tabIds()); let body = '';
     if (!haveResult()) body = '<p class="sh-note">لم تحمّل ملفات بعد.</p>';
     else if (md === 'corpus'){ const its = (S.corpus.items || []);
-      body = `<p>${its.length} ملف${isSample() ? ' (تجريبية)' : ''}.</p><div>${its.slice(0, 300).map(it => { const c = it.card, L = c && c.grade ? light(c.grade) : null;
-        return `<div class="sh-file"><span><b>${E(it.path || it.name)}</b><br><small>${E(it.type === 'skipped' ? 'لم يُحلَّل' + (it.reason ? ': ' + it.reason : '') : it.type === 'table' ? 'جدول' : it.type === 'doc' ? 'مستند' : it.type === 'image' ? 'صورة' : it.type)}</small></span>${L ? `<span class="sh-tag ${L.c}">${ico(L.i)}${E(c.grade)} · ${Math.round(c.overall)}</span>` : '<span></span>'}</div>`; }).join('')}</div>${its.length > 300 ? `<p class="sh-note">يُعرض أول 300 ملف فقط هنا؛ القائمة الكاملة في وضع الخبير.</p>` : ''}`; }
-    else if (md === 'doc') body = `<div class="sh-file"><span><b>${E(D.name)}</b><br><small>${E(D.kind || 'مستند')}${D.pages ? ` · ${E(D.pages)} صفحة` : ''}</small></span><span></span></div>`;
-    else body = `<div class="sh-file"><span><b>${E(S.title || S.name || 'جدول')}</b><br><small>${S.n} صف · ${(S.cols || []).length} عمود</small></span><span></span></div>`;
+      const fl = filesKind ? its.filter(it => it.card && (KIND[it.type] ? it.type : 'doc') === filesKind && it.type !== 'skipped') : its;
+      body = `<p>${E(countAr(its.length, F_FILE))}${isSample() ? ' (تجريبية)' : ''}.${filesKind ? ` يُعرض منها ${E(countAr(fl.length, KIND[filesKind] || F_FILE))} فقط. <button type="button" class="sh-link" id="shell-files-all">اعرض الكل</button>` : ''}</p><div>${fl.slice(0, 300).map(it => { const c = it.card, L = c && c.grade ? light(c.grade) : null;
+        return `<div class="sh-file"><span><b><bdi dir="ltr">${E(it.path || it.name)}</bdi></b><br><small>${E(it.type === 'skipped' ? 'لم يُحلَّل' + (it.reason ? ': ' + it.reason : '') : it.type === 'table' ? 'جدول' : it.type === 'doc' ? 'مستند' : it.type === 'image' ? 'صورة' : it.type)}</small></span>${L ? `<span class="sh-tag ${L.c}">${ico(L.i)}${E(c.grade)} · ${Math.round(c.overall)}</span>` : '<span></span>'}</div>`; }).join('')}</div>${fl.length > 300 ? `<p class="sh-note">يُعرض أول 300 ملف فقط هنا؛ القائمة الكاملة في وضع الخبير.</p>` : ''}`; }
+    else if (md === 'doc') body = `<div class="sh-file"><span><b><bdi>${E(D.name)}</bdi></b><br><small>${E(D.kind || 'مستند')}${D.pages ? ` · ${E(D.pages)} صفحة` : ''}</small></span><span></span></div>`;
+    else body = `<div class="sh-file"><span><b><bdi>${E(S.sample ? S.title : S.name || S.title || 'جدول')}</bdi></b><br><small>${E(countAr(S.n, F_ROW))} · ${E(countAr((S.cols || []).length, ['عمود', 'عمودان', 'أعمدة', 'عموداً']))}</small></span><span></span></div>`;
     return `<div class="sh-card"><div class="sh-h">${ico('files')}<h2>الملفات الحالية</h2></div>${body}
       <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-add-files">${ico('upload')}اختر ملفات</button><button type="button" class="sh-btn" id="shell-add-folder">${ico('folder')}اختر مجلداً</button>${ft && haveResult() ? `<button type="button" class="sh-btn" id="shell-files-detail" data-shell-tab="${ft}">التفاصيل</button>` : ''}</div></div>`;
   }
   function vReports(){
     const rt = pickTab('report', curMode(), tabIds());
-    return `<div class="sh-card"><div class="sh-h">${ico('report')}<h2>التقارير</h2></div>${haveResult() ? `<p>${E(currentName())}</p>` : '<p class="sh-note">حلّل ملفاً أولاً.</p>'}
+    return `<div class="sh-card"><div class="sh-h">${ico('report')}<h2>التقارير</h2></div>${haveResult() ? `<p>${nameHTML()}</p>` : '<p class="sh-note">حلّل ملفاً أولاً.</p>'}
       <div class="sh-rows"><button type="button" class="sh-btn primary" id="shell-rep-html">${ico('download')}نزّل التقرير الشامل (HTML جاهز للطباعة PDF)</button>
       ${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}نزّل التقرير بصيغة Word</button>` : ''}
       ${rt ? `<button type="button" class="sh-btn" id="shell-rep-full" data-shell-tab="${rt}">${ico('report')}التقرير المفصّل والجداول</button>` : ''}</div>
@@ -1256,18 +1315,23 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   const NAV = [['home', 'home', 'الرئيسية'], ['result', 'result', 'النتائج'], ['files', 'files', 'الملفات'], ['reports', 'report', 'التقارير'], ['more', 'more', 'المزيد']];
   function shellHTML(){
     const scr = screen, back = scr === 'detail' || scr === 'progress';
-    const navOn = scr === 'detail' ? 'result' : scr === 'progress' ? 'home' : scr;
+    // inside a section: highlight the bar item it was opened from only when that is a result view; tools (checklists, survey…) keep the bar neutral
+    const navOn = scr === 'detail' ? (['result', 'files', 'reports'].includes(prev) ? prev : '') : scr === 'progress' ? 'home' : scr;
     const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : '';
     return `<header class="sh-bar">${scr === 'detail' ? `<button type="button" class="sh-icon" id="shell-back" aria-label="رجوع">${ico('back')}</button>` : '<span class="sh-brand" aria-hidden="true">مُستبين</span>'}
-      <h1 id="sh-title" tabindex="-1">${back && scr === 'detail' ? 'التفاصيل' : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
+      <h1 id="sh-title" tabindex="-1">${scr === 'detail' ? E(tabLabel(detail) || 'التفاصيل') : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
       <button type="button" class="sh-icon" id="shell-mode" aria-label="${mode === 'expert' ? 'العودة إلى الوضع المبسّط' : 'تشغيل وضع الخبير'}" aria-pressed="${mode === 'expert'}" title="وضع الخبير">${ico('expert')}</button></header>
       <main id="sh-main" aria-labelledby="sh-title">${main}</main>
       <nav class="sh-nav" aria-label="التنقل الرئيسي"><ul>${NAV.map(([k, ic, t]) => `<li><button type="button" id="shell-nav-${k}" data-shell-nav="${k}"${navOn === k ? ' aria-current="page"' : ''}>${ico(ic)}<span>${t}</span></button></li>`).join('')}</ul></nav>`;
   }
+  const TOOLS = /^(audit|audit-t|audit-c|collect|qgen|qgenc|ai|aid|aic)$/;
+  const isTool = id => TOOLS.test(id || '');
+  const tabLabel = id => { const t = typeof TABS !== 'undefined' ? TABS.find(x => x[0] === id) : null; return t ? t[1] : ''; };
   function paint(){
     if (!root) return; const act = document.activeElement && document.activeElement.id;
     const showWrap = screen === 'detail' || (screen === 'result' && mode === 'expert');
     const h = document.documentElement; h.dataset.shMode = mode; h.dataset.shShow = showWrap ? 'wrap' : 'shell';
+    if (screen === 'detail' && isTool(detail)) h.dataset.shTool = detail; else delete h.dataset.shTool;
     root.innerHTML = shellHTML();
     if (act && act.startsWith('shell-')){ const e = document.getElementById(act); if (e) e.focus({ preventScroll: true }); }
   }
@@ -1278,7 +1342,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
     if (focus){ const h = document.getElementById(focus) || document.getElementById('sh-title'); if (h){ if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } } }
   function openTab(id){ if (!id) return false; prev = screen === 'detail' ? prev : screen; detail = id; screen = 'detail'; MB.goTab(id); paint(); window.scrollTo && window.scrollTo(0, 0);
     setTimeout(() => { const p = document.getElementById('p-' + id); if (p){ p.setAttribute('tabindex', '-1'); p.focus({ preventScroll: true }); } }, 0); return true; }
-  function startJob(files, sample){ const fs = [...(files || [])]; job = { t0: Date.now(), est: sample ? 4 : estimate(fs), count: sample ? 6 : fs.length, step: 0, msg: '', frac: null, renders0: renders }; go('progress', 'sh-title'); poll(); }
+  function startJob(files, sample){ touched = true; const fs = [...(files || [])]; job = { t0: Date.now(), est: sample ? 4 : estimate(fs), count: sample ? 6 : fs.length, step: 0, msg: '', frac: null, renders0: renders }; go('progress', 'sh-title'); poll(); }
   function poll(){ clearTimeout(pollT); if (!job) return;
     const b = document.getElementById('banner'), msg = b && !b.hidden ? b.textContent : '', cp = document.getElementById('corpus-prog');
     if (msg && msg !== job.msg){ job.msg = msg; const st = stepOf(msg); if (st > job.step) job.step = st; }
@@ -1308,10 +1372,12 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   function click(t, e){
     if (!root) return; const id = t.id || '', ds = t.dataset || {};
     // core / module buttons that start an analysis: show the progress screen, let the core handle the click
-    if (id === 'btnSample' || id === 'btnSampleDoc'){ if (screen !== 'detail' || mode === 'simple'){ setTimeout(() => go('result', 'shell-result-h'), 0); } return; }
+    if (id === 'btnSample' || id === 'btnSampleDoc'){ touched = true; if (screen !== 'detail' || mode === 'simple'){ setTimeout(() => go('result', 'shell-result-h'), 0); } return; }
     if (id === 'btnSampleCorpus' || id === 'corpus-sample' || id === 'corpus-sample-strip'){ if (!job) startJob([], true); return; }
-    if (!(id.startsWith('shell-') || ds.shellNav || ds.shellGo || ds.shellTab || ds.shellTip)) return;
-    if (ds.shellNav){ const k = ds.shellNav; go(k, 'sh-title'); return true; }
+    if (!(id.startsWith('shell-') || ds.shellNav || ds.shellGo || ds.shellTab || ds.shellTip || ds.shellFiles)) return;
+    if (ds.shellNav){ const k = ds.shellNav; if (k === 'files') filesKind = ''; go(k, 'sh-title'); return true; }
+    if (ds.shellFiles){ filesKind = ds.shellFiles; go('files', 'sh-title'); return true; }
+    if (id === 'shell-files-all'){ filesKind = ''; paint(); return true; }
     if (ds.shellTip){ tipOpen = tipOpen === ds.shellTip ? '' : ds.shellTip; paint(); return true; }
     if (ds.shellGo){ pick(ds.shellGo); return true; }
     if (ds.shellTab){ openTab(ds.shellTab); return true; }
@@ -1327,6 +1393,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
     if (id === 'shell-add-folder'){ pick('folder'); return true; }
     if (id === 'shell-cancel'){ const c = document.getElementById('corpus-cancel'); if (c) c.click(); finish(); return true; }
     if (id === 'shell-more-url'){ MB.api.web.prompt(); return true; }
+    if (id === 'shell-more-sample' || id === 'shell-more-sampledoc') touched = true;
     if (id === 'shell-more-sample'){ S.pair = null; sampleData(); go('result', 'shell-result-h'); return true; }
     if (id === 'shell-more-sampledoc'){ sampleDoc(); go('result', 'shell-result-h'); return true; }
     return true;
@@ -1346,6 +1413,8 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
     root = document.createElement('div'); root.id = 'sh-root'; root.setAttribute('dir', 'rtl'); root.setAttribute('lang', 'ar');
     document.body.insertBefore(root, document.body.firstChild); document.documentElement.classList.add('sh-on');
     screen = mode === 'expert' ? 'result' : 'home';
+    // the landing page's «جرّب الآن بملف نموذجي» opens app.html#try: show the ready sample result first (the app boots with it)
+    if (typeof location !== 'undefined' && location.hash === '#try' && haveResult()){ touched = true; screen = 'result'; try { history.replaceState(null, '', location.pathname + location.search); } catch (_){ } }
     const panels = document.getElementById('panels');
     if (panels && typeof MutationObserver !== 'undefined') new MutationObserver(() => { renders++; if (!job && screen !== 'detail' && screen !== 'progress') schedule(); }).observe(panels, { childList: true });
     // drag and drop anywhere: a clear overlay; the core reads the dropped files
@@ -1361,7 +1430,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   if (typeof addModule === 'function') addModule({ id: 'shell', click, change, onAnalyze(){ if (!job && root) schedule(); }, onAnalyzeDoc(){ if (!job && root) schedule(); } });
   if (typeof MB !== 'undefined' && MB.api) MB.api.shell = { simplify, mode: () => mode, setMode: m => setMode(m), go: s => go(s), openTab };
   if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof module === 'undefined') setTimeout(mount, 0);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { simplify, stripStats, light, estimate, timeText, stepOf, pickTab, GLOSSARY, TIPS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { simplify, stripStats, light, estimate, timeText, stepOf, pickTab, GLOSSARY, TIPS, countAr, dupSummary, composition };
 })();
 
 /* ---- module: 05-native.js ---- */
@@ -3678,7 +3747,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
     const cell = (s, g) => o.rows.filter(x => Math.round(x.sev) === s && gi(x.p) === g);
     return `<div class="scroll"><table><thead><tr><th>الخطورة \\ فجوة الأداء</th>${gaps.map(g => `<th class="n">${g}</th>`).join('')}</tr></thead><tbody>
       ${[5, 4, 3, 2, 1].map(s => `<tr><th style="text-align:start">${s} ${sevLab[s]}</th>${gaps.map((_, g) => { const its = cell(s, g), lvl = s * (g + .5) / 25;
-        return `<td class="n" style="background:color-mix(in srgb,var(--crit) ${Math.round(lvl * 75)}%,var(--surface));color:${lvl > .5 ? 'var(--surface)' : 'var(--ink)'}" data-tip="${its.length ? esc(its.map(x => x.name).join('، ')) : 'لا بنود'}">${its.length ? its.map(x => x.j + 1).join('، ') : '·'}</td>`; }).join('')}</tr>`).join('')}
+        return `<td class="n" style="background:color-mix(in srgb,var(--crit) ${Math.round(lvl * 75)}%,var(--surface));color:var(--ink)" data-tip="${its.length ? esc(its.map(x => x.name).join('، ')) : 'لا بنود'}">${its.length ? its.map(x => x.j + 1).join('، ') : '·'}</td>`; }).join('')}</tr>`).join('')}
     </tbody></table></div><p class="muted small">الفجوة = 100 − الأداء. الخلايا تذكر أرقام البنود، ولونها يشتد مع حاصل الخطورة × الفجوة. لا تدخل الأهمية في هذه المصفوفة، وتدخل في درجة الخطر.</p>`;
   }
 
@@ -4150,6 +4219,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   // Saved in the project file and applied to Word, PowerPoint and HTML. The logo is a PNG or JPEG data URL (≤ 1.5 MB).
   const CONF = ['', 'عام', 'للاستخدام الداخلي', 'سري', 'سري للغاية'];
   const LOGO_MAX = 2100000;   // characters of the data URL, about 1.5 MB of image
+  if (typeof window !== 'undefined') setTimeout(() => { try { rasterDefaultLogo(); } catch (e) {} }, 0);
   const emptyBrand = () => ({ cover: true, org: '', title: '', author: '', date: '', conf: '', logo: null });
   function cleanBrand(o){
     const b = emptyBrand(); if (!isObj(o)) return b;
@@ -4166,8 +4236,22 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq')
   }
   const brandUsed = b => !!(b && (b.org || b.title || b.author || b.date || b.conf || b.logo));
   // Puts the branding on a report model: the title, the date line and a `brand` block the builders read.
+  // Mostabeen's own logo is used on the report cover when the user has not added their organisation's logo.
+  const DEFAULT_LOGO_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 533.7 120\" role=\"img\" aria-label=\"مُستبين\"><title>مُستبين</title><path transform=\"translate(0 90.3) scale(0.09844134536505332)\" fill=\"#10282b\" d=\"M1356 0L1356 -202Q1364 -202 1370 -174.5Q1376 -147 1376 -102Q1376 -56 1370 -28Q1364 0 1356 0ZM1321 0Q1237 0 1177 -34Q1117 -68 1085 -132.5Q1053 -197 1053 -286L1053 -525L1227 -525L1227 -286Q1227 -253 1234.5 -235Q1242 -217 1262.5 -209.5Q1283 -202 1321 -202L1356 -202L1356 0ZM929 -223Q856 -223 786.5 -233.5Q717 -244 651 -263L651 -473Q709 -449 781 -437Q853 -425 929 -425Q1007 -425 1077 -437.5Q1147 -450 1207 -474L1207 -263Q1142 -244 1072.5 -233.5Q1003 -223 929 -223ZM424 285Q327 285 255 251.5Q183 218 135.5 158Q88 98 64 18.5Q40 -61 40 -153Q40 -189 44 -225.5Q48 -262 56 -297L224 -266Q218 -237 216 -209Q214 -181 214 -153Q214 -77 235.5 -24Q257 29 303.5 56Q350 83 424 83Q498 83 548.5 56Q599 29 625 -24Q651 -77 651 -156L651 -525L825 -525L825 -156Q825 -62 799 18Q773 98 721.5 158Q670 218 595.5 251.5Q521 285 424 285ZM433 -527Q391 -527 364 -554Q337 -581 337 -623Q337 -665 364 -692Q391 -719 433 -719Q475 -719 502 -692Q529 -665 529 -623Q529 -581 502 -554Q475 -527 433 -527ZM1227 241Q1194 241 1172.5 219.5Q1151 198 1151 165Q1151 132 1172.5 110.5Q1194 89 1227 89Q1260 89 1281.5 110.5Q1303 132 1303 165Q1303 198 1281.5 219.5Q1260 241 1227 241ZM1053 241Q1020 241 998.5 219.5Q977 198 977 165Q977 132 998.5 110.5Q1020 89 1053 89Q1086 89 1108 110.5Q1130 132 1130 165Q1130 198 1108 219.5Q1086 241 1053 241ZM1356 0L1356 -202L1413 -202Q1451 -202 1471 -209.5Q1491 -217 1499 -235Q1507 -253 1507 -286L1507 -525L1681 -525L1681 -286Q1681 -197 1648.5 -133Q1616 -69 1556.5 -35Q1497 -1 1413 0ZM1775 0Q1691 0 1631 -34Q1571 -68 1539 -132.5Q1507 -197 1507 -286L1681 -286Q1681 -253 1688.5 -235Q1696 -217 1716.5 -209.5Q1737 -202 1775 -202L1809 -202L1809 0ZM1809 0L1809 -202Q1818 -202 1823.5 -174.5Q1829 -147 1829 -102Q1829 -56 1823.5 -28Q1818 0 1809 0ZM1356 0Q1347 0 1341.5 -28Q1336 -56 1336 -102Q1336 -147 1341.5 -174.5Q1347 -202 1356 -202ZM1581 302Q1539 302 1512 275Q1485 248 1485 206Q1485 164 1512 137Q1539 110 1581 110Q1624 110 1650.5 137Q1677 164 1677 206Q1677 248 1650.5 275Q1624 302 1581 302ZM1809 0L1809 -202L1866 -202Q1904 -202 1924 -209.5Q1944 -217 1952 -235Q1960 -253 1960 -286L1960 -525L2134 -525L2134 -286Q2134 -197 2101.5 -133Q2069 -69 2009.5 -35Q1950 -1 1866 0ZM2228 0Q2144 0 2084 -34Q2024 -68 1992 -132.5Q1960 -197 1960 -286L2134 -286Q2134 -253 2141.5 -235Q2149 -217 2169.5 -209.5Q2190 -202 2228 -202L2262 -202L2262 0ZM2262 0L2262 -202Q2271 -202 2276.5 -174.5Q2282 -147 2282 -102Q2282 -56 2276.5 -28Q2271 0 2262 0ZM1809 0Q1800 0 1794.5 -28Q1789 -56 1789 -102Q1789 -147 1794.5 -174.5Q1800 -202 1809 -202ZM2122 -615Q2089 -615 2067.5 -636Q2046 -657 2046 -690Q2046 -724 2067.5 -745.5Q2089 -767 2122 -767Q2156 -767 2177 -745.5Q2198 -724 2198 -690Q2198 -657 2177 -636Q2156 -615 2122 -615ZM1948 -615Q1915 -615 1893.5 -636Q1872 -657 1872 -690Q1872 -724 1893.5 -745.5Q1915 -767 1948 -767Q1982 -767 2003.5 -745.5Q2025 -724 2025 -690Q2025 -657 2003.5 -636Q1982 -615 1948 -615ZM3347 0Q3263 0 3203 -34Q3143 -68 3111 -132.5Q3079 -197 3079 -286L3253 -286Q3253 -253 3261 -235Q3269 -217 3289 -209.5Q3309 -202 3347 -202L3382 -202L3382 0ZM2262 0Q2253 0 2247.5 -28Q2242 -56 2242 -102Q2242 -147 2247.5 -174.5Q2253 -202 2262 -202ZM3033 0Q2980 0 2931.5 -24.5Q2883 -49 2851 -101Q2819 -153 2816 -233L2913 -279Q2914 -238 2940 -216.5Q2966 -195 2996 -195Q3028 -195 3053.5 -217.5Q3079 -240 3079 -286L3079 -525L3253 -525L3253 -250Q3253 -164 3221 -108.5Q3189 -53 3139 -26.5Q3089 0 3033 0ZM2262 0L2262 -202L2318 -202Q2357 -202 2377 -209.5Q2397 -217 2405 -235Q2413 -253 2413 -286L2413 -427L2586 -427L2586 -286Q2586 -197 2554 -132.5Q2522 -68 2462.5 -34Q2403 0 2318 0ZM2701 0Q2648 0 2599.5 -24.5Q2551 -49 2518.5 -101Q2486 -153 2483 -233L2580 -279Q2582 -238 2608 -216.5Q2634 -195 2664 -195Q2696 -195 2721.5 -217.5Q2747 -240 2747 -286L2747 -476L2921 -476L2921 -250Q2921 -164 2889 -108.5Q2857 -53 2807 -26.5Q2757 0 2701 0ZM3382 0L3382 -202Q3391 -202 3396.5 -174.5Q3402 -147 3402 -102Q3402 -56 3396.5 -28Q3391 0 3382 0ZM3830 -637Q3802 -637 3763.5 -643.5Q3725 -650 3687 -662L3715 -743Q3742 -734 3773 -728.5Q3804 -723 3829 -723Q3838 -723 3846 -724Q3854 -725 3862 -726Q3848 -745 3840 -765Q3832 -785 3832 -807Q3832 -837 3846.5 -862Q3861 -887 3886 -902Q3911 -917 3941 -917Q3986 -917 4016 -886Q4046 -855 4046 -806Q4046 -758 4015 -719Q3984 -680 3935 -658.5Q3886 -637 3830 -637ZM3943 -767Q3951 -776 3955 -786.5Q3959 -797 3959 -808Q3959 -819 3954.5 -824.5Q3950 -830 3942 -830Q3933 -830 3925.5 -824Q3918 -818 3918 -807Q3918 -797 3924.5 -787.5Q3931 -778 3943 -767ZM3382 0L3382 -202Q3422 -202 3450.5 -213Q3479 -224 3504 -249.5Q3529 -275 3557 -316Q3583 -352 3613 -389Q3643 -426 3680 -457.5Q3717 -489 3762.5 -508Q3808 -527 3866 -527Q3923 -527 3968 -503Q4013 -479 4044.5 -436.5Q4076 -394 4092.5 -336Q4109 -278 4109 -209Q4109 -151 4095 -86.5Q4081 -22 4056 32L3888 -35Q3911 -75 3923 -119.5Q3935 -164 3935 -209Q3935 -271 3916 -299.5Q3897 -328 3863 -328Q3840 -328 3813.5 -313.5Q3787 -299 3758 -270Q3729 -241 3697 -196Q3649 -127 3602.5 -84Q3556 -41 3503.5 -20.5Q3451 0 3382 0ZM4046 -170L4056 32Q3953 38 3877.5 30.5Q3802 23 3745.5 4Q3689 -15 3645 -45Q3601 -75 3563 -115L3676 -234Q3709 -200 3758.5 -184.5Q3808 -169 3879 -167Q3950 -165 4046 -170ZM3382 0Q3373 0 3367.5 -28Q3362 -56 3362 -102Q3362 -147 3367.5 -174.5Q3373 -202 3382 -202Z\"/><g transform=\"translate(408 -27.6) scale(0.3207)\"><circle cx=\"282\" cy=\"196\" r=\"81\" fill=\"none\" stroke=\"#0a6b6b\" stroke-width=\"58\"/><path d=\"M226 254C206 290 200 330 200 376q0 48-48 48h-36\" fill=\"none\" stroke=\"#0a6b6b\" stroke-width=\"58\" stroke-linecap=\"round\"/><circle cx=\"282\" cy=\"196\" r=\"30\" fill=\"#f3d27a\"/></g></svg>";
+  let defaultLogo = null;
+  function rasterDefaultLogo(){
+    if (defaultLogo || typeof document === 'undefined' || typeof Image === 'undefined') return;
+    try {
+      const im = new Image(), W = 1067, Hh = 240;
+      im.onload = () => { try { const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, Hh); g.drawImage(im, 0, 0, W, Hh); defaultLogo = { data: c.toDataURL('image/png'), w: W, h: Hh }; } catch (e) {} };
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(DEFAULT_LOGO_SVG);
+    } catch (e) {}
+  }
   function applyBrand(m, raw){
-    const b = cleanBrand(raw); if (!brandUsed(b)) return m;
+    rasterDefaultLogo();
+    const b = cleanBrand(raw);
+    if (!b.logo && defaultLogo) b.logo = defaultLogo;
+    if (!brandUsed(b)) return m;
     if (b.title) m.title = b.title;
     if (b.date) m.sub = m.sub.replace(/\d{4}-\d{2}-\d{2}/, b.date);
     m.brand = b; return m;
@@ -6023,13 +6107,22 @@ details p{margin:8px 0}
   }
 
   /* ================= UI state (closure) ================= */
-  const ui = { lists: [], cur: -1, page: 0, fcat: '', fst: '', edit: null, draft: false, loaded: false, tpl: 'fin', impCache: null };
+  const ui = { lists: [], cur: -1, page: 0, fcat: '', fst: '', edit: null, draft: false, loaded: false, tpl: 'fin', impCache: null, sel: new Set() };
+  const bnd = n => typeof arN === 'function' ? arN(n, ['بند', 'بندان', 'بنود', 'بنداً']) : n === 1 ? '1 بند' : n === 2 ? 'بندان' : n >= 3 && n <= 10 ? n + ' بنود' : n + ' بنداً';
+  // Selector labels: list name, item count and creation date; identical labels get a running number so no two options read the same.
+  function listLabels(lists){
+    const base = (lists || []).map(l => `${String(l.name || 'قائمة')} · ${bnd((l.items || []).length)}${l.created ? ' · ' + String(l.created).slice(0, 16).replace('T', ' ') : ''}`);
+    const seen = {}, tot = {}; base.forEach(b => { tot[b] = (tot[b] || 0) + 1; });
+    return base.map(b => tot[b] > 1 ? `${b} (${seen[b] = (seen[b] || 0) + 1})` : b);
+  }
+  // Status drives the acceptance criterion: مطابق ⇒ المعيار متحقق، غير مطابق ⇒ غير متحقق؛ otherwise it stays as entered (imports keep theirs).
+  function setStatus(it, st){ it.status = st; if (it.crit){ if (st === 'c') it.critMet = 'y'; else if (st === 'n') it.critMet = 'n'; else if (st === 'u' || st === 'na') it.critMet = ''; } return it; }
   const PER = 20, DKEY = 'mostabeen-audit-draft';
   const curList = () => ui.lists[ui.cur] || null;
   function saveDraft(){ if (!ui.draft) return; try { localStorage.setItem(DKEY, JSON.stringify({ lists: ui.lists, cur: ui.cur })); } catch (e) {} }
   function loadDraft(){ if (ui.loaded) return; ui.loaded = true; try { const s = localStorage.getItem(DKEY); if (s){ const o = JSON.parse(s); if (o && Array.isArray(o.lists) && o.lists.length && !ui.lists.length){ ui.lists = o.lists.filter(validList); ui.cur = Math.min(+o.cur || 0, ui.lists.length - 1); ui.draft = true; } } } catch (e) {} }
   function validList(l){ return l && typeof l === 'object' && Array.isArray(l.items); }
-  function addList(l){ if (!l.meta) l.meta = { auditor: '', role: '', entity: '', period: '', sampling: '' }; l.items = l.items.map(newItem); ui.lists.push(l); ui.cur = ui.lists.length - 1; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); }
+  function addList(l){ if (!l.created) l.created = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16); if (!l.meta) l.meta = { auditor: '', role: '', entity: '', period: '', sampling: '' }; l.items = l.items.map(newItem); ui.lists.push(l); ui.cur = ui.lists.length - 1; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); }
   const g = (id) => typeof document !== 'undefined' ? document.getElementById(id) : null;
   const pcx = x => x == null || !isFinite(x) ? '—' : (100 * x).toFixed(1) + '%';
   const sevL = v => `${v} ${SEV_L[v] || ''}`;
@@ -6149,19 +6242,21 @@ details p{margin:8px 0}
       <label class="small">الخطورة<select id="audit-e-sev">${[1, 2, 3, 4, 5].map(v => `<option value="${v}"${+it.sev === v ? ' selected' : ''}>${sevL(v)}</option>`).join('')}</select></label>
       <label class="small">الطريقة<select id="audit-e-method">${METHODS.map(m => `<option${m === it.method ? ' selected' : ''}>${m}</option>`).join('')}</select></label></div>
       <div class="row"><button type="button" class="primary" id="audit-esave">احفظ التعديل</button><button type="button" id="audit-ecancel">إلغاء</button></div></div>`;
+    const open = it.status === 'n' || it.status === 'p';
+    const seg = ['c', 'p', 'n', 'na'].map(k => `<button type="button" class="audit-seg audit-seg-${k}" id="audit-st-${i}-${k}" data-audit-st="${i}" data-audit-k="${k}" aria-pressed="${it.status === k}">${ST_L[k]}</button>`).join('');
     return `<div class="audit-item audit-s-${it.status}" id="audit-item-${i}">
-      <div><span class="num">${i + 1}.</span> ${escH(it.req)}</div>
+      <div class="audit-top"><input type="checkbox" class="audit-pick" id="audit-pick-${i}" data-audit-pick="${i}" aria-label="حدّد البند ${i + 1}"${ui.sel.has(i) ? ' checked' : ''}><div><span class="num">${i + 1}.</span> ${escH(it.req)}</div></div>
       <div class="small muted">${it.ref ? escH(it.ref) + ' · ' : ''}${escH(it.cat)}${it.page ? ' · ص ' + escH(it.page) : ''} · الخطورة المقترحة ${escH(sevL(it.sev))} · الدليل المتوقع: ${escH(it.evidence || '—')} · ${escH(it.method)}</div>
-      ${it.crit ? `<div class="small">معيار القبول: ${escH(it.crit)}</div>` : ''}
-      <div class="audit-g">
-        <label class="small">الحالة${sel('status', ['u', 'c', 'p', 'n', 'na'].map(k => [k, ST_L[k]]), it.status)}</label>
-        <label class="small">المعيار متحقق؟${sel('critMet', [['', '—'], ['y', 'نعم'], ['n', 'لا']], it.critMet || '')}</label>
-        <label class="small">تعديل الخطورة${sel('risk', [['', 'كما اقتُرح']].concat([1, 2, 3, 4, 5].map(v => [v, sevL(v)])), it.risk || '')}</label>
-        ${inp('note', it.note, 'ملاحظة الدليل')}${inp('finding', it.finding, 'الملاحظة')}${inp('owner', it.owner, 'المسؤول')}${inp('due', it.due, 'تاريخ الاستحقاق', 'date')}
+      ${it.crit ? `<div class="small">معيار القبول: ${escH(it.crit)}${it.critMet ? ` · <b>${it.critMet === 'y' ? 'متحقق' : 'غير متحقق'}</b>` : ''}</div>` : ''}
+      <div class="audit-segs" role="group" aria-label="حالة البند ${i + 1}">${seg}</div>
+      ${it.status === 'c' && it.critMet === 'n' ? '<p class="small"><b>تنبيه:</b> البند «مطابق» لكن معيار القبول المستورد «غير متحقق»؛ راجع أحدهما.</p>' : ''}
+      <div class="audit-g">${inp('note', it.note, 'ملاحظة الدليل (اختيارية)')}
+        ${open ? `<label class="small">تعديل الخطورة${sel('risk', [['', 'كما اقتُرح']].concat([1, 2, 3, 4, 5].map(v => [v, sevL(v)])), it.risk || '')}</label>${inp('finding', it.finding, 'الملاحظة')}${inp('owner', it.owner, 'المسؤول')}${inp('due', it.due, 'تاريخ الاستحقاق', 'date')}` : ''}
       </div>
+      ${open ? '' : '<p class="small muted">الخطورة والمسؤول والموعد تظهر عند اختيار «غير مطابق» أو «مطابق جزئياً».</p>'}
       <div class="row"><button type="button" id="audit-edit-${i}" data-audit-edit="${i}">عدّل البند</button><button type="button" id="audit-delitem-${i}" data-audit-del="${i}">احذف</button></div></div>`;
   }
-  function progressHTML(cl){ const r = rates(cl.items), done = cl.items.length - r.cnt.u; return `<div class="meter" aria-hidden="true"><div style="width:${cl.items.length ? 100 * done / cl.items.length : 0}%"></div></div><span class="small">فُحص <span class="stat">${done}</span> من <span class="stat">${cl.items.length}</span> بنداً</span>`; }
+  function progressHTML(cl){ const r = rates(cl.items), done = cl.items.length - r.cnt.u; return `<div class="meter" aria-hidden="true"><div style="width:${cl.items.length ? 100 * done / cl.items.length : 0}%"></div></div><span class="small"><b>فُحص <span class="stat">${done}</span> من <span class="stat">${cl.items.length}</span></b>${ui.sel.size ? ` · محدد ${ui.sel.size}` : ''}</span>`; }
   function filtered(cl){ return cl.items.map((it, i) => [it, i]).filter(([it]) => (!ui.fcat || it.cat === ui.fcat) && (!ui.fst || it.status === ui.fst)); }
 
   function view(mode){
@@ -6175,11 +6270,12 @@ details p{margin:8px 0}
     } else if (mode === 'table'){
       const map = detectCurrentTable();
       src = map ? `<button type="button" class="primary" id="audit-imp">استورد هذا الجدول كقائمة فحص مُعبّأة</button><span class="small muted">البند: «${escH(map.headers[map.text])}» · الحالة: «${escH(map.headers[map.status])}»${map.sev >= 0 ? ` · الخطورة: «${escH(map.headers[map.sev])}»` : ''}${map.cat >= 0 ? ` · القسم: «${escH(map.headers[map.cat])}»` : ''}</span>`
-        : `<span class="small muted">لا يبدو الجدول الحالي قائمة فحص مُعبّأة (نحتاج عموداً لنص البند وعموداً للحالة: مطابق/غير مطابق/نعم/لا/✓/✗/0-1-2/%).</span>`;
+        : '';
     } else {
       src = `<button type="button" class="primary" id="audit-gencorp">ولّد قائمة من كل مستندات المجموعة</button><button type="button" id="audit-impcorp">استورد الجداول المُعبّأة في المجموعة</button>`;
     }
-    const lists = ui.lists.length ? `<div class="row"><label class="small">القائمة الحالية <select id="audit-sel">${ui.lists.map((l, k) => `<option value="${k}"${k === ui.cur ? ' selected' : ''}>${escH(l.name)} (${l.items.length})</option>`).join('')}</select></label><button type="button" id="audit-dellist">احذف القائمة</button></div>` : '';
+    const LL = listLabels(ui.lists);
+    const lists = ui.lists.length ? `<div class="row"><label class="small">القائمة الحالية <select id="audit-sel">${ui.lists.map((l, k) => `<option value="${k}"${k === ui.cur ? ' selected' : ''}>${escH(LL[k])}</option>`).join('')}</select></label><button type="button" id="audit-dellist">احذف القائمة</button></div>` : '';
     let body = '';
     if (cl){
       const m = cl.meta || (cl.meta = {}), cats = [...new Set(cl.items.map(it => it.cat))], fl = filtered(cl), pages = Math.max(1, Math.ceil(fl.length / PER));
@@ -6192,27 +6288,41 @@ details p{margin:8px 0}
         <div class="row"><label class="small">الفئة <select id="audit-fcat"><option value="">الكل</option>${cats.map(c => `<option value="${escH(c)}"${c === ui.fcat ? ' selected' : ''}>${escH(c)}</option>`).join('')}</select></label>
         <label class="small">الحالة <select id="audit-fst"><option value="">الكل</option>${['u', 'c', 'p', 'n', 'na'].map(k => `<option value="${k}"${k === ui.fst ? ' selected' : ''}>${ST_L[k]}</option>`).join('')}</select></label>
         <button type="button" id="audit-prev"${ui.page ? '' : ' disabled'}>السابق</button><span class="small">صفحة <span class="num">${ui.page + 1}</span> من <span class="num">${pages}</span> (${fl.length} بنداً)</span><button type="button" id="audit-next"${ui.page < pages - 1 ? '' : ' disabled'}>التالي</button></div>
+        <div class="row audit-bulk" role="group" aria-label="إجراءات على البنود المحددة"><button type="button" id="audit-selpage">حدّد بنود هذه الصفحة</button><button type="button" id="audit-bulk-c"${ui.sel.size ? '' : ' disabled'}>اجعل المحدد مطابقاً</button><button type="button" id="audit-bulk-na"${ui.sel.size ? '' : ' disabled'}>اجعل المحدد لا ينطبق</button><button type="button" id="audit-selnone"${ui.sel.size ? '' : ' disabled'}>ألغِ التحديد</button></div>
         ${fl.slice(ui.page * PER, ui.page * PER + PER).map(([it, i]) => itemHTML(it, i)).join('') || '<p class="muted">لا بنود تطابق التصفية.</p>'}
         <details><summary>أضف بنداً مخصصاً</summary><div class="audit-g"><label class="small">نص البند<input id="audit-add-req"></label><label class="small">الفئة<input id="audit-add-cat"></label><label class="small">المرجع<input id="audit-add-ref"></label>
         <label class="small">الخطورة<select id="audit-add-sev">${[1, 2, 3, 4, 5].map(v => `<option value="${v}"${v === 3 ? ' selected' : ''}>${sevL(v)}</option>`).join('')}</select></label><label class="small">الدليل المتوقع<input id="audit-add-ev"></label><label class="small">معيار القبول<input id="audit-add-crit"></label>
-        <label class="small">الطريقة<select id="audit-add-method">${METHODS.map(x => `<option>${x}</option>`).join('')}</select></label></div><button type="button" id="audit-add">أضف البند</button></details></div>
-        <div class="sheet"><h2>الحفظ والتصدير</h2><div class="row"><button type="button" id="audit-json">احفظ القائمة (JSON)</button><button type="button" id="audit-xblank">Excel فارغة</button><button type="button" id="audit-xfill">Excel مُعبّأة مع التحليل</button><button type="button" id="audit-html">صفحة للطباعة (HTML)</button></div>
-        <label class="small"><input type="checkbox" id="audit-draft"${ui.draft ? ' checked' : ''}> احفظ مسودة تلقائياً في هذا المتصفح (تبقى على هذا الجهاز فقط)</label></div>
+        <label class="small">الطريقة<select id="audit-add-method">${METHODS.map(x => `<option>${x}</option>`).join('')}</select></label></div><button type="button" id="audit-add" aria-label="أضف البند المخصص إلى القائمة">أضف البند</button></details></div>
+        <div class="sheet"><h2>الحفظ والتصدير</h2><div class="row"><button type="button" id="audit-json">احفظ القائمة لفتحها لاحقاً</button><button type="button" id="audit-xblank">Excel فارغة</button><button type="button" id="audit-xfill">Excel مُعبّأة مع التحليل</button><button type="button" id="audit-html">صفحة للطباعة (HTML)</button></div>
+        <label class="small audit-chk" for="audit-draft"><input type="checkbox" id="audit-draft"${ui.draft ? ' checked' : ''}> احفظ مسودة تلقائياً في هذا المتصفح (تبقى على هذا الجهاز فقط)</label></div>
         <div class="sheet" id="audit-an">${analysisHTML()}</div>`;
     }
-    return `<style>.audit-item{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;border-inline-start:4px solid var(--line)}.audit-s-c{border-inline-start-color:var(--good)}.audit-s-p{border-inline-start-color:var(--warn)}.audit-s-n{border-inline-start-color:var(--crit)}.audit-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}.audit-g label,.sheet>label.small{display:flex;flex-direction:column;gap:2px;min-width:0}.audit-g input,.audit-g select,.sheet textarea{max-width:100%;box-sizing:border-box}#p-audit select,#p-audit-t select,#p-audit-c select{max-width:100%}#p-audit .row>label,#p-audit-t .row>label,#p-audit-c .row>label{max-width:100%;min-width:0}</style>
+    return `<style>.audit-item{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;border-inline-start:4px solid var(--line)}.audit-s-c{border-inline-start-color:var(--good)}.audit-s-p{border-inline-start-color:var(--warn)}.audit-s-n{border-inline-start-color:var(--crit)}.audit-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}.audit-g label,.sheet>label.small{display:flex;flex-direction:column;gap:2px;min-width:0}.audit-g input,.audit-g select,.sheet textarea{max-width:100%;box-sizing:border-box}#p-audit select,#p-audit-t select,#p-audit-c select{max-width:100%}
+#p-audit :is(input:not([type=checkbox]),select,textarea,button),#p-audit-t :is(input:not([type=checkbox]),select,textarea,button),#p-audit-c :is(input:not([type=checkbox]),select,textarea,button){min-height:44px}
+.audit-chk{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;min-height:44px}.audit-chk input,.audit-pick{width:26px!important;height:26px!important;min-width:26px;flex:none;margin:9px 0}
+.audit-top{display:flex;gap:10px;align-items:flex-start}
+.audit-segs{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}
+.audit-seg{border:0;border-radius:0;background:var(--surface);color:var(--ink);padding:8px 14px;border-inline-end:1px solid var(--line);flex:1 1 auto}
+.audit-seg:last-child{border-inline-end:0} .audit-seg[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.audit-seg-n[aria-pressed="true"]{background:var(--crit-ink,var(--crit));color:var(--surface)} .audit-seg-p[aria-pressed="true"]{background:var(--warn);color:#10282b}
+#audit-prog{position:sticky;top:56px;z-index:5;background:var(--surface);padding:8px 0;border-bottom:1px solid var(--line)}
+.audit-start{background:var(--accent-soft);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}#p-audit .row>label,#p-audit-t .row>label,#p-audit-c .row>label{max-width:100%;min-width:0}</style>
       <div class="sheet"><h2>قوائم الفحص والتدقيق</h2>
       <p class="small muted">أداة مساعدة لمختص مؤهل لتقييم سلامة الإجراءات مقابل الأنظمة واللوائح وأدلة الإجراءات. ليست حكماً مهنياً ولا شهادة مطابقة، والمتطلبات المولّدة آلياً يجب التحقق منها مقابل النص الرسمي. تعمل على هذا الجهاز دون إنترنت.</p>
-      <div class="row">${src}</div>
-      <div class="row"><label class="small">قالب عام <select id="audit-tpl">${tplOpts}</select></label><button type="button" id="audit-usetpl">ابدأ من القالب</button><button type="button" id="audit-new">قائمة فارغة</button><button type="button" id="audit-loadbtn">افتح قائمة محفوظة (JSON)</button><input type="file" id="audit-file" accept=".json,application/json" hidden></div>
+      ${!cl && mode === 'table' && !src ? '<div class="audit-start"><b>ابدأ قائمة فحص في خطوة واحدة</b><p class="small">اختر قالباً جاهزاً من القائمة أدناه واضغط زر البدء، أو أنشئ قائمة فارغة، أو افتح قائمة حفظتها سابقاً. إن كان لديك جدول فحص مُعبّأ (عمود للبند وعمود للحالة مثل مطابق/غير مطابق) فافتحه من «اختر ملفات» وسيُعرض استيراده هنا.</p></div>' : ''}
+      ${src ? `<div class="row">${src}</div>` : ''}
+      <div class="row"><label class="small">قالب عام <select id="audit-tpl">${tplOpts}</select></label><button type="button" id="audit-usetpl">ابدأ من القالب</button><button type="button" id="audit-new">قائمة فارغة</button><button type="button" id="audit-loadbtn">افتح قائمة حفظتها سابقاً</button><input type="file" id="audit-file" accept=".json,application/json" hidden></div>
       ${lists}</div>${body}`;
   }
 
   /* ---- events ---- */
   function refreshLive(){ const cl = curList(); if (!cl) return; const p = g('audit-prog'); if (p) p.innerHTML = progressHTML(cl); const a = g('audit-an'); if (a) a.innerHTML = analysisHTML(); saveDraft(); }
-  async function click(t){
+  // The core offers a click to every module in turn and stops at the first that returns true. An async handler returns a Promise,
+  // so the three audit tabs (doc, table, corpus) each ran it and «ابدأ من القالب» created the same list three times. Claim the click synchronously.
+  function click(t, e){ const id = t && t.id || ''; if (!id.startsWith('audit-')) return false; clickAsync(t, e).catch(err => console.error('audit', err)); return true; }
+  function rerenderItem(i){ const cl = curList(), box = g('audit-item-' + i); if (cl && box && cl.items[i]){ const w = document.createElement('div'); w.innerHTML = itemHTML(cl.items[i], i); box.replaceWith(w.firstElementChild); } }
+  async function clickAsync(t){
     const id = t.id || '';
-    if (!id.startsWith('audit-')) return false;
     const cl = curList();
     if (id === 'audit-gen'){ await genFromDocs([D], 'قائمة فحص: ' + (D.name || 'مستند')); return true; }
     if (id === 'audit-gencorp'){ const docs = await corpusDocs(); if (!docs.length){ toast('لا توجد مستندات نصية في المجموعة'); return true; } await genFromDocs(docs, 'قائمة فحص من ' + docs.length + ' مستند'); return true; }
@@ -6222,12 +6332,17 @@ details p{margin:8px 0}
     if (id === 'audit-usetpl'){ addList(template(ui.tpl)); render(); return true; }
     if (id === 'audit-new'){ addList({ id: uid(), name: 'قائمة جديدة', source: 'يدوية', items: [] }); render(); return true; }
     if (id === 'audit-loadbtn'){ const f = g('audit-file'); if (f) f.click(); return true; }
-    if (id === 'audit-dellist'){ ui.lists.splice(ui.cur, 1); ui.cur = ui.lists.length - 1; ui.edit = null; saveDraft(); render(); return true; }
+    if (id === 'audit-dellist'){ ui.sel.clear(); ui.lists.splice(ui.cur, 1); ui.cur = ui.lists.length - 1; ui.edit = null; saveDraft(); render(); return true; }
     if (!cl) return true;
+    if (t.dataset.auditSt != null){ const i = +t.dataset.auditSt, it = cl.items[i]; if (it){ setStatus(it, t.dataset.auditK); rerenderItem(i); refreshLive(); const b = g(`audit-st-${i}-${t.dataset.auditK}`); if (b) b.focus({ preventScroll: true }); } return true; }
+    if (t.dataset.auditPick != null) return true;
+    if (id === 'audit-selpage'){ filtered(cl).slice(ui.page * PER, ui.page * PER + PER).forEach(([, i]) => ui.sel.add(i)); render(); return true; }
+    if (id === 'audit-selnone'){ ui.sel.clear(); render(); return true; }
+    if (id === 'audit-bulk-c' || id === 'audit-bulk-na'){ const k = id === 'audit-bulk-c' ? 'c' : 'na', n = ui.sel.size; ui.sel.forEach(i => { if (cl.items[i]) setStatus(cl.items[i], k); }); ui.sel.clear(); saveDraft(); render(); toast(`عُدّل ${n} بنداً إلى «${ST_L[k]}»`); return true; }
     if (id === 'audit-prev'){ ui.page = Math.max(0, ui.page - 1); render(); return true; }
     if (id === 'audit-next'){ ui.page++; render(); return true; }
     if (t.dataset.auditEdit != null){ ui.edit = +t.dataset.auditEdit; render(); return true; }
-    if (t.dataset.auditDel != null){ cl.items.splice(+t.dataset.auditDel, 1); ui.edit = null; saveDraft(); render(); return true; }
+    if (t.dataset.auditDel != null){ ui.sel.clear(); cl.items.splice(+t.dataset.auditDel, 1); ui.edit = null; saveDraft(); render(); return true; }
     if (id === 'audit-ecancel'){ ui.edit = null; render(); return true; }
     if (id === 'audit-esave'){ const it = cl.items[ui.edit]; if (it){ const v = k => (g('audit-e-' + k) || {}).value; const req = String(v('req') || '').trim(); if (!req){ toast('نص البند مطلوب'); return true; } Object.assign(it, { req, ref: v('ref') || '', cat: String(v('cat') || '').trim() || 'عام', evidence: v('evidence') || '', crit: v('crit') || '', sev: +v('sev') || 3, method: v('method') || it.method }); } ui.edit = null; saveDraft(); render(); return true; }
     if (id === 'audit-add'){ const v = k => (g('audit-add-' + k) || {}).value || ''; const req = v('req').trim(); if (!req){ toast('اكتب نص البند أولاً'); return true; } cl.items.push(newItem({ req, cat: v('cat').trim() || 'بنود مخصصة', ref: v('ref'), sev: +v('sev') || 3, evidence: v('ev'), crit: v('crit'), method: v('method') || 'مراجعة مستندات' })); saveDraft(); render(); toast('أُضيف البند'); return true; }
@@ -6241,7 +6356,8 @@ details p{margin:8px 0}
     const id = t.id || ''; if (!id.startsWith('audit-')) return false;
     const cl = curList();
     if (id === 'audit-tpl'){ ui.tpl = t.value; return true; }
-    if (id === 'audit-sel'){ ui.cur = +t.value; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); render(); return true; }
+    if (t.dataset.auditPick != null){ const i = +t.dataset.auditPick; if (t.checked) ui.sel.add(i); else ui.sel.delete(i); const p = g('audit-prog'), cl2 = curList(); if (p && cl2) p.innerHTML = progressHTML(cl2); ['audit-bulk-c', 'audit-bulk-na', 'audit-selnone'].forEach(x => { const b = g(x); if (b) b.disabled = !ui.sel.size; }); return true; }
+    if (id === 'audit-sel'){ ui.sel.clear(); ui.cur = +t.value; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); render(); return true; }
     if (id === 'audit-file'){ const f = t.files && t.files[0]; t.value = ''; if (!f) return true;
       f.text().then(txt => { let o; try { o = JSON.parse(txt); } catch (e) { toast('الملف ليس JSON صالحاً'); return; }
         const arr = Array.isArray(o) ? o : o && o.checklist ? [o.checklist] : o && Array.isArray(o.lists) ? o.lists : [o];
@@ -6256,7 +6372,7 @@ details p{margin:8px 0}
     if (id === 'audit-fst'){ ui.fst = t.value; ui.page = 0; render(); return true; }
     if (t.dataset.auditM){ const k = t.dataset.auditM; if (k === 'name') cl.name = t.value.trim() || cl.name; else if (k === 'domain') cl.domain = t.value; else cl.meta[k] = t.value; refreshLive(); return true; }
     if (t.dataset.auditI != null && t.dataset.auditF){ const it = cl.items[+t.dataset.auditI]; if (!it) return true; const f = t.dataset.auditF;
-      if (f === 'risk') it.risk = t.value ? +t.value : null; else if (f === 'status'){ it.status = t.value; const box = g('audit-item-' + t.dataset.auditI); if (box) box.className = 'audit-item audit-s-' + t.value; } else it[f] = t.value;
+      if (f === 'risk') it.risk = t.value ? +t.value : null; else if (f === 'status'){ setStatus(it, t.value); const box = g('audit-item-' + t.dataset.auditI); if (box) box.className = 'audit-item audit-s-' + t.value; } else it[f] = t.value;
       refreshLive(); return true; }
     return id.startsWith('audit-e-') || id.startsWith('audit-add-');
   }
@@ -6277,7 +6393,7 @@ details p{margin:8px 0}
       analyse, extractRequirements, parseStatus, detectImport, template
     };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { TECH, nrm, extractRequirements, isRequirement, severityOf, evidenceOf, methodOf, parseStatus, parseSeverity, parseDate, detectImport, importRows, rates, gradeOf, analyse, template, TPL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { listLabels, setStatus, click, TECH, nrm, extractRequirements, isRequirement, severityOf, evidenceOf, methodOf, parseStatus, parseSeverity, parseDate, detectImport, importRows, rates, gradeOf, analyse, template, TPL };
 })();
 
 /* ---- module: 50-improve.js ---- */
@@ -10924,8 +11040,8 @@ ${body}${appendix}</main></body></html>`;
     const out = [];
     (list || []).forEach((a, i) => { if (!a || !String(a.t || '').trim()) return;
       const sev = clamp5(a.severity), hit = out.find(o => similar(o.t, a.t));
-      if (hit){ if (sev > hit.severity){ hit.severity = sev; } if (a.tab && !hit.tabs.includes(a.tab)) hit.tabs.push(a.tab); if (a.src && !hit.srcs.includes(a.src)) hit.srcs.push(a.src); if (a.e && !hit.e) hit.e = a.e; return; }
-      out.push({ t: String(a.t).trim(), e: a.e || '', severity: sev, tabs: a.tab ? [a.tab] : [], srcs: a.src ? [a.src] : [], order: i }); });
+      if (hit){ if (sev > hit.severity){ hit.severity = sev; } if (a.tab && !hit.tabs.includes(a.tab)) hit.tabs.push(a.tab); if (a.src && !hit.srcs.includes(a.src)) hit.srcs.push(a.src); if (a.e && !hit.e) hit.e = a.e; if (a.btn && !hit.btn) hit.btn = a.btn; return; }
+      out.push({ t: String(a.t).trim(), e: a.e || '', btn: a.btn || '', severity: sev, tabs: a.tab ? [a.tab] : [], srcs: a.src ? [a.src] : [], order: i }); });
     return out.sort((x, y) => y.severity - x.severity || x.order - y.order);
   }
   // Top n items by a numeric key (desc), de-duplicated by text.
@@ -10933,6 +11049,57 @@ ${body}${appendix}</main></body></html>`;
     (list || []).filter(x => x && x.t).slice().sort((a, b) => (b[key] || 0) - (a[key] || 0)).forEach(x => { const k = norm(x.t); if (!seen.has(k) && r.length < n){ seen.add(k); r.push(x); } }); return r; }
   function complianceSummary(rows){ const c = { pass: 0, warn: 0, fail: 0, na: 0 }; (rows || []).forEach(r => { if (c[r.status] != null) c[r.status]++; }); c.total = c.pass + c.warn + c.fail; return c; }
   function plainGrade(card){ if (!card || card.overall == null || !isFinite(card.overall)) return null; const g = card.grade || 'E'; return { g, score: Math.round(card.overall), label: card.gradeLabel || '', text: GRADE_PLAIN[g] || '' }; }
+
+
+  // Action library: a concrete Arabic instruction per scorecard dimension and per integrity-flag category, with the user's own numbers,
+  // and the tab that fixes it (per mode). Used instead of repeating the problem («حسّن: القوة الإحصائية: 0 من 100»).
+  const NUM = n => (+n).toLocaleString('en-US');
+  const plural = (n, f) => (typeof arN === 'function' ? arN(n, f) : NUM(n) + ' ' + f[n === 1 ? 0 : n >= 3 && n <= 10 ? 2 : 3]);
+  const DIM_ACT = {
+    power: c => c.n != null && c.n < 30 ? { t: `اجمع 30 إجابة على الأقل قبل استخلاص النتائج (لديك ${NUM(c.n)})`, tab: ['collect', 'qgen', 'qgenc'], btn: 'اجمع إجابات' }
+      : { t: `زد عدد الإجابات لتضييق هامش الخطأ${c.n != null ? ` (لديك ${NUM(c.n)}؛ نحو 400 إجابة تكفي لهامش ±5% تقريباً)` : ''}`, tab: ['collect', 'qgen', 'qgenc'], btn: 'اجمع إجابات' },
+    disclosure: () => ({ t: 'اكتب كيف اختيرت العينة ومتى وكيف جُمعت الإجابات، ثم أكّد ذلك في قسم الامتثال', tab: ['comp', 'dcomp', 'ccompliance'], btn: 'أكمل وصف المنهجية' }),
+    completeness: c => ({ t: `أكمل الإجابات الناقصة من مصدرها أو اذكرها في التقرير (الاكتمال ${NUM(c.score)} من 100)`, tab: ['qual', 'ingest'], btn: 'اعرض الإجابات الناقصة' }),
+    uniqueness: () => ({ t: 'احذف الإجابات المكررة ثم أعد التحليل', tab: ['integrity', 'qual'], btn: 'اعرض المكرر' }),
+    consistency: c => c.mode === 'doc' ? { t: 'وحّد الأرقام والمصطلحات المتعارضة داخل المستند', tab: ['dfacts', 'dintegrity'], btn: 'اعرض المواضع' }
+      : { t: 'صحّح القيم المكتوبة بصيغ مختلفة أو الخارجة عن المدى المسموح', tab: ['qual', 'ingest'], btn: 'اعرض القيم' },
+    credibility: () => ({ t: 'راجع الإجابات المتسرعة أو ذات النمط الواحد واستبعد المشبوه منها', tab: ['integrity'], btn: 'اعرض الإجابات المشبوهة' }),
+    reliability: () => ({ t: 'أعد صياغة الأسئلة الضعيفة الترابط مع بقية المحور أو احذفها، ثم أعد الحساب', tab: ['reli'], btn: 'اعرض الأسئلة' }),
+    privacy: c => c.mode === 'doc' ? { t: 'احذف البيانات الشخصية واسم المؤلف من المستند وخصائصه قبل نشره', tab: ['dintegrity', 'improve'], btn: 'اعرض ما يكشف الهوية' }
+      : { t: 'احذف الأعمدة التي تكشف هوية الأشخاص (الاسم، البريد، الهاتف) قبل مشاركة الملف', tab: ['comp', 'export', 'ccompliance'], btn: 'اعرض الأعمدة' },
+    plain: c => ({ t: `قصّر الجمل الطويلة وقسّم الفقرات الكبيرة (الوضوح ${NUM(c.score)} من 100)`, tab: ['improve'], btn: 'اقترح تحسينات' }),
+    structure: () => ({ t: 'أضف عناوين واضحة للأقسام لتسهيل التنقل في المستند', tab: ['dstruct', 'improve'], btn: 'اعرض البنية' }),
+    evidence: () => ({ t: 'أضف مصدراً أو رقماً موثقاً لكل ادعاء مهم', tab: ['improve', 'dfacts'], btn: 'اعرض الادعاءات' }),
+    currency: () => ({ t: 'حدّث التواريخ والأرقام القديمة أو اذكر تاريخ آخر مراجعة', tab: ['dfacts'], btn: 'اعرض التواريخ' }),
+    access: () => ({ t: 'أضف نصاً بديلاً للصور وعناوين للجداول ليقرأها قارئ الشاشة', tab: ['improve', 'imagedoc'], btn: 'اعرض المواضع' }),
+    integrity: () => ({ t: 'راجع علامات التعديل المرصودة وقارن الملف بنسخته الأصلية', tab: ['dintegrity', 'integrity', 'cdup'], btn: 'اعرض العلامات' }),
+    wcag: () => ({ t: 'أصلح مشكلات إتاحة الصفحة لذوي الإعاقة (النص البديل، التباين، العناوين)', tab: ['web'], btn: 'اعرض الفحوص' }),
+    seo: () => ({ t: 'أضف للصفحة عنواناً ووصفاً واضحين', tab: ['web'], btn: 'اعرض الفحوص' }),
+    webprivacy: () => ({ t: 'اطلب موافقة الزائر قبل أدوات التتبع أو أزلها', tab: ['web'], btn: 'اعرض أدوات التتبع' }),
+    security: () => ({ t: 'استخدم روابط https وأزل المحتوى المحمّل من مصادر غير آمنة', tab: ['web'], btn: 'اعرض الفحوص' }),
+    technical: () => ({ t: 'استخدم صورة أوضح وأعلى دقة', tab: ['imagedoc', 'image'], btn: 'اعرض الصور' }),
+    dedup: c => ({ t: c.dupFiles ? `احتفظ بنسخة واحدة من كل مجموعة مكررة واحذف البقية (${plural(c.dupFiles, ['ملف مكرر', 'ملفان مكرران', 'ملفات مكررة', 'ملفاً مكرراً'])})` : 'احتفظ بنسخة واحدة من كل ملف مكرر واحذف البقية', tab: ['cdup'], btn: 'اعرض المكرر' }),
+  };
+  const FLAG_ACT = { duplication: 'احذف المكرر ثم أعد التحليل', fabrication: 'تحقّق من مصدر هذه الإجابات قبل اعتمادها', tampering: 'قارن الملف بنسخته الأصلية',
+    'hidden-content': 'افتح المحتوى المخفي وراجعه قبل النشر', inconsistency: 'صحّح الأرقام أو البيانات المتعارضة', security: 'أزل الروابط أو المحتوى غير الآمن' };
+  // w: {t, dim?, category?, score?}; ctx: {mode, n, dupFiles}. Returns {t, tab: [candidate ids], btn} or null when no specific action is known.
+  function actionFor(w, ctx){
+    if (!w) return null; const c = Object.assign({ mode: 'table' }, ctx || {});
+    if (w.dim && DIM_ACT[w.dim]){ const sc = w.score != null ? w.score : (String(w.t || '').match(/(\d+)\s*من\s*100/) || [])[1]; return DIM_ACT[w.dim](Object.assign({}, c, { score: sc != null ? Math.round(+sc) : '—' })); }
+    if (w.category && FLAG_ACT[w.category]) return { t: `${FLAG_ACT[w.category]}: ${w.t}`, tab: w.category === 'duplication' ? ['cdup', 'integrity', 'dintegrity'] : ['integrity', 'dintegrity', 'cdup'], btn: 'اعرض التفاصيل' };
+    return null;
+  }
+  // Files that belong to some duplicate group beyond the one copy kept: exact groups plus near-duplicate pairs, merged (union-find).
+  function dupGroups(dup){
+    const par = new Map(), f = x => { while (par.get(x) !== x){ par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+    const add = x => { if (!par.has(x)) par.set(x, x); }, uni = (a, b) => { add(a); add(b); const ra = f(a), rb = f(b); if (ra !== rb) par.set(ra, rb); };
+    const kind = new Map(), pth = x => typeof x === 'string' ? x : x && (x.path || x.name);
+    ((dup && dup.exact) || []).forEach(g => { const ps = g.map(pth).filter(Boolean); ps.forEach(p => add(p)); for (let i = 1; i < ps.length; i++) uni(ps[0], ps[i]); });
+    ((dup && dup.near) || []).forEach(p => { if (p && p.a != null && p.b != null){ uni(pth(p.a), pth(p.b)); kind.set(pth(p.a), 'near'); kind.set(pth(p.b), 'near'); } });
+    const G = new Map(); [...par.keys()].forEach(p => { const r = f(p); if (!G.has(r)) G.set(r, []); G.get(r).push(p); });
+    return [...G.values()].filter(g => g.length > 1).map(g => ({ files: g.sort(), exact: !g.some(p => kind.get(p) === 'near') })).sort((a, b) => b.files.length - a.files.length);
+  }
+  function dupFileCount(dup){ return dupGroups(dup).reduce((s, g) => s + g.files.length - 1, 0); }
 
   /* ================= gathering (browser) ================= */
   const api = () => (typeof MB !== 'undefined' && MB.api) || {};
@@ -10976,8 +11143,11 @@ ${body}${appendix}</main></body></html>`;
     // action plan, merged across modules
     const L = m.acts, it = tab.t('integrity', 'dintegrity', 'cdup'), sc = tab.t('score', 'dscore', 'cfind');
     (I.ac || []).forEach((x, i) => L.push({ t: x.t, e: x.e, severity: i < 3 ? 4 : 3, tab: tab.t('ins', 'dins', ''), src: 'التقييم والتوصيات' }));
-    (m.flags || []).filter(x => x.severity >= 3).forEach(x => L.push({ t: 'تحقّق من: ' + x.t, e: x.e, severity: x.severity, tab: it, src: 'النزاهة' }));
-    (c.weaknesses || []).filter(x => x.severity >= 3).forEach(x => L.push({ t: 'حسّن: ' + x.t, e: x.e, severity: x.severity, tab: sc, src: 'الدرجات' }));
+    const cur = mode === 'corpus' && a.corpus ? safe(() => a.corpus.current()) : null;
+    const ctx = { mode, n: mode === 'table' ? S.n : null, dupFiles: cur && cur.dup ? dupFileCount(cur.dup) : 0 };
+    const act = (x, fbT, fbTab) => { const r = actionFor(x, ctx); return r ? { t: r.t, tab: r.tab.find(has) || fbTab, btn: r.btn } : { t: fbT, tab: fbTab, btn: '' }; };
+    (m.flags || []).filter(x => x.severity >= 3).forEach(x => { const r = act(x, 'تحقّق من: ' + x.t, it); L.push({ t: r.t, e: x.e, severity: x.severity, tab: r.tab, btn: r.btn, src: 'النزاهة' }); });
+    (c.weaknesses || []).filter(x => x.severity >= 3).forEach(x => { const r = act(x, 'عالج: ' + x.t, sc); L.push({ t: r.t, e: x.t + (x.e ? ' · ' + x.e : ''), severity: x.severity, tab: r.tab, btn: r.btn, src: 'الدرجات' }); });
     (c.gaps || []).filter(x => x.severity >= 3).forEach(x => L.push({ t: 'استكمل ما ينقص: ' + x.t, e: x.e, severity: x.severity, tab: sc, src: 'الدرجات' }));
     m.compFails.forEach(x => L.push({ t: 'عالج بند الامتثال: ' + x.t, e: [x.standard, x.clause].filter(Boolean).join(' · '), severity: 4, tab: tab.t('comp', 'dcomp', 'ccompliance'), src: 'الامتثال' }));
     if (m.weights) m.weights.items.slice().sort((x, y) => (y.risk || 0) - (x.risk || 0)).slice(0, 3).filter(x => (x.risk || 0) > 0)
@@ -10997,11 +11167,11 @@ ${body}${appendix}</main></body></html>`;
   const CSS = `<style>
   .ov-hero{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
   .ov-grade{width:84px;height:84px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:4px solid var(--accent);font-family:var(--display)}
-  .ov-grade b{font-size:1.8rem;line-height:1} .ov-grade span{font-size:.8rem;font-family:var(--mono)}
+  .ov-grade b{font-size:1.8rem;line-height:1} .ov-grade span{font-size:.8rem}
   .ov-list{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:8px}
   .ov-list li{overflow-wrap:anywhere}
   .ov-lv{display:inline-block;font-size:.78rem;padding:0 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;margin-inline-start:6px}
-  .ov-lv.s4,.ov-lv.s5{border-color:var(--crit);color:var(--crit)} .ov-lv.d4,.ov-lv.d5{border-color:var(--good);color:var(--good-ink)}
+  .ov-lv.s4,.ov-lv.s5{border-color:var(--crit);color:var(--crit-ink,var(--crit))} .ov-lv.d4,.ov-lv.d5{border-color:var(--good);color:var(--good-ink)}
   .ov-go{border:0;background:none;color:var(--accent);padding:8px 4px;min-height:40px;text-decoration:underline;cursor:pointer}
   .ov-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
   .ov-choices button{min-height:56px;text-align:start;display:flex;flex-direction:column;gap:2px;padding:12px 14px;font-size:1rem}
@@ -11013,7 +11183,7 @@ ${body}${appendix}</main></body></html>`;
   @media (max-width:420px){ .ov-hero{grid-template-columns:1fr;justify-items:start} .sheet{padding:14px} }
   </style>`;
   const lv = (n, kind) => `<span class="ov-lv ${kind}${n}">${kind === 'd' ? 'قوة' : 'خطورة'} ${n} من 5 · ${(kind === 'd' ? DEG_L : SEV_L)[n - 1]}</span>`;
-  const goBtn = id => id && has(id) ? ` <button class="ov-go" type="button" data-overview-go="${E(id)}">التفاصيل</button>` : '';
+  const goBtn = (id, label) => id && has(id) ? ` <button class="ov-go" type="button" data-overview-go="${E(id)}">${E(label || 'التفاصيل')}</button>` : '';
   const ev = x => (expert = expert || shellExpert()) && x.e ? `<br><span class="small muted">${E(x.e)}</span>` : '';
   function guided(){ const mode = S.mode || 'table';
     const ch = [['table', 'استبانة أو جدول', 'Excel أو CSV أو تصدير منصة استبيانات'], ['doc', 'مستند', 'Word أو PDF أو PowerPoint أو نص'], ['folder', 'عدة ملفات أو مجلد', 'تحليل كل ملف ثم نتائج مجمّعة'],
@@ -11023,13 +11193,13 @@ ${body}${appendix}</main></body></html>`;
       <p class="muted small">ما تراه أدناه نتائج ${mode === 'doc' ? 'مستند تجريبي' : mode === 'corpus' ? 'ملفات تجريبية' : 'بيانات تجريبية'} للتوضيح فقط.</p></div>`; }
   function body(m, forFile){
     const g = m.grade, out = [];
-    out.push(`<div class="sheet"><div class="ov-hero">${g ? `<div class="ov-grade" aria-label="التقدير"><b>${E(g.g)}</b><span>${g.score}/100</span></div>` : '<div class="ov-grade"><b>—</b></div>'}
+    out.push(`<div class="sheet"><div class="ov-hero">${g ? `<div class="ov-grade" aria-label="التقدير"><b>${E(g.g)}</b><span>${g.score} من 100</span></div>` : '<div class="ov-grade"><b>—</b></div>'}
       <div><h2>${g ? `التقدير العام: ${E(g.label)}` : 'لا يتوفر تقدير عام'}</h2><p>${g ? E(g.text) : 'وحدة الدرجات غير متاحة في هذه النسخة، فنعرض الاستنتاجات المتاحة فقط.'}</p>
       <p class="muted small">${E(m.name)}${m.count ? ` · <span class="num">${E(m.count)}</span> ${m.mode === 'doc' ? 'كلمة' : m.mode === 'corpus' ? 'ملف' : 'صف'}` : ''}${m.sample ? ' · بيانات تجريبية' : ''}</p></div></div>
       ${expert && m.card && m.card.dims ? `<div class="ov-exp"><h3>الأبعاد وصيغها</h3><div class="scroll"><table><thead><tr><th>البعد</th><th class="n">الدرجة</th><th class="n">الوزن</th><th>الصيغة</th><th>المرجع</th></tr></thead><tbody>${m.card.dims.map(d => `<tr><td>${E(d.name)}</td><td class="n">${d.score == null ? '—' : Math.round(d.score)}</td><td class="n">${E(d.weight)}</td><td class="small">${E(d.method)}</td><td class="small">${E(d.standard)}</td></tr>`).join('')}</tbody></table></div><p class="small muted">الدرجة العامة متوسط مرجّح لأبعاد لها قيمة؛ البعد بلا قيمة يُعدّ فجوة ولا يدخل المتوسط.</p></div>` : ''}</div>`);
     const li = (arr, kind, empty) => arr.length ? `<ol class="ov-list">${arr.map(x => `<li><b>${E(x.t)}</b>${lv(kind === 'd' ? x.degree : x.severity, kind)}${forFile ? '' : goBtn(x.tab)}${ev(x)}</li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`;
     out.push(`<div class="grid2"><div class="sheet"><h2>أبرز نقاط القوة</h2>${li(m.strengths, 'd', 'لم يُرصد ما يبلغ عتبة القوة.')}</div><div class="sheet"><h2>أبرز نقاط الضعف</h2>${li(m.weaknesses, 's', 'لم يُرصد ما يبلغ عتبة الضعف.')}</div></div>`);
-    out.push(`<div class="sheet" id="overview-plan"><header><h2>خطة العمل</h2><span class="muted small">مدموجة من كل الأقسام بلا تكرار، الأهم أولاً</span></header>${m.plan.length ? `<ol class="ov-list">${m.plan.map(x => `<li><b>${E(x.t)}</b>${lv(x.severity, 's')}${forFile ? '' : goBtn(x.tab)}${expert ? `<br><span class="small muted">${E([x.e, 'المصدر: ' + x.srcs.join('، ')].filter(Boolean).join(' · '))}</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted">لا إجراءات مقترحة آلياً.</p>'}</div>`);
+    out.push(`<div class="sheet" id="overview-plan"><header><h2>خطة العمل</h2><span class="muted small">مدموجة من كل الأقسام بلا تكرار، الأهم أولاً</span></header>${m.plan.length ? `<ol class="ov-list">${m.plan.map(x => `<li><b>${E(x.t)}</b>${lv(x.severity, 's')}${forFile ? '' : goBtn(x.tab, x.btn)}${expert ? `<br><span class="small muted">${E([x.e, 'المصدر: ' + x.srcs.join('، ')].filter(Boolean).join(' · '))}</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted">لا إجراءات مقترحة آلياً.</p>'}</div>`);
     const side = [];
     side.push(`<div class="sheet"><h2>ما ينقص التحليل</h2>${li(m.gaps, 's', 'لا فجوات مرصودة.')}</div>`);
     side.push(`<div class="sheet"><header><h2>علامات تلاعب أو خلل</h2>${forFile ? '' : goBtn(m.mode === 'doc' ? 'dintegrity' : m.mode === 'corpus' ? 'cdup' : 'integrity')}</header>${m.flags.length ? li(m.flags, 's', '') : '<p>لم تُرصد علامات بالفحوص الآلية. هذا لا يثبت سلامة الملف.</p>'}${expert && m.checks.length ? `<p class="small muted">فحوص: ${m.checks.filter(c => c.status === 'pass').length} سليم، ${m.checks.filter(c => c.status === 'warn').length} تنبيه، ${m.checks.filter(c => c.status === 'fail').length} مخالف من ${m.checks.length}.</p>` : ''}</div>`);
@@ -11107,8 +11277,8 @@ ${body}${appendix}</main></body></html>`;
     addModule(Object.assign({ id: 'overview-d', mode: 'doc', after: 'dsum' }, common));
     addModule(Object.assign({ id: 'overview-c', mode: 'corpus' }, common));
   }
-  if (typeof MB !== 'undefined' && MB.api) MB.api.overview = { model: () => model(), html: () => htmlFile(), lines: () => plainLines(model()) };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { norm, tokens, similar, mergeActions, topN, complianceSummary, plainGrade };
+  if (typeof MB !== 'undefined' && MB.api) MB.api.overview = { model: () => model(), html: () => htmlFile(), lines: () => plainLines(model()), actionFor, dupGroups };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { norm, tokens, similar, mergeActions, topN, complianceSummary, plainGrade, actionFor, dupGroups, dupFileCount, DIM_ACT };
 })();
 
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!window.claude){ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال بالإنترنت. ملفاتك لا تغادر جهازك.'; } }).catch(()=>{}); }

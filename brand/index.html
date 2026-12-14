@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>هوية مُستبين</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../vendor/fonts.css">
+<style>
+:root{
+  --teal-900:#063d3d; --teal-800:#074f4f; --teal-700:#0a6b6b; --teal-400:#43b8b0; --teal-100:#dbebe9; --teal-50:#eef5f4;
+  --gold-300:#f3d27a; --gold-500:#d9a92e; --gold-700:#8a6410; --gold-100:#fbf0cf;
+  --ink:#10282b; --ink2:#465d5c; --muted:#56686b; --line:#d5dedc; --bg:#f1f5f4; --surface:#fcfdfc;
+  --good:#14703a; --good-soft:#dcefe2; --warn:#8a5200; --warn-soft:#fbe9c8; --crit:#b3261e; --crit-soft:#f8dcd9;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a;
+  --accent:var(--teal-700); --mark:var(--gold-300);
+  --display:"Alexandria","IBM Plex Sans Arabic",Tahoma,sans-serif; --body:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#9aaca9; --line:#263637; --accent:#43b8b0; color-scheme:dark } }
+:root[data-theme="dark"]{ --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#9aaca9; --line:#263637; --accent:#43b8b0; color-scheme:dark }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.8}
+h1,h2,h3{font-family:var(--display);line-height:1.3;margin:0}
+h1{font-size:2.4rem;font-weight:800} h2{font-size:1.6rem;font-weight:700;margin-bottom:6px} h3{font-size:1.1rem;font-weight:700}
+p{margin:0 0 10px;max-width:70ch}
+.in{max-width:1180px;margin:0 auto;padding:0 16px}
+header.top{border-bottom:1px solid var(--line);background:var(--surface)}
+header.top .in{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;flex-wrap:wrap}
+header.top nav{display:flex;gap:14px;flex-wrap:wrap;font-size:.9rem} header.top nav a{color:var(--ink2);text-decoration:none}
+section{padding:44px 0;border-bottom:1px solid var(--line)}
+.lead{font-size:1.1rem;color:var(--ink2)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.card .art{background:#fff;border-radius:6px;display:grid;place-items:center;min-height:150px;padding:18px}
+.card .art img{max-width:100%;max-height:120px}
+.art.teal{background:var(--teal-700)} .art.ink{background:var(--ink)} .art.dark{background:#0b1415}
+.small{font-size:.86rem;color:var(--ink2)} .tag{font-size:.75rem;background:var(--teal-700);color:#fff;border-radius:99px;padding:1px 10px;align-self:flex-start}
+code,.mono{font-family:var(--mono);direction:ltr;unicode-bidi:isolate;font-size:.85em}
+table{border-collapse:collapse;width:100%;font-size:.9rem} th,td{padding:8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+th{font-weight:600;color:var(--ink2);font-size:.82rem}
+.sw{width:44px;height:30px;border-radius:5px;border:1px solid rgba(0,0,0,.12)}
+.pass{color:var(--good);font-weight:600} .fail{color:var(--crit);font-weight:600} .large{color:var(--warn);font-weight:600}
+.scroll{overflow-x:auto}
+.dd{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.dd .card .art{min-height:120px}
+.do{border-top:4px solid var(--good)} .dont{border-top:4px solid var(--crit)}
+.type-row{display:flex;gap:16px;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 0;flex-wrap:wrap}
+.type-row .meta{width:220px;flex:none;font-size:.8rem;color:var(--ink2)}
+.tone{display:grid;grid-template-columns:1fr 1fr;gap:12px} .tone div{padding:12px;border-radius:8px;background:var(--surface);border:1px solid var(--line)}
+.tone .no{text-decoration:line-through;text-decoration-color:var(--crit);color:var(--ink2)}
+/* sample applications */
+.mock{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.apphead{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#fcfdfc;border-bottom:1px solid #d5dedc;color:#10282b;flex-wrap:wrap}
+.apphead button{font:inherit;font-size:.85rem;border:1px solid #0a6b6b;background:#0a6b6b;color:#fff;border-radius:6px;padding:5px 12px}
+.page{aspect-ratio:210/297;background:#fff;color:#10282b;display:flex;flex-direction:column;padding:9% 9%;gap:6%;position:relative}
+.page .band{position:absolute;inset:auto 0 0 0;height:12%;background:#0a6b6b}
+.page .band::before{content:"";position:absolute;top:-6px;inset-inline:0;height:6px;background:#f3d27a}
+.social{aspect-ratio:1;background:#0a6b6b;color:#fff;display:flex;flex-direction:column;justify-content:space-between;padding:8%;border-radius:6px}
+.slide{aspect-ratio:16/9;background:#f1f5f4;color:#10282b;display:grid;grid-template-columns:1fr auto;align-items:center;padding:6%;gap:6%;border-radius:6px;position:relative;overflow:hidden}
+.grade{font-family:var(--display);font-weight:800;font-size:clamp(2rem,8vw,4.4rem);line-height:1;color:#f3d27a}
+.bars{display:flex;align-items:flex-end;gap:6px;height:110px} .bars div{flex:1;border-radius:4px 4px 0 0}
+.icons{display:flex;gap:18px;flex-wrap:wrap} .icons figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:.8rem;color:var(--ink2)}
+.icons svg{width:40px;height:40px;stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.clear{position:relative;display:inline-block;padding:34px;background:repeating-linear-gradient(45deg,var(--teal-100) 0 6px,transparent 6px 12px);border:1px dashed var(--teal-700)}
+.clear img{display:block;height:80px;max-width:100%;background:#fff} .clear{max-width:100%}
+@media (max-width:640px){ h1{font-size:1.8rem} .tone{grid-template-columns:1fr} .type-row .meta{width:100%} }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <img src="logo-horizontal.svg" alt="مُستبين" height="34" id="hdrLogo">
+  <nav><a href="#concepts">الاستكشاف</a><a href="#logo">الشعار</a><a href="#use">الاستخدام</a><a href="#color">الألوان</a><a href="#type">الخطوط</a><a href="#voice">النبرة</a><a href="#apps">التطبيقات</a></nav>
+</div></header>
+
+<section><div class="in">
+  <span class="tag">دليل الهوية · الإصدار ١</span>
+  <h1 style="margin-top:10px">مُستبين: أن يتّضح الأمر</h1>
+  <p class="lead">الاسم من «استبان»: صار واضحاً. والشعار حرف الميم، أول حروف الاسم، رأسه حلقة تحيط بنقطة ذهبية: النقطة التي يتّضح عندها الأمر. لا دماغ ولا روبوت ولا عدسة مكبّرة؛ حرف عربي واحد يُقرأ في ١٦ بكسل.</p>
+  <p class="small">القيم: الوضوح، الدقة، الصدق، الخصوصية (كل شيء على الجهاز)، العربية أولاً. كل ملفات هذا الدليل محلية، والخطوط من <code>../vendor/fonts.css</code>.</p>
+</div></section>
+
+<section id="concepts"><div class="in">
+  <h2>١. استكشاف ثلاثة اتجاهات</h2>
+  <p class="small">رسمنا ثلاثة اتجاهات مختلفة ثم اخترنا واحداً وصقلناه.</p>
+  <div class="grid">
+    <div class="card"><div class="art"><img src="concepts/a-meem-lens.svg" alt="الاتجاه أ"></div><h3>أ. ميم العدسة <span class="tag">المختار</span></h3>
+      <p class="small">حرف الميم مرسوماً بخطّ واحد ثابت السُّمك: رأس دائري مغلق يصير عدسة، وفي عينه نقطة ذهبية هي «موضع الاتضاح»، وذيل ينزل ثم ينعطف كما يكتب الخطاط الميم المفردة. عربي من أول نظرة، لا يشبه أيقونات التحليل المعتادة، ويبقى مقروءاً في ١٦ بكسل لأنه شكلان فقط: حلقة وذيل. النقطة الذهبية تحمل ذهب الهوية في أصغر مساحة.</p></div>
+    <div class="card"><div class="art ink"><img src="concepts/b-bars-check.svg" alt="الاتجاه ب"></div><h3>ب. من الأعمدة إلى العلامة</h3>
+      <p class="small">عمودان صاعدان يكتمل ثالثهما علامةَ صح ذهبية: من البيانات إلى قرار. واضح الدلالة وقوي صغيراً، لكنه يعد بالنجاح قبل التحليل (والتطبيق صادق: قد تكون النتيجة سيئة)، وعلامة الصح والأعمدة مألوفة في مئات التطبيقات، ولا شيء فيه عربي.</p></div>
+    <div class="card"><div class="art"><img src="concepts/c-kashida-wordmark.svg" alt="الاتجاه ج"></div><h3>ج. كلمة بكشيدة</h3>
+      <p class="small">الاسم وحده بخط Alexandria، تحته خط أساس تيلي ممدود كالكشيدة عليه نقطة ذهبية كمؤشّر على مقياس. أنيق في الترويسات، لكنه لا يعطي أيقونة تطبيق ولا رمز موقع، ويضعف تحت ٢٤ بكسل. أبقينا منه فكرة خط الأساس والنقطة في تصميم الغلاف والشرائح.</p></div>
+  </div>
+</div></section>
+
+<section id="logo"><div class="in">
+  <h2>٢. منظومة الشعار</h2>
+  <p class="small">الكلمة «مُستبين» محوّلة إلى مسارات من Alexandria ExtraBold، فتظهر دون الخط. الملفات في <code>brand/</code>، وتُعاد بالأمر <code>node brand/tools/make-logos.js</code>.</p>
+  <div class="grid">
+    <div class="card"><div class="art"><img src="logo-horizontal.svg" alt=""></div><b>الأفقي الأساسي</b><code>logo-horizontal.svg</code></div>
+    <div class="card"><div class="art"><img src="logo-stacked.svg" alt=""></div><b>العمودي</b><code>logo-stacked.svg</code></div>
+    <div class="card"><div class="art"><img src="mark.svg" alt=""></div><b>الرمز وحده</b><code>mark.svg</code></div>
+    <div class="card"><div class="art"><img src="logo-mono-dark.svg" alt=""></div><b>أحادي داكن</b><code>logo-mono-dark.svg</code></div>
+    <div class="card"><div class="art ink"><img src="logo-mono-light.svg" alt=""></div><b>أحادي فاتح</b><code>logo-mono-light.svg</code></div>
+    <div class="card"><div class="art teal"><img src="logo-reversed.svg" alt=""></div><b>معكوس على التيلي</b><code>logo-reversed.svg</code></div>
+    <div class="card"><div class="art dark"><img src="logo-dark-bg.svg" alt=""></div><b>على الخلفية الداكنة</b><code>logo-dark-bg.svg</code></div>
+    <div class="card"><div class="art"><img src="logo-en.svg" alt=""></div><b>اللاتيني الثانوي</b><code>logo-en.svg</code></div>
+    <div class="card"><div class="art"><img src="wordmark.svg" alt=""></div><b>الكلمة وحدها</b><code>wordmark.svg</code></div>
+  </div>
+  <h3 style="margin:26px 0 10px">أيقونة التطبيق والرمز الصغير</h3>
+  <div class="card">
+    <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap">
+      <figure style="margin:0;text-align:center"><img src="favicon.svg" width="16" height="16" alt=""><div class="small">16</div></figure>
+      <figure style="margin:0;text-align:center"><img src="favicon.svg" width="32" height="32" alt=""><div class="small">32</div></figure>
+      <figure style="margin:0;text-align:center"><img src="favicon.svg" width="48" height="48" alt=""><div class="small">48</div></figure>
+      <figure style="margin:0;text-align:center"><img src="mark-on-teal.svg" width="96" height="96" alt=""><div class="small">96</div></figure>
+      <figure style="margin:0;text-align:center"><img src="icon-maskable.svg" width="96" height="96" alt="" style="border-radius:50%"><div class="small">قابلة للقص (دائرة)</div></figure>
+      <figure style="margin:0;text-align:center"><span style="display:block;width:96px;height:96px;border-radius:28px;background:url(android-background.svg) center/cover"><img src="android-foreground.svg" width="96" height="96" alt=""></span><div class="small">Android تكيّفية</div></figure>
+    </div>
+    <p class="small">تحت ٤٨ بكسل نستعمل <code>favicon.svg</code>: خطوط أثخن ونقطة أكبر. الأيقونة القابلة للقص تضع الرمز داخل ٨٠٪ من المساحة (منطقة الأمان في PWA)، ومقدّمة Android داخل ٦٦٪ من لوح ١٠٨dp. ملف Windows ‏<code>apps/res/icon.ico</code> من <code>apps/icons.js</code>.</p>
+  </div>
+</div></section>
+
+<section id="use"><div class="in">
+  <h2>٣. قواعد الاستخدام</h2>
+  <div class="grid">
+    <div class="card"><h3>المساحة الخالية</h3><div style="text-align:center"><span class="clear"><img src="logo-horizontal.svg" alt=""></span></div>
+      <p class="small">اترك حول الشعار مساحة تساوي قطر حلقة الميم (س) من كل جهة. لا نص ولا حافة ولا صورة داخلها.</p></div>
+    <div class="card"><h3>أصغر مقاس</h3><div class="art" style="gap:12px"><img src="logo-horizontal.svg" alt="" style="height:24px"><img src="mark.svg" alt="" style="height:16px"></div>
+      <p class="small">الأفقي: ارتفاع ٢٤ بكسل على الشاشة، ١٠ مم في الطباعة. الرمز وحده: ١٦ بكسل (بنسخة <code>favicon.svg</code>)، ٥ مم طباعة. العمودي: ٦٤ بكسل.</p></div>
+  </div>
+  <h3 style="margin:22px 0 10px">افعل / لا تفعل</h3>
+  <div class="dd">
+    <div class="card do"><div class="art"><img src="logo-horizontal.svg" alt=""></div><p class="small">✓ الألوان الأصلية على خلفية فاتحة.</p></div>
+    <div class="card do"><div class="art teal"><img src="logo-reversed.svg" alt=""></div><p class="small">✓ النسخة المعكوسة على التيلي.</p></div>
+    <div class="card dont"><div class="art"><img src="logo-horizontal.svg" alt="" style="transform:scaleX(1.5);max-width:70%"></div><p class="small">✗ لا تمطّ الشعار ولا تضغطه.</p></div>
+    <div class="card dont"><div class="art" style="background:linear-gradient(90deg,#f3a,#3af)"><img src="logo-horizontal.svg" alt=""></div><p class="small">✗ لا تضعه على خلفية مزدحمة أو متدرّجة.</p></div>
+    <div class="card dont"><div class="art"><img src="logo-horizontal.svg" alt="" style="filter:hue-rotate(160deg)"></div><p class="small">✗ لا تغيّر الألوان.</p></div>
+    <div class="card dont"><div class="art"><img src="mark.svg" alt="" style="height:60px;transform:scaleX(-1)"></div><p class="small">✗ لا تعكس الميم ولا تدوّرها؛ ستصير حرفاً لاتينياً.</p></div>
+    <div class="card dont"><div class="art"><img src="logo-horizontal.svg" alt="" style="filter:drop-shadow(4px 6px 3px rgba(0,0,0,.5))"></div><p class="small">✗ لا ظلال ولا توهّج ولا تأثيرات.</p></div>
+    <div class="card dont"><div class="art" style="font-family:var(--display);font-size:2rem;font-weight:800;color:#0a6b6b;gap:8px;display:flex"><span>مُستبين</span><img src="mark.svg" alt="" style="height:44px"></div><p class="small">✗ لا تعِد كتابة الكلمة بخطّ حيّ؛ استعمل الملف.</p></div>
+  </div>
+</div></section>
+
+<section id="color"><div class="in">
+  <h2>٤. الألوان</h2>
+  <p class="small">بقي التيلي والذهبي. التيلي ‎#0a6b6b‎ يجتاز AA للنص على الأبيض والخلفية. الذهبي ‎#f3d27a‎ للإبراز والرمز فقط، لا للنص على الفاتح؛ للنص الذهبي استعمل ذهبي ٧٠٠. النسب تُحسب في الصفحة نفسها (WCAG 2.2).</p>
+  <div class="scroll"><table id="pal"><thead><tr><th></th><th>الاسم</th><th>القيمة</th><th>الدور</th><th>على الأبيض</th><th>على ‎#f1f5f4‎</th><th>على الحبر</th></tr></thead><tbody></tbody></table></div>
+  <p class="small" style="margin-top:8px">AA: ‏٤٫٥ للنص العادي، ٣ للنص الكبير (٢٤ بكسل، أو ١٩ عريض) ولعناصر الواجهة والرسوم.</p>
+</div></section>
+
+<section id="type"><div class="in">
+  <h2>٥. الخطوط</h2>
+  <p class="small">Alexandria للعناوين والأرقام الكبيرة (٥٠٠/٧٠٠/٨٠٠). IBM Plex Sans Arabic للنص (٤٠٠/٥٠٠/٦٠٠). IBM Plex Mono للأرقام في الجداول والقيم الإحصائية. السطر ١٫٧–١٫٨ للعربية. سلّم بنسبة ١٫٢٥.</p>
+  <div class="type-row"><span class="meta">عرض · Alexandria 800 · 48/56</span><span style="font-family:var(--display);font-weight:800;font-size:48px;line-height:1.15">درجة واضحة</span></div>
+  <div class="type-row"><span class="meta">ع١ · Alexandria 700 · 32/42</span><span style="font-family:var(--display);font-weight:700;font-size:32px">أهم المشكلات في ملفك</span></div>
+  <div class="type-row"><span class="meta">ع٢ · Alexandria 700 · 24/34</span><span style="font-family:var(--display);font-weight:700;font-size:24px">ما تفعله الآن</span></div>
+  <div class="type-row"><span class="meta">ع٣ · Alexandria 500 · 19/30</span><span style="font-family:var(--display);font-weight:500;font-size:19px">جودة البيانات</span></div>
+  <div class="type-row"><span class="meta">نص · Plex Arabic 400 · 16/29</span><span>في العمود «العمر» ٣٢ خانة فارغة من ٤١٠، أي ٨٪. لا تؤثر في النتيجة العامة.</span></div>
+  <div class="type-row"><span class="meta">صغير · Plex Arabic 500 · 13/22</span><span style="font-size:13px;font-weight:500;color:var(--ink2)">حُلّل على هذا الجهاز · لم يُرفع شيء</span></div>
+  <div class="type-row"><span class="meta">أرقام · Plex Mono 500 · 15</span><span class="mono" style="font-size:15px">α = 0.87 · n = 410 · p &lt; .001</span></div>
+</div></section>
+
+<section><div class="in">
+  <h2>٦. الأيقونات والرسوم البيانية</h2>
+  <div class="grid">
+    <div class="card"><h3>الأيقونات</h3>
+      <div class="icons">
+        <figure><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/></svg>ملف</figure>
+        <figure><svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg>مجلد</figure>
+        <figure><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-6-5-9 8"/></svg>صورة</figure>
+        <figure><svg viewBox="0 0 24 24"><path d="M5 20V12M12 20V6M19 20v-5"/></svg>نتيجة</figure>
+        <figure><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>على الجهاز</figure>
+        <figure><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" style="fill:var(--gold-300);stroke:none"/></svg>الاتضاح</figure>
+      </div>
+      <p class="small">خط ٢ بكسل على شبكة ٢٤، أطراف مدوّرة، بلا تعبئة إلا نقطة ذهبية واحدة عند الحاجة. الأسهم تتجه مع القراءة (يميناً إلى يسار).</p></div>
+    <div class="card"><h3>الرسوم البيانية</h3>
+      <div class="bars" aria-hidden="true"><div style="height:80%;background:var(--s1)"></div><div style="height:55%;background:var(--s1)"></div><div style="height:35%;background:var(--s1)"></div><div style="height:65%;background:var(--s2)"></div><div style="height:45%;background:var(--s3)"></div></div>
+      <p class="small">البيانات بالأزرق ‎#2a78d6‎ (لون السلسلة في التطبيق) لا بالتيلي، حتى لا تختلط البيانات بعناصر الواجهة. فئات متعددة: أزرق ‎#2a78d6‎، برتقالي ‎#eb6834‎، أخضر ‎#1baf7a‎. المقاييس المتباعدة: أحمر ‎#c43c3c‎ ← رمادي ‎#dcdcd6‎ → أزرق ‎#256abf‎. الذهبي يبرز قيمة واحدة فقط. لا ثلاثي الأبعاد ولا ظلال، والأرقام دائماً على الأعمدة أو في جدول بجانبها.</p></div>
+    <div class="card"><h3>الرسوم التوضيحية</h3>
+      <svg viewBox="0 0 300 120" style="width:100%;height:auto" aria-hidden="true"><path d="M10 100H290" stroke="#0a6b6b" stroke-width="4" stroke-linecap="round"/><g fill="none" stroke="#10282b" stroke-width="3" stroke-linecap="round"><path d="M40 100V70M70 100V50M100 100V80"/><circle cx="190" cy="56" r="26"/></g><circle cx="190" cy="56" r="9" fill="#f3d27a"/><path d="M130 64h30" stroke="#0a6b6b" stroke-width="3" stroke-dasharray="4 6"/></svg>
+      <p class="small">خطّية هادئة: خط أساس تيلي، خطوط حبرية، ونقطة ذهبية واحدة. لا شخصيات كرتونية ولا أدمغة ولا روبوتات.</p></div>
+  </div>
+</div></section>
+
+<section id="voice"><div class="in">
+  <h2>٧. نبرة الكلام</h2>
+  <p>نكتب كمن يشرح لزميل: جملة قصيرة، رقم حقيقي، ثم ما يُفعل. نقول ما لا نعرفه. لا مبالغة ولا وعود ولا «ذكاء خارق».</p>
+  <div class="tone" style="margin-top:12px">
+    <div><b>نعم</b><p>حُلّل الملف على جهازك. لم يُرفع شيء.</p></div><div><b>لا</b><p class="no">تقنية ذكاء اصطناعي ثورية تحمي بياناتك بالكامل!</p></div>
+    <div><p>الدرجة ٦٢ من ١٠٠. السبب الأكبر: ١٨٪ من الإجابات فارغة.</p></div><div><p class="no">نتائج مذهلة! اكتشف رؤى خفية في بياناتك.</p></div>
+    <div><p>العينة ٤٠ مشاركاً؛ أصغر من أن نعمّم منها.</p></div><div><p class="no">تحليل دقيق ١٠٠٪ لكل الحالات.</p></div>
+    <div><p>احذف العمودين المكرّرين ثم أعد التحليل.</p></div><div><p class="no">يُنصح باتخاذ الإجراءات المناسبة لتحسين الجودة.</p></div>
+  </div>
+</div></section>
+
+<section id="apps"><div class="in">
+  <h2>٨. تطبيقات نموذجية</h2>
+  <h3 style="margin:10px 0">ترويسة التطبيق</h3>
+  <div class="mock"><div class="apphead"><img src="logo-horizontal.svg" alt="مُستبين" style="height:28px"><span class="small" style="color:#465d5c">تحليل الملفات والمجلدات على جهازك</span><span style="margin-inline-start:auto"></span><button>حمّل ملفات</button></div>
+    <div style="padding:14px;color:var(--ink2)" class="small">… بقية الواجهة</div></div>
+  <div class="grid" style="margin-top:20px">
+    <div><h3 style="margin-bottom:8px">غلاف التقرير</h3><div class="page">
+      <img src="logo-horizontal.svg" alt="" style="height:28px;align-self:flex-start">
+      <div style="margin-top:auto"><div class="small" style="color:#465d5c">تقرير تحليل</div><div style="font-family:var(--display);font-weight:800;font-size:1.5rem;line-height:1.3">استبانة رضا الموظفين ٢٠٢٦</div>
+      <div style="width:60px;height:4px;background:#0a6b6b;margin:12px 0;position:relative"><span style="position:absolute;inset-inline-end:-6px;top:-4px;width:12px;height:12px;border-radius:50%;background:#f3d27a"></span></div>
+      <div class="small" style="color:#465d5c">١٤ ديسمبر ٢٠٢٦ · حُلّل على الجهاز</div></div><div style="height:14%"></div><div class="band"></div></div></div>
+    <div><h3 style="margin-bottom:8px">صفحة عنوان Word</h3><div class="page" style="justify-content:center;text-align:center;align-items:center">
+      <img src="logo-stacked.svg" alt="" style="height:70px">
+      <div style="font-family:var(--display);font-weight:700;font-size:1.25rem">تقرير جودة البيانات</div>
+      <div class="small" style="color:#465d5c">الجهة: إدارة الموارد البشرية<br>إعداد: فريق التحليل<br>سري · للاستخدام الداخلي</div></div></div>
+    <div><h3 style="margin-bottom:8px">منشور ‎1080×1080‎</h3><div class="social">
+      <img src="logo-reversed.svg" alt="" style="height:30px;align-self:flex-start;margin:-6px">
+      <div><div style="font-family:var(--display);font-weight:800;font-size:clamp(1.2rem,4vw,1.9rem);line-height:1.35">ملفّك لا يغادر جهازك.</div><p style="color:#dbebe9;font-size:.9rem;margin-top:6px">حلّل الاستبانات والمستندات والصور دون إنترنت، بالعربية.</p></div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#f3d27a"><span style="width:10px;height:10px;border-radius:50%;background:#f3d27a"></span>مجاني · مفتوح المصدر</div></div></div>
+  </div>
+  <h3 style="margin:20px 0 8px">شريحة عنوان</h3>
+  <div class="slide"><div><img src="logo-horizontal.svg" alt="" style="height:clamp(20px,4vw,34px)"><div style="font-family:var(--display);font-weight:800;font-size:clamp(1.2rem,4vw,2.4rem);line-height:1.3;margin-top:6%">نتائج استبانة ٢٠٢٦</div><div style="color:#465d5c;font-size:clamp(.75rem,1.8vw,1rem)">٤١٠ مشاركين · الدرجة العامة والخطوات التالية</div></div>
+    <img src="mark.svg" alt="" style="height:clamp(80px,22vw,220px);opacity:.95"><div style="position:absolute;inset:auto 0 0 0;height:3%;background:#0a6b6b"></div></div>
+</div></section>
+
+<footer class="in" style="padding:24px 16px"><span class="small">© مُستبين. الشعار والكلمة من مسارات مرسومة؛ لا تعدّلها يدوياً، عدّل <code>brand/tools/make-logos.js</code>.</span></footer>
+
+<script>
+const P=[['تيلي ٧٠٠ (أساسي)','#0a6b6b','الأزرار، الروابط، الرمز'],['تيلي ٨٠٠','#074f4f','حالة التمرير، نص على التيلي الفاتح'],['تيلي ٤٠٠','#43b8b0','اللون الأساسي في الوضع الداكن'],['تيلي ١٠٠','#dbebe9','خلفية ناعمة، تحديد'],
+['ذهبي ٣٠٠','#f3d27a','إبراز، نقطة الرمز، تظليل نص'],['ذهبي ٧٠٠','#8a6410','نص ذهبي على الفاتح'],['حبر','#10282b','النص الأساسي'],['حبر ٢','#465d5c','نص ثانوي'],['خافت','#56686b','تسميات'],['خلفية','#f1f5f4','خلفية الصفحة'],
+['جيد','#14703a','نتيجة جيدة (نص)'],['تنبيه','#8a5200','تحذير (نص)'],['حرج','#b3261e','مشكلة حرجة (نص)'],['سلسلة البيانات','#2a78d6','الرسوم البيانية']];
+const L=h=>{const c=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const cell=(a,b)=>{const r=cr(a,b),k=r>=4.5?'pass':r>=3?'large':'fail';return `<td class="${k}"><span class="mono">${r.toFixed(2)}</span> ${r>=7?'AAA':r>=4.5?'AA':r>=3?'كبير فقط':'لا'}</td>`};
+document.querySelector('#pal tbody').innerHTML=P.map(([n,h,r])=>`<tr><td><div class="sw" style="background:${h}"></div></td><td>${n}</td><td class="mono">${h}</td><td class="small">${r}</td>${cell(h,'#ffffff')}${cell(h,'#f1f5f4')}${cell(h,'#10282b')}</tr>`).join('');
+const dk=matchMedia('(prefers-color-scheme: dark)');const sw=()=>{document.getElementById('hdrLogo').src=dk.matches&&document.documentElement.dataset.theme!=='light'?'logo-dark-bg.svg':'logo-horizontal.svg'};sw();dk.addEventListener('change',sw);
+</script>
+</body>
+</html>

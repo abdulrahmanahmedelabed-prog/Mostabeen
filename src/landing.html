@@ -6,7 +6,7 @@
 <style>
 /* Layout: an audit file. A plain-spoken hero, then the page's centre of gravity is a numbered register of our own shortcomings, set like findings in a compliance report. */
 :root{
-  --bg:#f1f5f4; --surface:#fcfdfc; --ink:#10282b; --ink2:#465d5c; --muted:#75878a; --line:#d5dedc;
+  --bg:#f1f5f4; --surface:#fcfdfc; --ink:#10282b; --ink2:#465d5c; --muted:#56686b; --line:#d5dedc;
   --accent:#0a6b6b; --accent-ink:#ffffff; --accent-soft:#dbebe9; --mark:#f3d27a; --mark-ink:#10282b;
   --deep:#0d2b2e; --deep-ink:#e9f1f0; --deep-2:#a9c3c0; --deep-line:#27474a;
   --neg3:#c43c3c; --neg1:#f2b8b8; --mid:#dcdcd6; --pos1:#b7d3f6; --pos3:#256abf;
@@ -16,11 +16,11 @@
   --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#80928f; --line:#263637;
+  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#9aaca9; --line:#263637;
   --accent:#43b8b0; --accent-ink:#04201f; --accent-soft:#16302f; --mark:#e2bd55; --mark-ink:#10282b;
   --deep:#061011; --deep-ink:#e9f1f0; --deep-2:#9db5b2; --deep-line:#223536; --mid:#4a4a46; color-scheme:dark } }
 :root[data-theme="dark"]{
-  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#80928f; --line:#263637;
+  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#9aaca9; --line:#263637;
   --accent:#43b8b0; --accent-ink:#04201f; --accent-soft:#16302f; --mark:#e2bd55; --mark-ink:#10282b;
   --deep:#061011; --deep-ink:#e9f1f0; --deep-2:#9db5b2; --deep-line:#223536; --mid:#4a4a46; color-scheme:dark }
 *{box-sizing:border-box}
@@ -92,6 +92,14 @@ footer p{max-width:90ch}
   .nav nav{display:none}
 }
 @media (prefers-reduced-motion:no-preference){ .spec{transition:transform .3s} .spec:hover{transform:rotate(0)} }
+.copy .note a{display:inline-block;padding:11px 4px;margin-block:-11px}
+.said{font-size:1rem;line-height:1.6} .said.small{font-size:.9rem;color:var(--ink2)}
+.btn.big{font-size:1.15rem;padding:14px 28px;min-height:52px}
+.dlmain{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+details.more{border-top:1px solid var(--line);padding-top:10px} details.more>summary{cursor:pointer;font-weight:600;color:var(--accent);min-height:44px;display:flex;align-items:center}
+details.more[open]>summary{margin-bottom:10px} details.more.dark{border-color:var(--deep-line)} details.more.dark>summary{color:var(--mark)}
+ul.dll{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px} ul.dll li{padding-block:6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+ul.dll a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
 .dl a.card{display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);text-decoration:none}
 .dl a.card:hover{border-color:var(--accent)}
@@ -105,48 +113,58 @@ footer p{max-width:90ch}
 
 <div dir="rtl" lang="ar">
 <header class="nav"><div class="in">
-  <span class="logo">مُستبين</span>
-  <nav><a href="#download">التنزيل</a><a href="#install">التثبيت دون إنترنت</a><a href="#how">ماذا يحلل</a><a href="#weak">حدودنا</a><a href="#compare">المقارنة</a></nav>
+  <a class="logo" href="#" aria-label="مُستبين"><svg viewBox="0 0 533.7 120" height="30" aria-hidden="true" style="display:block;height:30px;width:auto;color:var(--ink)"><path transform="translate(0 90.3) scale(0.09844134536505332)" fill="currentColor" d="M1356 0L1356 -202Q1364 -202 1370 -174Q1376 -147 1376 -102Q1376 -56 1370 -28Q1364 0 1356 0ZM1321 0Q1237 0 1177 -34Q1117 -68 1085 -132Q1053 -197 1053 -286L1053 -525L1227 -525L1227 -286Q1227 -253 1235 -235Q1242 -217 1263 -209Q1283 -202 1321 -202L1356 -202L1356 0ZM929 -223Q856 -223 787 -233Q717 -244 651 -263L651 -473Q709 -449 781 -437Q853 -425 929 -425Q1007 -425 1077 -437Q1147 -450 1207 -474L1207 -263Q1142 -244 1073 -233Q1003 -223 929 -223ZM424 285Q327 285 255 252Q183 218 136 158Q88 98 64 19Q40 -61 40 -153Q40 -189 44 -225Q48 -262 56 -297L224 -266Q218 -237 216 -209Q214 -181 214 -153Q214 -77 236 -24Q257 29 304 56Q350 83 424 83Q498 83 549 56Q599 29 625 -24Q651 -77 651 -156L651 -525L825 -525L825 -156Q825 -62 799 18Q773 98 722 158Q670 218 596 252Q521 285 424 285ZM433 -527Q391 -527 364 -554Q337 -581 337 -623Q337 -665 364 -692Q391 -719 433 -719Q475 -719 502 -692Q529 -665 529 -623Q529 -581 502 -554Q475 -527 433 -527ZM1227 241Q1194 241 1173 220Q1151 198 1151 165Q1151 132 1173 111Q1194 89 1227 89Q1260 89 1282 111Q1303 132 1303 165Q1303 198 1282 220Q1260 241 1227 241ZM1053 241Q1020 241 999 220Q977 198 977 165Q977 132 999 111Q1020 89 1053 89Q1086 89 1108 111Q1130 132 1130 165Q1130 198 1108 220Q1086 241 1053 241ZM1356 0L1356 -202L1413 -202Q1451 -202 1471 -209Q1491 -217 1499 -235Q1507 -253 1507 -286L1507 -525L1681 -525L1681 -286Q1681 -197 1649 -133Q1616 -69 1557 -35Q1497 -1 1413 0ZM1775 0Q1691 0 1631 -34Q1571 -68 1539 -132Q1507 -197 1507 -286L1681 -286Q1681 -253 1689 -235Q1696 -217 1717 -209Q1737 -202 1775 -202L1809 -202L1809 0ZM1809 0L1809 -202Q1818 -202 1824 -174Q1829 -147 1829 -102Q1829 -56 1824 -28Q1818 0 1809 0ZM1356 0Q1347 0 1342 -28Q1336 -56 1336 -102Q1336 -147 1342 -174Q1347 -202 1356 -202ZM1581 302Q1539 302 1512 275Q1485 248 1485 206Q1485 164 1512 137Q1539 110 1581 110Q1624 110 1651 137Q1677 164 1677 206Q1677 248 1651 275Q1624 302 1581 302ZM1809 0L1809 -202L1866 -202Q1904 -202 1924 -209Q1944 -217 1952 -235Q1960 -253 1960 -286L1960 -525L2134 -525L2134 -286Q2134 -197 2102 -133Q2069 -69 2010 -35Q1950 -1 1866 0ZM2228 0Q2144 0 2084 -34Q2024 -68 1992 -132Q1960 -197 1960 -286L2134 -286Q2134 -253 2142 -235Q2149 -217 2170 -209Q2190 -202 2228 -202L2262 -202L2262 0ZM2262 0L2262 -202Q2271 -202 2277 -174Q2282 -147 2282 -102Q2282 -56 2277 -28Q2271 0 2262 0ZM1809 0Q1800 0 1795 -28Q1789 -56 1789 -102Q1789 -147 1795 -174Q1800 -202 1809 -202ZM2122 -615Q2089 -615 2068 -636Q2046 -657 2046 -690Q2046 -724 2068 -745Q2089 -767 2122 -767Q2156 -767 2177 -745Q2198 -724 2198 -690Q2198 -657 2177 -636Q2156 -615 2122 -615ZM1948 -615Q1915 -615 1894 -636Q1872 -657 1872 -690Q1872 -724 1894 -745Q1915 -767 1948 -767Q1982 -767 2004 -745Q2025 -724 2025 -690Q2025 -657 2004 -636Q1982 -615 1948 -615ZM3347 0Q3263 0 3203 -34Q3143 -68 3111 -132Q3079 -197 3079 -286L3253 -286Q3253 -253 3261 -235Q3269 -217 3289 -209Q3309 -202 3347 -202L3382 -202L3382 0ZM2262 0Q2253 0 2248 -28Q2242 -56 2242 -102Q2242 -147 2248 -174Q2253 -202 2262 -202ZM3033 0Q2980 0 2932 -24Q2883 -49 2851 -101Q2819 -153 2816 -233L2913 -279Q2914 -238 2940 -216Q2966 -195 2996 -195Q3028 -195 3054 -217Q3079 -240 3079 -286L3079 -525L3253 -525L3253 -250Q3253 -164 3221 -108Q3189 -53 3139 -26Q3089 0 3033 0ZM2262 0L2262 -202L2318 -202Q2357 -202 2377 -209Q2397 -217 2405 -235Q2413 -253 2413 -286L2413 -427L2586 -427L2586 -286Q2586 -197 2554 -132Q2522 -68 2463 -34Q2403 0 2318 0ZM2701 0Q2648 0 2600 -24Q2551 -49 2519 -101Q2486 -153 2483 -233L2580 -279Q2582 -238 2608 -216Q2634 -195 2664 -195Q2696 -195 2722 -217Q2747 -240 2747 -286L2747 -476L2921 -476L2921 -250Q2921 -164 2889 -108Q2857 -53 2807 -26Q2757 0 2701 0ZM3382 0L3382 -202Q3391 -202 3397 -174Q3402 -147 3402 -102Q3402 -56 3397 -28Q3391 0 3382 0ZM3830 -637Q3802 -637 3764 -643Q3725 -650 3687 -662L3715 -743Q3742 -734 3773 -728Q3804 -723 3829 -723Q3838 -723 3846 -724Q3854 -725 3862 -726Q3848 -745 3840 -765Q3832 -785 3832 -807Q3832 -837 3847 -862Q3861 -887 3886 -902Q3911 -917 3941 -917Q3986 -917 4016 -886Q4046 -855 4046 -806Q4046 -758 4015 -719Q3984 -680 3935 -658Q3886 -637 3830 -637ZM3943 -767Q3951 -776 3955 -786Q3959 -797 3959 -808Q3959 -819 3955 -824Q3950 -830 3942 -830Q3933 -830 3926 -824Q3918 -818 3918 -807Q3918 -797 3925 -787Q3931 -778 3943 -767ZM3382 0L3382 -202Q3422 -202 3451 -213Q3479 -224 3504 -249Q3529 -275 3557 -316Q3583 -352 3613 -389Q3643 -426 3680 -457Q3717 -489 3763 -508Q3808 -527 3866 -527Q3923 -527 3968 -503Q4013 -479 4045 -436Q4076 -394 4093 -336Q4109 -278 4109 -209Q4109 -151 4095 -86Q4081 -22 4056 32L3888 -35Q3911 -75 3923 -119Q3935 -164 3935 -209Q3935 -271 3916 -299Q3897 -328 3863 -328Q3840 -328 3814 -313Q3787 -299 3758 -270Q3729 -241 3697 -196Q3649 -127 3603 -84Q3556 -41 3504 -20Q3451 0 3382 0ZM4046 -170L4056 32Q3953 38 3878 31Q3802 23 3746 4Q3689 -15 3645 -45Q3601 -75 3563 -115L3676 -234Q3709 -200 3759 -184Q3808 -169 3879 -167Q3950 -165 4046 -170ZM3382 0Q3373 0 3368 -28Q3362 -56 3362 -102Q3362 -147 3368 -174Q3373 -202 3382 -202Z"/><g transform="translate(408 -27.6) scale(0.3207)"><circle cx="282" cy="196" r="81" fill="none" style="stroke:var(--accent)" stroke-width="58"/><path d="M226 254C206 290 200 330 200 376q0 48-48 48h-36" fill="none" style="stroke:var(--accent)" stroke-width="58" stroke-linecap="round"/><circle cx="282" cy="196" r="30" fill="#f3d27a"/></g></svg></a>
+  <nav><a href="#download">التنزيل</a><a href="#how">ماذا يحلل</a><a href="#weak">حدودنا</a><a href="#compare">المقارنة</a></nav>
   <a class="btn primary" href="__APP_URL__">افتح التطبيق</a>
 </div></header>
 
 <section class="hero"><div class="in">
   <div class="copy">
-    <span class="eyebrow">ملفات · مجلدات · استبانات · مستندات · صور · صفحات ويب · قوائم فحص</span>
-    <h1>حلّل كل ملفاتك على جهازك <mark>دون إنترنت</mark></h1>
-    <p class="lede">ارفع ملفاً أو عدة ملفات أو مجلداً كاملاً أو أرشيف ZIP. يقرأ مستبين الجداول والاستبانات وملفات Word و PDF و PowerPoint والصور والصفحات المحفوظة، ثم يعطيك ملخصاً شاملاً، ودرجات لكل معيار، ونقاط القوة والضعف بدرجاتها، والفجوات، ومؤشرات التلاعب، وفحص الامتثال. ملفاتك لا تغادر جهازك.</p>
-    <div class="cta"><a class="btn primary" href="#download">نزّل مستبين</a><a class="btn" href="__APP_URL__">افتحه في المتصفح</a></div>
-    <p class="note">نسخة أولى. كل المؤشرات آلية تقيس ما يمكن حسابه، ولا تغني عن حكم مختص. اقرأ حدودنا أدناه.</p>
+    <span class="eyebrow">استبانات · جداول · مستندات · صور · مجلدات كاملة</span>
+    <h1>حلّل ملفاتك على جهازك <mark>دون إنترنت</mark></h1>
+    <p class="lede">اختر ملفاً أو مجلداً، فتظهر لك درجة واضحة وأهم المشكلات وما تفعله الآن، بالعربية. لا يُرفع شيء من جهازك.</p>
+    <div class="cta"><a class="btn primary" id="try" href="__APP_URL__#try">جرّب الآن بملف نموذجي</a><a class="btn" id="dl-main-top" href="#download">نزّل مستبين</a></div>
+    <p class="note">نسخة أولى. المؤشرات آلية ولا تغني عن حكم مختص. <a href="#weak">حدودنا</a></p>
   </div>
-  <div class="spec" aria-label="عيّنة من مخرجات التطبيق على بيانات تجريبية">
-    <div class="cap"><span>عيّنة من المخرجات</span><span>بيانات تجريبية · <span class="num">n = 242</span></span></div>
-    <div class="lk"><span>يتعاون زملائي معي بفاعلية</span><div class="stack"><i style="flex:3;background:var(--neg3)"></i><i style="flex:15;background:var(--neg1)"></i><i style="flex:17;background:var(--mid)"></i><i style="flex:37;background:var(--pos1)"></i><i style="flex:28;background:var(--pos3)"></i></div></div>
-    <div class="lk"><span>أرى فرصاً واضحة للتطور المهني</span><div class="stack"><i style="flex:16;background:var(--neg3)"></i><i style="flex:22;background:var(--neg1)"></i><i style="flex:33;background:var(--mid)"></i><i style="flex:21;background:var(--pos1)"></i><i style="flex:8;background:var(--pos3)"></i></div></div>
-    <div class="out">Cronbach α = 0.905, k = 8, n = 195<br>H(4) = 29.38, p &lt; .001, ε² = 0.125<br>BH-adjusted: 9 / 33 significant<br>Benford · duplicates · PDF revisions</div>
+  <div class="spec" aria-label="مثال من نتيجة استبانة تجريبية">
+    <div class="cap"><span>مثال من النتيجة</span><span>استبانة تجريبية · <span class="num">242</span> مشاركاً</span></div>
+    <p class="said"><b>47% موافقون في المتوسط؛ أضعف بند: التطور المهني (29% فقط).</b></p>
+    <div class="lk"><span>يتعاون زملائي معي بفاعلية · 65% موافقون</span><div class="stack" aria-hidden="true"><i style="flex:3;background:var(--neg3)"></i><i style="flex:15;background:var(--neg1)"></i><i style="flex:17;background:var(--mid)"></i><i style="flex:37;background:var(--pos1)"></i><i style="flex:28;background:var(--pos3)"></i></div></div>
+    <div class="lk"><span>أرى فرصاً واضحة للتطور المهني · 29% موافقون</span><div class="stack" aria-hidden="true"><i style="flex:16;background:var(--neg3)"></i><i style="flex:22;background:var(--neg1)"></i><i style="flex:33;background:var(--mid)"></i><i style="flex:21;background:var(--pos1)"></i><i style="flex:8;background:var(--pos3)"></i></div></div>
+    <p class="said small">ثاني أضعف بند: الثقة بقرارات الإدارة العليا (42% موافقون).</p>
   </div>
 </div></section>
-
 <section class="band" id="download"><div class="in">
   <h2>التنزيل</h2>
-  <p>اضغط على ما يناسب جهازك ويبدأ التنزيل مباشرة. كل الإصدارات تعمل دون إنترنت بعد التنزيل.</p>
-  <div class="dl">
-    <a class="card" data-os="win" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-portable.exe"><span class="tag" hidden>مناسب لجهازك</span><b>ويندوز — دون تثبيت</b><span>ملف واحد يعمل بنقرة مزدوجة، مناسب للنقل على فلاشة.</span><span class="sz">EXE · نحو 99 ميغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="win" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-setup.exe"><span class="tag" hidden>مناسب لجهازك</span><b>ويندوز — مثبّت</b><span>يضيف مستبين إلى قائمة ابدأ وسطح المكتب.</span><span class="sz">EXE · نحو 99 ميغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="android" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen.apk"><span class="tag" hidden>مناسب لجهازك</span><b>أندرويد</b><span>اسمح بالتثبيت من مصادر غير معروفة عند الطلب.</span><span class="sz">APK · نحو 33 ميغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="linux" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-x86_64.AppImage"><span class="tag" hidden>مناسب لجهازك</span><b>لينكس</b><span>اجعله قابلاً للتنفيذ ثم شغّله.</span><span class="sz">AppImage · نحو 145 ميغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="any" href="mostabeen-offline.zip"><span class="tag" hidden>مناسب لجهازك</span><b>أي جهاز فيه متصفح</b><span>فك الضغط وافتح app.html. مناسب لأجهزة ماك والأجهزة المعزولة.</span><span class="sz">ZIP · نحو 29 ميغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="ai" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-light.zip"><b>حزمة الذكاء الاصطناعي</b><span>اختيارية. فك ضغطها بجوار التطبيق ثم اضغط «حمّل مجلد النماذج».</span><span class="sz">ZIP · نحو 1.6 غيغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="ai" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-full.zip"><b>حزمة الذكاء الكاملة</b><span>لأجهزة فيها كرت شاشة يدعم WebGPU فقط.</span><span class="sz">ZIP · نحو 1.2 غيغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="ai" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-vision.zip"><b>حزمة فهم الصور</b><span>اختيارية: وصف الصور وتصنيفها والبحث فيها.</span><span class="sz">ZIP · نحو 700 ميغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="ai" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-mobile.zip"><b>حزمة الذكاء للجوال</b><span>أصغر وأسرع للهاتف: الأسماء والبحث الدلالي والمشاعر. اخترها من داخل التطبيق.</span><span class="sz">ZIP · نحو 600 ميغابايت</span><span class="go">نزّل</span></a>
-    <a class="card" data-os="web" href="__APP_URL__"><b>بلا تنزيل</b><span>افتح التطبيق في المتصفح، ويُحفظ للعمل دون اتصال بعد أول زيارة.</span><span class="sz">من المتصفح مباشرة</span><span class="go">افتح</span></a>
+  <div class="dlmain">
+    <a class="btn primary big" id="dl-main" href="mostabeen-offline.zip">نزّل مستبين</a>
+    <span class="note" id="dl-main-note">ملف ZIP نحو 29 ميغابايت: فك الضغط وافتح app.html. يعمل دون إنترنت.</span>
   </div>
-  <p class="note">الملفات غير موقّعة بشهادة ناشر: سيحذّر ويندوز عند أول تشغيل، فاضغط «مزيد من المعلومات» ثم «تشغيل على أي حال».</p>
-</div></section>
-
-<section class="band" id="install"><div class="in">
-  <h2>التثبيت والعمل دون إنترنت</h2>
-  <p>لا يحتاج مستبين خادماً ولا حساباً ولا برنامجاً إضافياً. كل المكتبات والخطوط وبيانات التعرّف الضوئي على الحروف (العربية والإنجليزية) مضمّنة فيه، بحجم إجمالي نحو 17 ميغابايت تُنزَّل مرة واحدة.</p>
+  <details class="more" id="dl-other"><summary>أنظمة أخرى</summary>
+  <ul class="dll">
+    <li><a data-os="win" data-note="ويندوز، ملف واحد دون تثبيت، نحو 99 ميغابايت. عند التحذير: «مزيد من المعلومات» ثم «تشغيل على أي حال»." href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-portable.exe">ويندوز دون تثبيت</a> <span class="note">EXE نحو 99 ميغابايت</span></li>
+    <li><a data-os="win-setup" href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-setup.exe">ويندوز بمثبّت</a> <span class="note">EXE نحو 99 ميغابايت</span></li>
+    <li><a data-os="android" data-note="أندرويد، نحو 33 ميغابايت. اسمح بالتثبيت من مصادر غير معروفة عند الطلب." href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen.apk">أندرويد</a> <span class="note">APK نحو 33 ميغابايت</span></li>
+    <li><a data-os="linux" data-note="لينكس، نحو 145 ميغابايت. اجعله قابلاً للتنفيذ ثم شغّله." href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/latest-apps/Mostabeen-x86_64.AppImage">لينكس</a> <span class="note">AppImage نحو 145 ميغابايت</span></li>
+    <li><a data-os="any" data-note="ملف ZIP نحو 29 ميغابايت: فك الضغط وافتح app.html. يعمل دون إنترنت." href="mostabeen-offline.zip">أي جهاز فيه متصفح (ومنه ماك)</a> <span class="note">ZIP نحو 29 ميغابايت</span></li>
+    <li><a href="__APP_URL__">بلا تنزيل: افتحه في المتصفح</a> <span class="note">يُحفظ للعمل دون اتصال بعد أول زيارة</span></li>
+  </ul>
+  <p class="note">الملفات غير موقّعة بشهادة ناشر، فقد يحذّر النظام عند أول تشغيل.</p></details>
+  <details class="more" id="dl-extra"><summary>إضافات اختيارية (الذكاء الاصطناعي)</summary>
+  <p class="note">لا يحتاجها التحليل الأساسي. فك ضغط الحزمة بجوار app.html ليصبح مجلد ai-models بجانبه، ثم اضغط في التطبيق «حمّل مجلد النماذج».</p>
+  <ul class="dll">
+    <li><a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-light.zip">حزمة الذكاء الخفيفة</a> <span class="note">ZIP نحو 1.6 غيغابايت · الأسماء والبحث والتلخيص</span></li>
+    <li><a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-full.zip">حزمة الذكاء الكاملة</a> <span class="note">ZIP نحو 1.2 غيغابايت · لأجهزة تدعم WebGPU فقط</span></li>
+    <li><a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-vision.zip">حزمة فهم الصور</a> <span class="note">ZIP نحو 700 ميغابايت</span></li>
+    <li><a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/mostabeen-ai-mobile.zip">حزمة الجوال</a> <span class="note">ZIP نحو 600 ميغابايت</span></li>
+  </ul>
+  <h3>نماذج أكبر لتطبيق الحاسوب (ويندوز ولينكس)</h3>
+  <p class="note">كل نموذج مقسوم إلى أجزاء. نزّل <b>كل</b> أجزاء النموذج الواحد وضعها معاً في مجلد واحد، ثم اختر ذلك المجلد من زر «اختر مجلد نماذج GGUF» في قسم الذكاء الاصطناعي. لا تدمج الأجزاء ولا تغيّر أسماءها.</p>
+  <ul class="dll">
+    <li>Qwen3 بأربعة مليارات معامل (الافتراضي، يكفيه 8 غيغابايت ذاكرة): <a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/qwen3-4b-instruct-2507-q4_k_m-00001-of-00002.gguf">الجزء 1</a> · <a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/qwen3-4b-instruct-2507-q4_k_m-00002-of-00002.gguf">الجزء 2</a> <span class="note">نحو 2.5 غيغابايت معاً</span></li>
+    <li>Qwen2.5 بسبعة مليارات معامل (أدق وأبطأ، 12 غيغابايت ذاكرة أو أكثر): <a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/qwen2.5-7b-instruct-q4_k_m-00001-of-00003.gguf">الجزء 1</a> · <a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/qwen2.5-7b-instruct-q4_k_m-00002-of-00003.gguf">الجزء 2</a> · <a href="https://github.com/abdulrahmanahmedelabed-prog/Mostabeen/releases/download/ai-models-v1/qwen2.5-7b-instruct-q4_k_m-00003-of-00003.gguf">الجزء 3</a> <span class="note">نحو 4.7 غيغابايت معاً</span></li>
+  </ul></details>
+  <details class="more" id="install"><summary>التثبيت والعمل دون إنترنت</summary>
   <ul class="plain">
     <li><b>الطريقة الموصى بها</b><span>افتح <a href="__APP_URL__">التطبيق</a> مرة واحدة وأنت متصل، وانتظر ظهور عبارة «التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال» أسفل الأزرار. بعدها يعمل كاملاً دون إنترنت من المتصفح نفسه، ومنه التعرّف الضوئي على الحروف.</span></li>
     <li><b>تثبيته كتطبيق</b><span>Chrome أو Edge على الحاسوب: أيقونة التثبيت في شريط العنوان، أو القائمة ثم «تثبيت مستبين». Android: القائمة ثم «إضافة إلى الشاشة الرئيسية». iPhone و iPad: من Safari زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</span></li>
@@ -157,8 +175,8 @@ footer p{max-width:90ch}
     <li><b>التحديث</b><span>ويندوز: شغّل المثبّت الجديد فوق القديم، أو استبدل الملف المحمول. أندرويد: زر «تحقّق من التحديثات» في التطبيق يعمل عند الاتصال وبطلبك فقط. لا يتصل أي منهما بالإنترنت تلقائياً.</span></li>
     <li><b>ما يحتاج إنترنت</b><span>شيء واحد فقط: جلب صفحة موقع من رابط. والبديل دون إنترنت: احفظ الصفحة من المتصفح (Ctrl+S) وارفع ملفها.</span></li>
   </ul>
+  </details>
 </div></section>
-
 <section class="band" id="how" style="padding-top:0"><div class="in">
   <h2>ماذا يحلل</h2>
   <div class="two">
@@ -166,6 +184,8 @@ footer p{max-width:90ch}
     <div><h3>أوزان الأهمية والخطورة</h3><p>لكل بند أهمية وخطورة يحددها المختص أو تُشتق من البيانات، ومؤشر أداء موزون بفترة ثقة، ودرجة خطر لكل بند، ومخطط الأهمية والأداء.</p></div>
     <div><h3>المستندات</h3><p>Word و PDF و PowerPoint و HTML والنص: البنية، المفردات، الأرقام والتواريخ، جمل مفتاحية، البيانات الشخصية، وتعرّف ضوئي على الحروف للملفات المصوّرة. ويحسّن النص ويسد فجواته ويرسم من جداوله ثم يعيد التحليل.</p></div>
     <div><h3>عدة ملفات أو مجلد كامل</h3><p>حتى 5000 ملف: ملخص شامل مع مصادره، درجات لكل ملف ولكل مجلد، أقوى الملفات وأضعفها، الفجوات والنواقص، والنسخ المتطابقة والمتشابهة والمقاطع المنسوخة بين الملفات.</p></div>
+  </div>
+  <details class="more"><summary>كل ما يحلله (12 مجالاً)</summary><div class="two">
     <div><h3>الصور</h3><p>البيانات الوصفية ومنها الموقع الجغرافي، الحدة والإضاءة والضوضاء، الصور المكررة، مؤشرات التعديل، واستخراج النص العربي والإنجليزي. ومع حزمة الصور: وصف الصورة وما فيها، وتصنيفها (هوية، إيصال، رسم بياني، توقيع…)، والبحث في الصور بكلمات عربية، وأسئلة بسيطة عنها.</p></div>
     <div><h3>سهل للجميع، عميق للخبير</h3><p>واجهة بأسلوب تطبيقات الجوال على الهاتف والحاسوب والمتصفح: اختر ملفاتك فتظهر درجة واضحة وأبرز نقاط القوة وأهم المشكلات وما تفعله الآن، بلغة بسيطة. «وضع الخبير» يكشف كل التبويبات والأرقام والصيغ.</p></div>
     <div><h3>ذكاء اصطناعي على جهازك</h3><p>كشف الأسماء والجهات، والبحث الدلالي وإعادة الصياغة، والتلخيص والإجابة مع ذكر المصدر، وتصنيف المشاعر، كلها دون إنترنت بعد تنزيل حزمة النماذج. تعمل على الحاسوب وعلى الجوال بحزمة أصغر.</p></div>
@@ -174,26 +194,27 @@ footer p{max-width:90ch}
     <div><h3>قوائم الفحص</h3><p>تُولَّد من اللوائح وأدلة الإجراءات والمواصفات، أو من 12 قالباً: مالية، إدارية، حماية البيانات، أمن المعلومات، البنية التحتية، أمن التطبيقات، السلامة، الصيانة، المختبرات، المشتريات الفنية، المشاريع الهندسية. يعبئها المختص أو تُستورد مُعبّأة، فتُحلَّل إلى نسبة امتثال موزونة وسجل عدم مطابقة وخطة تصحيحية.</p></div>
     <div><h3>توليد الاستبانات وجمع البيانات</h3><p>استبانات تُولَّد من مستنداتك لفئات مختلفة، ومنشئ استبانات بنموذج مستقل يعمل دون إنترنت، وتصدير التقارير إلى Word و PowerPoint و Excel و HTML.</p></div>
     <div><h3>صفحات الويب</h3><p>الصفحات المحفوظة دون إنترنت، أو رابط مباشر عند الاتصال: الإتاحة، محركات البحث، أدوات التتبع والخصوصية، وأمان الترميز.</p></div>
-  </div>
+  </div></details>
 </div></section>
-
 <section class="band weak" id="weak"><div class="in">
   <span class="eyebrow" style="color:var(--deep-2)">سجل الملاحظات على أنفسنا</span>
   <h2>ما لا نجيده حتى الآن</h2>
   <p class="sub">أغلقنا معظم فجوات النسخة الأولى. هذه ما بقي، وبعضها لا يُغلق بالبرمجة وحدها.</p>
   <div class="reg">
-    <div class="find"><div class="id">W-01<br><span class="sev m">متوسطة</span></div><div><h3>ذكاء اصطناعي محلي، لكنه صغير</h3><p>أضفنا نماذج تعمل على جهازك دون إنترنت: كشف الأسماء، البحث الدلالي وإعادة الصياغة، النبرة (73% على 100 جملة عربية واقعية مقابل 70% للقاموس)، والتلخيص والإجابة مع الاستشهاد. لكنها صغيرة لتعمل على أي حاسوب: التلخيص جيد وبطيء (أكثر من دقيقة على المعالج)، والإجابة عن الأسئلة ضعيفة (1 إلى 2 من 5 صحيحة في اختبارنا)، وكل ناتج موسوم بأنه يحتاج مراجعة.</p></div><div class="who"><b>من يتفوق:</b> المساعدات السحابية في Qualtrics و SurveyMonkey و Google Forms و MAXQDA و NVivo بنماذج أكبر بكثير.</div></div>
     <div class="find"><div class="id">W-02<br><span class="sev h">جوهرية</span></div><div><h3>لا شهادات أمنية ولا تدقيق مستقل</h3><p>لا ISO 27001 ولا SOC 2، وفحوص الامتثال استرشادية. نعوّض جزئياً بأن البيانات لا تغادر الجهاز، وبنشر اختبارات المحرك (أكثر من 2500 فحص) مع الشيفرة.</p></div><div class="who"><b>من يتفوق:</b> Qualtrics و SurveyMonkey و Google Workspace و Microsoft Purview.</div></div>
+    <div class="find"><div class="id">W-01<br><span class="sev m">متوسطة</span></div><div><h3>ذكاء اصطناعي محلي، لكنه صغير</h3><p>أضفنا نماذج تعمل على جهازك دون إنترنت: كشف الأسماء، البحث الدلالي وإعادة الصياغة، النبرة (73% على 100 جملة عربية واقعية مقابل 70% للقاموس)، والتلخيص والإجابة مع الاستشهاد. لكنها صغيرة لتعمل على أي حاسوب: التلخيص جيد وبطيء (أكثر من دقيقة على المعالج)، والإجابة عن الأسئلة ضعيفة (1 إلى 2 من 5 صحيحة في اختبارنا)، وكل ناتج موسوم بأنه يحتاج مراجعة.</p></div><div class="who"><b>من يتفوق:</b> المساعدات السحابية في Qualtrics و SurveyMonkey و Google Forms و MAXQDA و NVivo بنماذج أكبر بكثير.</div></div>
+  </div>
+  <details class="more dark"><summary>بقية الملاحظات (4)</summary><div class="reg">
     <div class="find"><div class="id">W-03<br><span class="sev m">متوسطة</span></div><div><h3>لا توزيع عبر الإنترنت ولا عمل جماعي</h3><p>لا خادم، فلا روابط استبانات ولا لوحات عيّنات ولا حسابات مشتركة. البديل: نموذج مستقل يعمل دون إنترنت، وملف مشروع يُتبادل بين الزملاء.</p></div><div class="who"><b>من يتفوق:</b> كل المنصات السحابية.</div></div>
     <div class="find"><div class="id">W-04<br><span class="sev l">محدودة</span></div><div><h3>كشف الأسماء داخل النص ليس كاملاً</h3><p>مع حزمة الذكاء الاصطناعي يُكشف ثلثا الأسماء تقريباً في اختبارنا العربي (دقة 89%، استدعاء 67%)، فراجع الملف قبل مشاركته.</p></div><div class="who"><b>من يتفوق:</b> Microsoft Purview بمصنِّفاته المدرّبة.</div></div>
     <div class="find"><div class="id">W-06<br><span class="sev l">محدودة</span></div><div><h3>جلب المواقع المباشر محدود</h3><p>معظم المواقع تمنع قراءتها من متصفح آخر، فالطريق العملي حفظ الصفحة ثم رفعها. لا نفحص التباين اللوني ولا ما تضيفه السكربتات لاحقاً.</p></div><div class="who"><b>من يتفوق:</b> أدوات فحص المواقع المتخصصة التي تعمل من خوادم.</div></div>
     <div class="find"><div class="id">W-07<br><span class="sev l">طبيعة المرحلة</span></div><div><h3>منتج جديد بلا سجل</h3><p>لا عملاء مرجعيون ولا دعم فني ولا اتفاقية مستوى خدمة.</p></div><div class="who"><b>من يتفوق:</b> الجميع.</div></div>
-  </div>
+  </div></details>
 </div></section>
-
 <section class="band" id="compare"><div class="in">
   <h2>المقارنة بالسوق العالمي</h2>
-  <div class="scroll"><table>
+  <p>مقارنة بست أدوات معروفة في 12 قدرة: نتفوق في العمل دون إنترنت والعربية وتحليل المجلدات، ونتأخر في التوزيع عبر الإنترنت والشهادات الأمنية.</p>
+  <details class="more"><summary>اعرض جدول المقارنة</summary><div class="scroll"><table>
     <thead><tr><th>القدرة</th><th class="us">مستبين</th><th>Qualtrics</th><th>SurveyMonkey</th><th>SPSS</th><th>NVivo / MAXQDA</th><th>Purview / Acrobat</th></tr></thead>
     <tbody>
       <tr><th>يعمل كاملاً على الجهاز دون رفع البيانات</th><td class="us"><span class="c y">نعم<small>دون إنترنت</small></span></td><td><span class="c">لا</span></td><td><span class="c">لا</span></td><td><span class="c y">نعم<small>المساعد الذكي سحابي</small></span></td><td><span class="c p">جزئي<small>الذكاء سحابي غالباً</small></span></td><td><span class="c p">جزئي<small>Acrobat محلي، Purview سحابي</small></span></td></tr>
@@ -210,20 +231,21 @@ footer p{max-width:90ch}
       <tr><th>شهادات أمنية مستقلة</th><td class="us"><span class="c">لا</span></td><td><span class="c y">نعم</span></td><td><span class="c y">نعم</span></td><td><span class="c">لا ينطبق</span></td><td><span class="c p">SOC 2 لـ NVivo</span></td><td><span class="c y">نعم</span></td></tr>
     </tbody>
   </table></div>
-  <p class="note">بنينا الجدول من مقتطفات بحث في الوثائق العامة للمنتجات حتى نوفمبر 2026، ولم نتمكن من فتح كل الصفحات كاملة، ولم يراجعه أي من مالكيها. «غير مؤكد» تعني أننا لم نجد مصدراً. تختلف القدرات بحسب الخطة والإصدار.</p>
+  <p class="note">بنينا الجدول من مقتطفات بحث في الوثائق العامة للمنتجات حتى نوفمبر 2026، ولم نتمكن من فتح كل الصفحات كاملة، ولم يراجعه أي من مالكيها. «غير مؤكد» تعني أننا لم نجد مصدراً. تختلف القدرات بحسب الخطة والإصدار.</p></details>
 </div></section>
 
 <section class="band final" style="padding-top:0"><div class="in">
-  <h2>جرّبه على ملفات تجريبية</h2>
-  <p>يفتح التطبيق على استبانة تجريبية. الأزرار في أعلاه تفتح مستنداً تجريبياً ومجموعة ملفات تجريبية، أو ارفع ملفاتك ومجلداتك.</p>
-  <a class="btn primary" href="__APP_URL__">افتح التطبيق</a>
+  <h2>جرّبه الآن</h2>
+  <p>يفتح التطبيق على نتيجة استبانة نموذجية لترى شكل النتيجة، ثم اختر ملفاتك أنت.</p>
+  <a class="btn primary" href="__APP_URL__#try">جرّب الآن بملف نموذجي</a>
 </div></section>
-
 <footer><div class="in">
   <p>مستبين مفتوح المصدر بترخيص GNU AGPL-3.0. مخرجاته آلية ولا تغني عن مراجعة مختص إحصائي أو قانوني أو مسؤول حماية بيانات في القرارات المهمة.</p>
   <p>الأسماء التجارية المذكورة ملك لأصحابها، ولا علاقة لهم بهذه الصفحة.</p>
 </div></footer>
 </div>
-<script>(function(){ var u=navigator.userAgent, os=/Android/i.test(u)?'android':/Windows/i.test(u)?'win':/Linux/i.test(u)?'linux':'any';
-  var cs=document.querySelectorAll('.dl a.card[data-os="'+os+'"]'); for(var i=0;i<cs.length;i++){ cs[i].classList.add('rec'); var t=cs[i].querySelector('.tag'); if(t) t.hidden=false; } })();</script>
+<script>(function(){ var u=navigator.userAgent, os=/Android/i.test(u)?'android':/Windows/i.test(u)?'win':/Linux/i.test(u)&&!/CrOS/i.test(u)?'linux':'any';
+  var names={win:'نزّل مستبين لويندوز',android:'نزّل مستبين لأندرويد',linux:'نزّل مستبين للينكس',any:'نزّل مستبين (ZIP لأي جهاز)'};
+  var src=document.querySelector('#dl-other a[data-os="'+os+'"]'), m=document.getElementById('dl-main'), n=document.getElementById('dl-main-note');
+  if(src&&m){ m.href=src.getAttribute('href'); m.textContent=names[os]; if(n) n.textContent=src.getAttribute('data-note')||''; } })();</script>
 <script>document.documentElement.dir='rtl';document.documentElement.lang='ar';</script>

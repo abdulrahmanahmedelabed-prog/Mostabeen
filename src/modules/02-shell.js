@@ -18,6 +18,11 @@
     ['البيانات الشخصية', 'معلومات تكشف هوية الأشخاص'], ['إخفاء الهوية', 'حذف ما يكشف الهوية'], ['التوزيع الطبيعي', 'التوزيع المعتاد'],
     ['صافي نقاط الترويج', 'استعداد الناس للتوصية'], ['حجم العينة', 'عدد المشاركين'], ['هامش الخطأ', 'مقدار عدم الدقة المتوقع'],
     ['انحياز', 'ميل غير متوازن'], ['التحيز', 'الميل غير المتوازن'], ['الثبات', 'اتساق الإجابات'], ['الوسيط', 'القيمة الوسطى'], ['التباين', 'التفاوت'],
+    // scorecard dimension names (exact terms stay in expert mode)
+    ['القوة الإحصائية', 'حجم العينة كافٍ؟'], ['الإفصاح المنهجي', 'هل وُصفت طريقة جمع البيانات؟'], ['التفرّد بين الملفات', 'تكرار الملفات'], ['التفرّد (عدم التكرار)', 'عدم تكرار الإجابات'],
+    ['ثبات القياس', 'اتساق الأسئلة'], ['المصداقية', 'جدية الإجابات'], ['السلامة وعدم التلاعب', 'سلامة الملف من التعديل'], ['إتاحة الوصول', 'سهولة القراءة لذوي الإعاقة'],
+    ['دعم الادعاءات بالأدلة', 'هل الادعاءات موثقة؟'], ['الاختبارات الإحصائية ضعيفة القوة', 'النتائج قد لا تكون موثوقة'], ['الاختبارات الإحصائية', 'المقارنات'],
+    ['الجودة التقنية', 'وضوح الصورة'], ['أمان الترميز', 'أمان الصفحة'], ['أساسيات محركات البحث', 'ظهور الصفحة في البحث'], ['شبه المتطابقة', 'المتشابهة جداً'], ['شبه متطابقين', 'متشابهان جداً'],
   ];
   // Short explanations behind «ماذا يعني هذا؟».
   const TIPS = {
@@ -25,7 +30,8 @@
     strengths: 'أمور قاسها البرنامج ووجدها في مستوى جيد. لا تحتاج تدخلاً الآن.',
     problems: 'أمور تقلّل الثقة في النتيجة أو الملف، مرتبة من الأخطر. كل مشكلة معها كلمة تبيّن خطورتها.',
     actions: 'خطوات عملية مقترحة مأخوذة من كل أقسام التحليل بعد دمج المتكرر منها، الأهم أولاً.',
-    dup: 'ملفات محتواها متطابق أو متقارب جداً بحسب بصمتها ونصها. لا يكشف الترجمة أو إعادة الصياغة.',
+    dup: 'ملفات محتواها متطابق تماماً (البصمة نفسها) أو متقارب جداً في النص. الطريقة: بصمة SHA-256 للتطابق التام، وتشابه جاكارد ≥ 0.8 على مقاطع من خمس كلمات بعد التطبيع (تقدير MinHash) للتقارب. إشارة تستدعي التحقق وليست دليلاً على التلاعب، ولا تكشف الترجمة أو إعادة الصياغة.',
+    basis: 'التقدير العام متوسط درجات الملفات التي أمكن تحليلها. الملفات التي تعذّر تحليلها لا تدخل فيه.',
     expert: 'وضع الخبير يعرض كل الأقسام والجداول والأرقام الإحصائية كما هي. الوضع المبسّط يعرض الخلاصة فقط.',
   };
   function simplify(text, expert){
@@ -55,6 +61,24 @@
   // Which of the four progress steps a core / corpus status message belongs to (0-based).
   function stepOf(msg){ const m = String(msg || '');
     if (/تجميع|الملخص|إعداد|التقرير/.test(m)) return 2; if (/تحليل|تهيئة|أنواع|فحص|التعرّف/.test(m)) return 1; if (/قراءة|فك|استخراج/.test(m)) return 0; return -1; }
+  // Arabic counted noun (same rule as the core's arN; kept here so the helpers run under Node).
+  function countAr(n, f){ if (typeof arN === 'function') return arN(n, f); n = Math.round(+n || 0); const a = Math.abs(n), m = a % 100;
+    if (a === 2) return f[1]; const w = a === 1 ? f[0] : a === 0 || (m >= 3 && m <= 10) ? f[2] : m >= 11 ? (f[3] || f[0]) : f[0]; return n.toLocaleString('en-US') + ' ' + w; }
+  const F_FILE = ['ملف', 'ملفين', 'ملفات', 'ملفاً'], F_ROW = ['صف', 'صفّان', 'صفوف', 'صفاً'];
+  // «وجدنا مجموعتين من النسخ المتطابقة تضمّان 38 ملفاً من 50»
+  function dupSummary(groups, total){
+    const G = groups || [], k = G.length; if (!k) return 'لم نجد نسخاً مكررة.';
+    const files = G.reduce((s, g) => s + g.files.length, 0), exact = G.every(g => g.exact), what = exact ? 'النسخ المتطابقة' : 'الملفات المتطابقة أو المتقاربة جداً';
+    const gw = k === 1 ? 'مجموعة واحدة' : k === 2 ? 'مجموعتين' : countAr(k, ['مجموعة', 'مجموعتين', 'مجموعات', 'مجموعةً']);
+    const verb = k === 1 ? 'تضمّ' : k === 2 ? 'تضمّان' : 'تضمّ';
+    const extra = files - k; // one copy kept per group
+    return `وجدنا ${gw} من ${what} ${verb} ${countAr(files, F_FILE)}${total ? ` من ${Number(total).toLocaleString('en-US')}` : ''}${extra > 0 ? `؛ يمكن حذف ${extra === 1 ? 'ملف واحد' : countAr(extra, F_FILE)} والاحتفاظ بنسخة واحدة من كل مجموعة` : ''}`;
+  }
+  // corpus items → [{type, n, label}] of the files the overall grade is built on
+  const KIND = { table: ['جدول أو استبانة', 'جدولين أو استبانتين', 'جداول أو استبانات', 'جدولاً أو استبانة'], doc: ['مستند', 'مستندين', 'مستندات', 'مستنداً'], image: ['صورة', 'صورتين', 'صور', 'صورة'], web: ['صفحة ويب', 'صفحتي ويب', 'صفحات ويب', 'صفحة ويب'] };
+  function composition(items){ const c = {}; let skipped = 0;
+    (items || []).forEach(it => { if (!it) return; if (it.type === 'skipped' || !it.card){ if (it.type === 'skipped' || it.status === 'error') skipped++; return; } const t = KIND[it.type] ? it.type : 'doc'; c[t] = (c[t] || 0) + 1; });
+    return { parts: Object.keys(KIND).filter(t => c[t]).map(t => ({ type: t, n: c[t], label: countAr(c[t], KIND[t]) })), skipped }; }
   // The tab to open for a purpose in a mode, among the tabs that exist.
   const WANT = { ai: { table: ['ai'], doc: ['aid'], corpus: ['aic'] }, check: { table: ['audit-t'], doc: ['audit'], corpus: ['audit-c'] },
     survey: { table: ['collect'], doc: ['qgen'], corpus: ['qgenc'] }, report: { table: ['rep'], doc: ['drep'], corpus: ['creport'] }, dup: { table: [], doc: [], corpus: ['cdup'] },
@@ -75,7 +99,7 @@
   /* ================= state ================= */
   const LS = 'mostabeen.shell.mode', LT = 'mostabeen.theme';
   const store = { get(k){ try { return localStorage.getItem(k); } catch (_){ return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch (_){ } } };
-  let mode = 'simple', screen = 'home', detail = '', prev = 'home', job = null, tipOpen = '', root = null, mounted = false, deb = 0, pollT = 0, renders = 0;
+  let filesKind = '', touched = false, mode = 'simple', screen = 'home', detail = '', prev = 'home', job = null, tipOpen = '', root = null, mounted = false, deb = 0, pollT = 0, renders = 0;
   const hasDoc = () => typeof document !== 'undefined' && document.body;
   const tabIds = () => (typeof TABS !== 'undefined' ? TABS.map(t => t[0]) : []);
   const curMode = () => (typeof S !== 'undefined' && S.mode) || 'table';
@@ -120,11 +144,11 @@
   .sh-res{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
   .sh-grade{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
   .sh-ring{width:120px;height:120px;border-radius:50%;border:8px solid var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;font-family:var(--display)}
-  .sh-ring b{font-size:2.6rem;line-height:1} .sh-ring span{font-family:var(--mono);font-size:.95rem;direction:ltr}
+  .sh-ring b{font-size:2.6rem;line-height:1} .sh-ring span{font-size:.95rem}
   .sh-good .sh-ring{border-color:var(--good)} .sh-warn .sh-ring{border-color:var(--warn)} .sh-bad .sh-ring{border-color:var(--crit)}
   .sh-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;font-weight:600;font-size:.92rem;border:2px solid currentColor}
   .sh-tag .sh-ic{width:18px;height:18px}
-  .sh-tag.good{color:var(--good-ink)} .sh-tag.warn{color:#8a5a00} .sh-tag.bad{color:var(--crit)} .sh-tag.low{color:var(--ink2)}
+  .sh-tag.good{color:var(--good-ink)} .sh-tag.warn{color:#8a5a00} .sh-tag.bad{color:var(--crit-ink,var(--crit))} .sh-tag.low{color:var(--ink2)}
   :root[data-theme="dark"] .sh-tag.warn{color:var(--warn)}
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sh-tag.warn{color:var(--warn)} }
   .sh-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
@@ -154,6 +178,15 @@
   .sh-gloss dt{font-weight:600} .sh-gloss dd{margin:0 0 8px;color:var(--ink2)}
   .sh-note{font-size:.88rem;color:var(--muted)}
   .sh-sample{background:var(--mark);color:#10282b;border-radius:10px;padding:8px 14px;font-size:.92rem}
+  :root[data-theme="dark"] .sh-sample{color:#f5ecd0}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sh-sample{color:#f5ecd0} }
+  .sh-list li .sh-go{grid-column:2;justify-self:start;min-height:44px;padding:6px 14px;font-size:.92rem}
+  .sh-groups summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}
+  .sh-groups ol{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:10px} .sh-groups li{overflow-wrap:anywhere}
+  .sh-dupsum{display:flex;gap:10px;align-items:flex-start;font-weight:600} .sh-dupsum .sh-ic{color:var(--warn-ink,#7a4f00)}
+  .sh-basis{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+  .sh-link{border:0;background:none;color:var(--accent);text-decoration:underline;min-height:44px;padding:4px 2px;font:inherit;cursor:pointer}
+  html[data-sh-tool] #banner.is-sample{display:none}
   @media (min-width:900px){
     #sh-main{padding-inline:32px}
     .sh-res{grid-template-columns:minmax(320px,400px) 1fr}
@@ -173,10 +206,10 @@
   function vHome(){
     const C = [['files', 'files', 'حلّل ملفاً أو أكثر', 'استبانة، جدول Excel، Word، PDF، صور أو ملف ZIP', true], ['folder', 'folder', 'حلّل مجلداً كاملاً', 'كل ملفات المجلد معاً، مع كشف المكرر'],
       ['check', 'check', 'قائمة فحص', 'دقّق بنوداً ومتطلبات (مالية، موارد بشرية…) وصدّرها'], ['survey', 'survey', 'أنشئ استبانة', 'صمّم أسئلة واجمع الإجابات'],
-      ['web', 'web', 'حلّل صفحة محفوظة', 'ملف HTML حفظته من المتصفح'], ['sample', 'sample', 'تجربة بملفات نموذجية', 'شاهد كيف تبدو النتيجة دون ملفاتك']];
+      ['web', 'web', 'حلّل صفحة ويب حفظتها', 'ملف HTML حفظته من المتصفح'], ['sample', 'sample', 'تجربة بملفات نموذجية', 'شاهد كيف تبدو النتيجة دون ملفاتك']];
     return `${flow(0)}<div class="sh-card"><h2>ماذا تريد أن تفعل؟</h2><p class="sh-lead">اختر، أو اسحب ملفاتك وأفلتها في أي مكان من الشاشة. كل التحليل يجري على جهازك ولا يُرسل شيء.</p>
       <div class="sh-choices">${C.map(([k, ic, t, s, big]) => `<button type="button" class="sh-choice${big ? ' big' : ''}" id="shell-go-${k}" data-shell-go="${k}">${ico(ic)}<span><b>${t}</b><small>${s}</small></span></button>`).join('')}</div></div>
-      ${haveResult() ? `<div class="sh-card"><div class="sh-h">${ico('result')}<h2>آخر نتيجة</h2></div><p>${E(currentName())}</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-open-result">اعرض النتيجة</button></div></div>` : ''}`;
+      ${haveResult() && (touched || !isSample()) ? `<div class="sh-card"><div class="sh-h">${ico('result')}<h2>${isSample() ? 'مثال جاهز للتجربة' : 'آخر نتيجة'}</h2></div><p>${nameHTML()}</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-open-result">${isSample() ? 'اعرض المثال' : 'اعرض النتيجة'}</button></div></div>` : ''}`;
   }
   const STEPS = ['قراءة الملفات', 'فهم البنية وأنواع البيانات', 'الحساب والفحوص', 'إعداد النتيجة'];
   function vProgress(){
@@ -192,7 +225,10 @@
   }
   function haveResult(){ return curMode() === 'corpus' ? !!(typeof S !== 'undefined' && S.corpus) : curMode() === 'doc' ? !!(typeof D !== 'undefined' && D) : !!(typeof S !== 'undefined' && S.n); }
   function isSample(){ const m = curMode(); return m === 'corpus' ? !!(S.corpus && S.corpus.sample) : m === 'doc' ? !!(typeof D !== 'undefined' && D && D.sample) : !!S.sample; }
-  function currentName(){ const m = curMode(); return m === 'corpus' ? `مجموعة من ${(S.corpus && S.corpus.items || []).length} ملف` : m === 'doc' ? (D && D.name) || 'مستند' : (S.title || S.name || 'جدول') + ` · ${S.n} صف`; }
+  function currentName(){ const m = curMode(); return m === 'corpus' ? `مجموعة من ${countAr((S.corpus && S.corpus.items || []).length, F_FILE)}` : m === 'doc' ? (D && D.name) || 'مستند' : (S.sample ? S.title : S.name || S.title || 'جدول') + ` · ${countAr(S.n, F_ROW)}`; }
+  // the same, as HTML: file names isolated with <bdi> so Latin names and extensions keep their order inside Arabic text
+  function nameHTML(){ const m = curMode(); if (m === 'corpus') return E(currentName()); if (m === 'doc') return `<bdi>${E((D && D.name) || 'مستند')}</bdi>`;
+    return `<bdi>${E(S.sample ? S.title : S.name || S.title || 'جدول')}</bdi> · ${E(countAr(S.n, F_ROW))}`; }
   function model(){
     const ov = MB.api.overview; if (ov && ov.model){ const m = safe(() => ov.model()); if (m) return m; }
     const I = (curMode() === 'doc' ? (typeof DA !== 'undefined' && DA && DA.ins) : (typeof A !== 'undefined' && A && A.ins)) || {};
@@ -202,19 +238,35 @@
   function items(arr, kind, n, empty){
     const ex = mode === 'expert';
     if (!arr || !arr.length) return `<p class="sh-note">${empty}</p>`;
-    return `<ul class="sh-list">${arr.slice(0, n).map(x => { const L = kind === 'st' ? { c: 'good', w: 'نقطة قوة', i: 'ok' } : light(x.severity);
+    return `<ul class="sh-list">${arr.slice(0, n).map((x, i) => { const L = kind === 'st' ? { c: 'good', w: 'نقطة قوة', i: 'ok' } : light(x.severity);
       const icon = kind === 'st' ? 'ok' : kind === 'ac' ? 'todo' : L.i;
-      return `<li>${ico(icon, 'k')}<span>${E(simplify(x.t, ex))}</span>${kind === 'st' ? '' : `<span class="sh-tag ${L.c}">${ico(L.i)}${L.w}</span>`}${ex && x.e ? `<small>${E(x.e)}</small>` : ''}</li>`; }).join('')}</ul>`;
+      const go = kind === 'ac' && x.tab && tabIds().includes(x.tab) ? `<button type="button" class="sh-btn sh-go" id="shell-act-${i}" data-shell-tab="${E(x.tab)}">${E(x.btn || 'افتح القسم')}</button>` : '';
+      return `<li>${ico(icon, 'k')}<span>${E(simplify(x.t, ex))}</span>${kind === 'st' ? '' : `<span class="sh-tag ${L.c}">${ico(L.i)}${L.w}</span>`}${go}${ex && x.e ? `<small>${E(x.e)}</small>` : ''}</li>`; }).join('')}</ul>`;
+  }
+  function basisHTML(md){
+    if (md !== 'corpus' || !S.corpus) return ''; const c = composition(S.corpus.items); if (!c.parts.length) return '';
+    return `<p class="sh-basis" id="shell-basis"><span>الدرجة مبنية على:</span>${c.parts.map((p, i) => `<button type="button" class="sh-link" id="shell-basis-${p.type}" data-shell-files="${p.type}">${E(p.label)}</button>${i < c.parts.length - 1 ? '<span aria-hidden="true">،</span>' : ''}`).join('')}${c.skipped ? `<span class="sh-note">(و${E(countAr(c.skipped, F_FILE))} لم يُحلَّل)</span>` : ''}</p>`;
+  }
+  function dupHTML(md, dups, dupTab){
+    if (md === 'corpus'){
+      const d = S.corpus && S.corpus.dup, ov = MB.api.overview, G = d && ov && ov.dupGroups ? safe(() => ov.dupGroups(d)) || [] : [];
+      if (!G.length && !dups.length) return '<p class="sh-note">لم نجد نسخاً مكررة.</p>';
+      if (!G.length) return `<p><span class="sh-tag warn">${ico('dup')}رُصد تشابه بين بعض الملفات</span></p>${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}اعرض الملفات المتشابهة</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
+      return `<p id="shell-dup-sum" class="sh-dupsum">${ico('dup')}<span>${E(dupSummary(G, (S.corpus.items || []).length))}</span></p>
+        <details class="sh-groups" id="shell-dup-groups"><summary>اعرض المجموعات</summary><ol>${G.slice(0, 20).map((g, i) => `<li><b>المجموعة ${i + 1}</b> · ${E(countAr(g.files.length, F_FILE))}${g.exact ? '' : ' (بعضها متقارب لا متطابق)'}<br><small>${g.files.slice(0, 12).map(f => `<bdi dir="ltr">${E(f)}</bdi>`).join('، ')}${g.files.length > 12 ? ` و${E(countAr(g.files.length - 12, F_FILE))} أخرى` : ''}</small></li>`).join('')}</ol>${G.length > 20 ? `<p class="sh-note">تظهر أول 20 مجموعة؛ القائمة الكاملة في قسم التكرار.</p>` : ''}</details>
+        ${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}افتح قسم التكرار</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
+    }
+    return dups.length ? `<p><span class="sh-tag warn">${ico('dup')}${md === 'doc' ? 'رُصد محتوى مكرر' : 'رُصدت إجابات أو صفوف مكررة'}</span></p>${tipBtn('dup')}${tipBox('dup')}` : '';
   }
   function vResult(){
     if (!haveResult()) return `${flow(2)}<div class="sh-card"><h2>لا نتيجة بعد</h2><p>اختر ملفاً من الرئيسية لتظهر نتيجته هنا.</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-home2">${ico('home')}الرئيسية</button></div></div>`;
     const m = model(), g = m.grade, L = g ? light(g.g) : null, md = curMode();
     const dups = (m.flags || []).filter(x => x.category === 'duplication'), dupTab = pickTab('dup', md, tabIds()), aiTab = pickTab('ai', md, tabIds());
-    const gradeCard = `<div class="sh-card ${L ? 'sh-' + L.c : ''}" id="shell-grade"><div class="sh-grade"><div class="sh-ring" role="img" aria-label="${g ? `التقدير ${E(g.g)}، ${g.score} من 100` : 'لا تقدير'}"><b>${g ? E(g.g) : '—'}</b><span>${g ? `${g.score}/100` : ''}</span></div>
+    const gradeCard = `<div class="sh-card ${L ? 'sh-' + L.c : ''}" id="shell-grade"><div class="sh-grade"><div class="sh-ring" role="img" aria-label="${g ? `التقدير ${E(g.g)}، ${g.score} من 100` : 'لا تقدير'}"><b>${g ? E(g.g) : '—'}</b><span>${g ? `${g.score} من 100` : ''}</span></div>
       <div><h2 tabindex="-1" id="shell-result-h">${g ? 'التقدير العام' : 'النتيجة'}</h2>${L ? `<p><span class="sh-tag ${L.c}">${ico(L.i)}${E(g.label || L.w)}</span></p>` : ''}
       <p>${g ? E(String(g.text || '').replace(/^[^:]{1,12}:\s*/, '')) : 'لا يتوفر تقدير عام في هذه النسخة؛ نعرض أبرز ما وجده التحليل.'}</p></div></div>
-      <p class="sh-note">${E(currentName())}</p>${tipBtn('grade')}${tipBox('grade')}
-      ${dups.length ? `<p><span class="sh-tag warn">${ico('dup')}${md === 'corpus' ? 'رُصدت ملفات مكررة أو متقاربة' : md === 'doc' ? 'رُصد محتوى مكرر' : 'رُصدت إجابات أو صفوف مكررة'} (${dups.length})</span></p>${md === 'corpus' ? `<ul class="sh-list" id="shell-dup-list">${dups.slice(0, 3).map(x => `<li>${ico('dup', 'k')}<span>${E(x.e || x.t)}</span></li>`).join('')}</ul>` : ''}${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}اعرض الملفات المكررة</button>` : ''}${tipBtn('dup')}${tipBox('dup')}` : (md === 'corpus' ? '<p class="sh-note">لم تُرصد ملفات مكررة.</p>' : '')}
+      <p class="sh-note">${nameHTML()}</p>${basisHTML(md)}${tipBtn('grade')}${tipBox('grade')}
+      ${dupHTML(md, dups, dupTab)}
       <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}نزّل التقرير</button>${aiTab ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-tab="${aiTab}">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
       <p class="sh-note">التقرير ملف HTML يُفتح في المتصفح أو Word، ويُطبع PDF من قائمة الطباعة.</p></div>`;
     const card = (cls, ic, t, tip, body) => `<div class="sh-card ${cls}"><div class="sh-h">${ico(ic)}<h2>${t}</h2></div>${body}${tipBtn(tip)}${tipBox(tip)}</div>`;
@@ -230,16 +282,17 @@
     const md = curMode(), ft = pickTab('files', md, tabIds()); let body = '';
     if (!haveResult()) body = '<p class="sh-note">لم تحمّل ملفات بعد.</p>';
     else if (md === 'corpus'){ const its = (S.corpus.items || []);
-      body = `<p>${its.length} ملف${isSample() ? ' (تجريبية)' : ''}.</p><div>${its.slice(0, 300).map(it => { const c = it.card, L = c && c.grade ? light(c.grade) : null;
-        return `<div class="sh-file"><span><b>${E(it.path || it.name)}</b><br><small>${E(it.type === 'skipped' ? 'لم يُحلَّل' + (it.reason ? ': ' + it.reason : '') : it.type === 'table' ? 'جدول' : it.type === 'doc' ? 'مستند' : it.type === 'image' ? 'صورة' : it.type)}</small></span>${L ? `<span class="sh-tag ${L.c}">${ico(L.i)}${E(c.grade)} · ${Math.round(c.overall)}</span>` : '<span></span>'}</div>`; }).join('')}</div>${its.length > 300 ? `<p class="sh-note">يُعرض أول 300 ملف فقط هنا؛ القائمة الكاملة في وضع الخبير.</p>` : ''}`; }
-    else if (md === 'doc') body = `<div class="sh-file"><span><b>${E(D.name)}</b><br><small>${E(D.kind || 'مستند')}${D.pages ? ` · ${E(D.pages)} صفحة` : ''}</small></span><span></span></div>`;
-    else body = `<div class="sh-file"><span><b>${E(S.title || S.name || 'جدول')}</b><br><small>${S.n} صف · ${(S.cols || []).length} عمود</small></span><span></span></div>`;
+      const fl = filesKind ? its.filter(it => it.card && (KIND[it.type] ? it.type : 'doc') === filesKind && it.type !== 'skipped') : its;
+      body = `<p>${E(countAr(its.length, F_FILE))}${isSample() ? ' (تجريبية)' : ''}.${filesKind ? ` يُعرض منها ${E(countAr(fl.length, KIND[filesKind] || F_FILE))} فقط. <button type="button" class="sh-link" id="shell-files-all">اعرض الكل</button>` : ''}</p><div>${fl.slice(0, 300).map(it => { const c = it.card, L = c && c.grade ? light(c.grade) : null;
+        return `<div class="sh-file"><span><b><bdi dir="ltr">${E(it.path || it.name)}</bdi></b><br><small>${E(it.type === 'skipped' ? 'لم يُحلَّل' + (it.reason ? ': ' + it.reason : '') : it.type === 'table' ? 'جدول' : it.type === 'doc' ? 'مستند' : it.type === 'image' ? 'صورة' : it.type)}</small></span>${L ? `<span class="sh-tag ${L.c}">${ico(L.i)}${E(c.grade)} · ${Math.round(c.overall)}</span>` : '<span></span>'}</div>`; }).join('')}</div>${fl.length > 300 ? `<p class="sh-note">يُعرض أول 300 ملف فقط هنا؛ القائمة الكاملة في وضع الخبير.</p>` : ''}`; }
+    else if (md === 'doc') body = `<div class="sh-file"><span><b><bdi>${E(D.name)}</bdi></b><br><small>${E(D.kind || 'مستند')}${D.pages ? ` · ${E(D.pages)} صفحة` : ''}</small></span><span></span></div>`;
+    else body = `<div class="sh-file"><span><b><bdi>${E(S.sample ? S.title : S.name || S.title || 'جدول')}</bdi></b><br><small>${E(countAr(S.n, F_ROW))} · ${E(countAr((S.cols || []).length, ['عمود', 'عمودان', 'أعمدة', 'عموداً']))}</small></span><span></span></div>`;
     return `<div class="sh-card"><div class="sh-h">${ico('files')}<h2>الملفات الحالية</h2></div>${body}
       <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-add-files">${ico('upload')}اختر ملفات</button><button type="button" class="sh-btn" id="shell-add-folder">${ico('folder')}اختر مجلداً</button>${ft && haveResult() ? `<button type="button" class="sh-btn" id="shell-files-detail" data-shell-tab="${ft}">التفاصيل</button>` : ''}</div></div>`;
   }
   function vReports(){
     const rt = pickTab('report', curMode(), tabIds());
-    return `<div class="sh-card"><div class="sh-h">${ico('report')}<h2>التقارير</h2></div>${haveResult() ? `<p>${E(currentName())}</p>` : '<p class="sh-note">حلّل ملفاً أولاً.</p>'}
+    return `<div class="sh-card"><div class="sh-h">${ico('report')}<h2>التقارير</h2></div>${haveResult() ? `<p>${nameHTML()}</p>` : '<p class="sh-note">حلّل ملفاً أولاً.</p>'}
       <div class="sh-rows"><button type="button" class="sh-btn primary" id="shell-rep-html">${ico('download')}نزّل التقرير الشامل (HTML جاهز للطباعة PDF)</button>
       ${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}نزّل التقرير بصيغة Word</button>` : ''}
       ${rt ? `<button type="button" class="sh-btn" id="shell-rep-full" data-shell-tab="${rt}">${ico('report')}التقرير المفصّل والجداول</button>` : ''}</div>
@@ -263,18 +316,23 @@
   const NAV = [['home', 'home', 'الرئيسية'], ['result', 'result', 'النتائج'], ['files', 'files', 'الملفات'], ['reports', 'report', 'التقارير'], ['more', 'more', 'المزيد']];
   function shellHTML(){
     const scr = screen, back = scr === 'detail' || scr === 'progress';
-    const navOn = scr === 'detail' ? 'result' : scr === 'progress' ? 'home' : scr;
+    // inside a section: highlight the bar item it was opened from only when that is a result view; tools (checklists, survey…) keep the bar neutral
+    const navOn = scr === 'detail' ? (['result', 'files', 'reports'].includes(prev) ? prev : '') : scr === 'progress' ? 'home' : scr;
     const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : '';
     return `<header class="sh-bar">${scr === 'detail' ? `<button type="button" class="sh-icon" id="shell-back" aria-label="رجوع">${ico('back')}</button>` : '<span class="sh-brand" aria-hidden="true">مُستبين</span>'}
-      <h1 id="sh-title" tabindex="-1">${back && scr === 'detail' ? 'التفاصيل' : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
+      <h1 id="sh-title" tabindex="-1">${scr === 'detail' ? E(tabLabel(detail) || 'التفاصيل') : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
       <button type="button" class="sh-icon" id="shell-mode" aria-label="${mode === 'expert' ? 'العودة إلى الوضع المبسّط' : 'تشغيل وضع الخبير'}" aria-pressed="${mode === 'expert'}" title="وضع الخبير">${ico('expert')}</button></header>
       <main id="sh-main" aria-labelledby="sh-title">${main}</main>
       <nav class="sh-nav" aria-label="التنقل الرئيسي"><ul>${NAV.map(([k, ic, t]) => `<li><button type="button" id="shell-nav-${k}" data-shell-nav="${k}"${navOn === k ? ' aria-current="page"' : ''}>${ico(ic)}<span>${t}</span></button></li>`).join('')}</ul></nav>`;
   }
+  const TOOLS = /^(audit|audit-t|audit-c|collect|qgen|qgenc|ai|aid|aic)$/;
+  const isTool = id => TOOLS.test(id || '');
+  const tabLabel = id => { const t = typeof TABS !== 'undefined' ? TABS.find(x => x[0] === id) : null; return t ? t[1] : ''; };
   function paint(){
     if (!root) return; const act = document.activeElement && document.activeElement.id;
     const showWrap = screen === 'detail' || (screen === 'result' && mode === 'expert');
     const h = document.documentElement; h.dataset.shMode = mode; h.dataset.shShow = showWrap ? 'wrap' : 'shell';
+    if (screen === 'detail' && isTool(detail)) h.dataset.shTool = detail; else delete h.dataset.shTool;
     root.innerHTML = shellHTML();
     if (act && act.startsWith('shell-')){ const e = document.getElementById(act); if (e) e.focus({ preventScroll: true }); }
   }
@@ -285,7 +343,7 @@
     if (focus){ const h = document.getElementById(focus) || document.getElementById('sh-title'); if (h){ if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } } }
   function openTab(id){ if (!id) return false; prev = screen === 'detail' ? prev : screen; detail = id; screen = 'detail'; MB.goTab(id); paint(); window.scrollTo && window.scrollTo(0, 0);
     setTimeout(() => { const p = document.getElementById('p-' + id); if (p){ p.setAttribute('tabindex', '-1'); p.focus({ preventScroll: true }); } }, 0); return true; }
-  function startJob(files, sample){ const fs = [...(files || [])]; job = { t0: Date.now(), est: sample ? 4 : estimate(fs), count: sample ? 6 : fs.length, step: 0, msg: '', frac: null, renders0: renders }; go('progress', 'sh-title'); poll(); }
+  function startJob(files, sample){ touched = true; const fs = [...(files || [])]; job = { t0: Date.now(), est: sample ? 4 : estimate(fs), count: sample ? 6 : fs.length, step: 0, msg: '', frac: null, renders0: renders }; go('progress', 'sh-title'); poll(); }
   function poll(){ clearTimeout(pollT); if (!job) return;
     const b = document.getElementById('banner'), msg = b && !b.hidden ? b.textContent : '', cp = document.getElementById('corpus-prog');
     if (msg && msg !== job.msg){ job.msg = msg; const st = stepOf(msg); if (st > job.step) job.step = st; }
@@ -315,10 +373,12 @@
   function click(t, e){
     if (!root) return; const id = t.id || '', ds = t.dataset || {};
     // core / module buttons that start an analysis: show the progress screen, let the core handle the click
-    if (id === 'btnSample' || id === 'btnSampleDoc'){ if (screen !== 'detail' || mode === 'simple'){ setTimeout(() => go('result', 'shell-result-h'), 0); } return; }
+    if (id === 'btnSample' || id === 'btnSampleDoc'){ touched = true; if (screen !== 'detail' || mode === 'simple'){ setTimeout(() => go('result', 'shell-result-h'), 0); } return; }
     if (id === 'btnSampleCorpus' || id === 'corpus-sample' || id === 'corpus-sample-strip'){ if (!job) startJob([], true); return; }
-    if (!(id.startsWith('shell-') || ds.shellNav || ds.shellGo || ds.shellTab || ds.shellTip)) return;
-    if (ds.shellNav){ const k = ds.shellNav; go(k, 'sh-title'); return true; }
+    if (!(id.startsWith('shell-') || ds.shellNav || ds.shellGo || ds.shellTab || ds.shellTip || ds.shellFiles)) return;
+    if (ds.shellNav){ const k = ds.shellNav; if (k === 'files') filesKind = ''; go(k, 'sh-title'); return true; }
+    if (ds.shellFiles){ filesKind = ds.shellFiles; go('files', 'sh-title'); return true; }
+    if (id === 'shell-files-all'){ filesKind = ''; paint(); return true; }
     if (ds.shellTip){ tipOpen = tipOpen === ds.shellTip ? '' : ds.shellTip; paint(); return true; }
     if (ds.shellGo){ pick(ds.shellGo); return true; }
     if (ds.shellTab){ openTab(ds.shellTab); return true; }
@@ -334,6 +394,7 @@
     if (id === 'shell-add-folder'){ pick('folder'); return true; }
     if (id === 'shell-cancel'){ const c = document.getElementById('corpus-cancel'); if (c) c.click(); finish(); return true; }
     if (id === 'shell-more-url'){ MB.api.web.prompt(); return true; }
+    if (id === 'shell-more-sample' || id === 'shell-more-sampledoc') touched = true;
     if (id === 'shell-more-sample'){ S.pair = null; sampleData(); go('result', 'shell-result-h'); return true; }
     if (id === 'shell-more-sampledoc'){ sampleDoc(); go('result', 'shell-result-h'); return true; }
     return true;
@@ -353,6 +414,8 @@
     root = document.createElement('div'); root.id = 'sh-root'; root.setAttribute('dir', 'rtl'); root.setAttribute('lang', 'ar');
     document.body.insertBefore(root, document.body.firstChild); document.documentElement.classList.add('sh-on');
     screen = mode === 'expert' ? 'result' : 'home';
+    // the landing page's «جرّب الآن بملف نموذجي» opens app.html#try: show the ready sample result first (the app boots with it)
+    if (typeof location !== 'undefined' && location.hash === '#try' && haveResult()){ touched = true; screen = 'result'; try { history.replaceState(null, '', location.pathname + location.search); } catch (_){ } }
     const panels = document.getElementById('panels');
     if (panels && typeof MutationObserver !== 'undefined') new MutationObserver(() => { renders++; if (!job && screen !== 'detail' && screen !== 'progress') schedule(); }).observe(panels, { childList: true });
     // drag and drop anywhere: a clear overlay; the core reads the dropped files
@@ -368,5 +431,5 @@
   if (typeof addModule === 'function') addModule({ id: 'shell', click, change, onAnalyze(){ if (!job && root) schedule(); }, onAnalyzeDoc(){ if (!job && root) schedule(); } });
   if (typeof MB !== 'undefined' && MB.api) MB.api.shell = { simplify, mode: () => mode, setMode: m => setMode(m), go: s => go(s), openTab };
   if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof module === 'undefined') setTimeout(mount, 0);
-  if (typeof module !== 'undefined' && module.exports) module.exports = { simplify, stripStats, light, estimate, timeText, stepOf, pickTab, GLOSSARY, TIPS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { simplify, stripStats, light, estimate, timeText, stepOf, pickTab, GLOSSARY, TIPS, countAr, dupSummary, composition };
 })();
