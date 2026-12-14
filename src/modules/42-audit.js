@@ -540,7 +540,7 @@
 .audit-start{background:var(--accent-soft);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}#p-audit .row>label,#p-audit-t .row>label,#p-audit-c .row>label{max-width:100%;min-width:0}</style>
       <div class="sheet"><h2>قوائم الفحص والتدقيق</h2>
       <p class="small muted">أداة مساعدة لمختص مؤهل لتقييم سلامة الإجراءات مقابل الأنظمة واللوائح وأدلة الإجراءات. ليست حكماً مهنياً ولا شهادة مطابقة، والمتطلبات المولّدة آلياً يجب التحقق منها مقابل النص الرسمي. تعمل على هذا الجهاز دون إنترنت.</p>
-      ${!cl && mode === 'table' && !src ? '<div class="audit-start"><b>ابدأ قائمة فحص في خطوة واحدة</b><p class="small">اختر قالباً جاهزاً أدناه ثم «ابدأ من القالب»، أو ابدأ بقائمة فارغة، أو افتح قائمة حفظتها سابقاً. إن كان لديك جدول فحص مُعبّأ (عمود للبند وعمود للحالة مثل مطابق/غير مطابق) فافتحه من «اختر ملفات» وسيُعرض استيراده هنا.</p></div>' : ''}
+      ${!cl && mode === 'table' && !src ? '<div class="audit-start"><b>ابدأ قائمة فحص في خطوة واحدة</b><p class="small">اختر قالباً جاهزاً من القائمة أدناه واضغط زر البدء، أو أنشئ قائمة فارغة، أو افتح قائمة حفظتها سابقاً. إن كان لديك جدول فحص مُعبّأ (عمود للبند وعمود للحالة مثل مطابق/غير مطابق) فافتحه من «اختر ملفات» وسيُعرض استيراده هنا.</p></div>' : ''}
       ${src ? `<div class="row">${src}</div>` : ''}
       <div class="row"><label class="small">قالب عام <select id="audit-tpl">${tplOpts}</select></label><button type="button" id="audit-usetpl">ابدأ من القالب</button><button type="button" id="audit-new">قائمة فارغة</button><button type="button" id="audit-loadbtn">افتح قائمة حفظتها سابقاً</button><input type="file" id="audit-file" accept=".json,application/json" hidden></div>
       ${lists}</div>${body}`;
