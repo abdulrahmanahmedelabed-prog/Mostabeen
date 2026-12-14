@@ -282,4 +282,8 @@ jobs:
           # main publishes "latest-apps"; the working branch publishes a pre-release "apps-preview" for testing.
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest-apps; PRE=""; else TAG=apps-preview; PRE="--prerelease"; fi
           gh release delete "$TAG" --cleanup-tag -y || true
+          # Stable names so the landing page links never change between versions (versioned files stay for the updater).
+          for f in out/Mostabeen-*-portable.exe; do [ -e "$f" ] && cp "$f" out/Mostabeen-portable.exe; done
+          for f in out/Mostabeen-*-setup.exe; do [ -e "$f" ] && cp "$f" out/Mostabeen-setup.exe; done
+          for f in out/Mostabeen-*-x86_64.AppImage; do [ -e "$f" ] && cp "$f" out/Mostabeen-x86_64.AppImage; done
           gh release create "$TAG" out/* --title "تطبيقات مُستبين (${SHA})" --notes-file notes.md --target "$GITHUB_SHA" --latest=false $PRE
