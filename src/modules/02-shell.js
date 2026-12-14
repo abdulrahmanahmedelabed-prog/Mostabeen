@@ -410,6 +410,8 @@
     root = document.createElement('div'); root.id = 'sh-root'; root.setAttribute('dir', 'rtl'); root.setAttribute('lang', 'ar');
     document.body.insertBefore(root, document.body.firstChild); document.documentElement.classList.add('sh-on');
     screen = mode === 'expert' ? 'result' : 'home';
+    // the landing page's «جرّب الآن بملف نموذجي» opens app.html#try: show the ready sample result first (the app boots with it)
+    if (typeof location !== 'undefined' && location.hash === '#try' && haveResult()){ touched = true; screen = 'result'; try { history.replaceState(null, '', location.pathname + location.search); } catch (_){ } }
     const panels = document.getElementById('panels');
     if (panels && typeof MutationObserver !== 'undefined') new MutationObserver(() => { renders++; if (!job && screen !== 'detail' && screen !== 'progress') schedule(); }).observe(panels, { childList: true });
     // drag and drop anywhere: a clear overlay; the core reads the dropped files
