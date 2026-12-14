@@ -130,7 +130,7 @@
     const L = m.acts, it = tab.t('integrity', 'dintegrity', 'cdup'), sc = tab.t('score', 'dscore', 'cfind');
     (I.ac || []).forEach((x, i) => L.push({ t: x.t, e: x.e, severity: i < 3 ? 4 : 3, tab: tab.t('ins', 'dins', ''), src: 'التقييم والتوصيات' }));
     const cur = mode === 'corpus' && a.corpus ? safe(() => a.corpus.current()) : null;
-    const ctx = { mode, n: mode === 'table' ? S.n : mode === 'corpus' ? m.count : null, dupFiles: cur && cur.dup ? dupFileCount(cur.dup) : 0 };
+    const ctx = { mode, n: mode === 'table' ? S.n : null, dupFiles: cur && cur.dup ? dupFileCount(cur.dup) : 0 };
     const act = (x, fbT, fbTab) => { const r = actionFor(x, ctx); return r ? { t: r.t, tab: r.tab.find(has) || fbTab, btn: r.btn } : { t: fbT, tab: fbTab, btn: '' }; };
     (m.flags || []).filter(x => x.severity >= 3).forEach(x => { const r = act(x, 'تحقّق من: ' + x.t, it); L.push({ t: r.t, e: x.e, severity: x.severity, tab: r.tab, btn: r.btn, src: 'النزاهة' }); });
     (c.weaknesses || []).filter(x => x.severity >= 3).forEach(x => { const r = act(x, 'عالج: ' + x.t, sc); L.push({ t: r.t, e: x.t + (x.e ? ' · ' + x.e : ''), severity: x.severity, tab: r.tab, btn: r.btn, src: 'الدرجات' }); });

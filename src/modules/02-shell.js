@@ -183,6 +183,7 @@
   .sh-list li .sh-go{grid-column:2;justify-self:start;min-height:44px;padding:6px 14px;font-size:.92rem}
   .sh-groups summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}
   .sh-groups ol{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:10px} .sh-groups li{overflow-wrap:anywhere}
+  .sh-dupsum{display:flex;gap:10px;align-items:flex-start;font-weight:600} .sh-dupsum .sh-ic{color:var(--warn-ink,#7a4f00)}
   .sh-basis{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
   .sh-link{border:0;background:none;color:var(--accent);text-decoration:underline;min-height:44px;padding:4px 2px;font:inherit;cursor:pointer}
   html[data-sh-tool] #banner.is-sample{display:none}
@@ -251,7 +252,7 @@
       const d = S.corpus && S.corpus.dup, ov = MB.api.overview, G = d && ov && ov.dupGroups ? safe(() => ov.dupGroups(d)) || [] : [];
       if (!G.length && !dups.length) return '<p class="sh-note">لم نجد نسخاً مكررة.</p>';
       if (!G.length) return `<p><span class="sh-tag warn">${ico('dup')}رُصد تشابه بين بعض الملفات</span></p>${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}اعرض الملفات المتشابهة</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
-      return `<p id="shell-dup-sum"><span class="sh-tag warn">${ico('dup')}${E(dupSummary(G, (S.corpus.items || []).length))}</span></p>
+      return `<p id="shell-dup-sum" class="sh-dupsum">${ico('dup')}<span>${E(dupSummary(G, (S.corpus.items || []).length))}</span></p>
         <details class="sh-groups" id="shell-dup-groups"><summary>اعرض المجموعات</summary><ol>${G.slice(0, 20).map((g, i) => `<li><b>المجموعة ${i + 1}</b> · ${E(countAr(g.files.length, F_FILE))}${g.exact ? '' : ' (بعضها متقارب لا متطابق)'}<br><small>${g.files.slice(0, 12).map(f => `<bdi dir="ltr">${E(f)}</bdi>`).join('، ')}${g.files.length > 12 ? ` و${E(countAr(g.files.length - 12, F_FILE))} أخرى` : ''}</small></li>`).join('')}</ol>${G.length > 20 ? `<p class="sh-note">تظهر أول 20 مجموعة؛ القائمة الكاملة في قسم التكرار.</p>` : ''}</details>
         ${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}افتح قسم التكرار</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
     }
