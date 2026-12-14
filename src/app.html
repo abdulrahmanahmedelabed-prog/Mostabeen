@@ -996,7 +996,7 @@ document.addEventListener('keydown',e=>{ const t=e.target.closest&&e.target.clos
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='dq'){ $('#dqOut').innerHTML=kwic(e.target.value); } });
 /*__CORE_END__*/
 /*__MODULES__*/
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!window.claude){ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال بالإنترنت. ملفاتك لا تغادر جهازك.'; } }).catch(()=>{}); }
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!window.claude){ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>{ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='التطبيق محفوظ على هذا الجهاز ويعمل دون اتصال بالإنترنت. ملفاتك لا تغادر جهازك.'; } }).catch(()=>{}); }
 else if(location.protocol==='file:'){ const o=$('#offline'); if(o){ o.hidden=false; o.textContent='تعمل الآن من ملف محلي دون إنترنت، وكل الميزات متاحة بما فيها التعرّف الضوئي على الحروف.'; } }
 MODS.forEach(m=>modCall(m,'onBoot'));
 sampleData();
