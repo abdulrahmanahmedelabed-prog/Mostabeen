@@ -157,7 +157,7 @@
   .ov-list{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:8px}
   .ov-list li{overflow-wrap:anywhere}
   .ov-lv{display:inline-block;font-size:.78rem;padding:0 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;margin-inline-start:6px}
-  .ov-lv.s4,.ov-lv.s5{border-color:var(--crit);color:var(--crit)} .ov-lv.d4,.ov-lv.d5{border-color:var(--good);color:var(--good-ink)}
+  .ov-lv.s4,.ov-lv.s5{border-color:var(--crit);color:var(--crit-ink,var(--crit))} .ov-lv.d4,.ov-lv.d5{border-color:var(--good);color:var(--good-ink)}
   .ov-go{border:0;background:none;color:var(--accent);padding:8px 4px;min-height:40px;text-decoration:underline;cursor:pointer}
   .ov-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
   .ov-choices button{min-height:56px;text-align:start;display:flex;flex-direction:column;gap:2px;padding:12px 14px;font-size:1rem}

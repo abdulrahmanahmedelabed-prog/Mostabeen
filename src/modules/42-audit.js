@@ -535,7 +535,7 @@
 .audit-segs{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}
 .audit-seg{border:0;border-radius:0;background:var(--surface);color:var(--ink);padding:8px 14px;border-inline-end:1px solid var(--line);flex:1 1 auto}
 .audit-seg:last-child{border-inline-end:0} .audit-seg[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
-.audit-seg-n[aria-pressed="true"]{background:var(--crit-ink,var(--crit));color:#fff} .audit-seg-p[aria-pressed="true"]{background:var(--warn);color:#10282b}
+.audit-seg-n[aria-pressed="true"]{background:var(--crit-ink,var(--crit));color:var(--surface)} .audit-seg-p[aria-pressed="true"]{background:var(--warn);color:#10282b}
 #audit-prog{position:sticky;top:56px;z-index:5;background:var(--surface);padding:8px 0;border-bottom:1px solid var(--line)}
 .audit-start{background:var(--accent-soft);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}#p-audit .row>label,#p-audit-t .row>label,#p-audit-c .row>label{max-width:100%;min-width:0}</style>
       <div class="sheet"><h2>قوائم الفحص والتدقيق</h2>

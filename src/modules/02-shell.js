@@ -178,6 +178,8 @@
   .sh-gloss dt{font-weight:600} .sh-gloss dd{margin:0 0 8px;color:var(--ink2)}
   .sh-note{font-size:.88rem;color:var(--muted)}
   .sh-sample{background:var(--mark);color:#10282b;border-radius:10px;padding:8px 14px;font-size:.92rem}
+  :root[data-theme="dark"] .sh-sample{color:#f5ecd0}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .sh-sample{color:#f5ecd0} }
   .sh-list li .sh-go{grid-column:2;justify-self:start;min-height:44px;padding:6px 14px;font-size:.92rem}
   .sh-groups summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}
   .sh-groups ol{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:10px} .sh-groups li{overflow-wrap:anywhere}
