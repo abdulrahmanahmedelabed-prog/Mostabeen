@@ -12,6 +12,7 @@ fs.copyFileSync(appSrc, path.join(out, 'index.html'));
 fs.copyFileSync(path.join(root, 'index.html'), path.join(out, 'landing.html'));
 for (const f of ['icon.svg', 'manifest.webmanifest']) fs.copyFileSync(path.join(root, f), path.join(out, f));
 fs.cpSync(path.join(root, 'vendor'), path.join(out, 'vendor'), { recursive: true });
+if (fs.existsSync(path.join(root, 'brand'))) fs.cpSync(path.join(root, 'brand'), path.join(out, 'brand'), { recursive: true });
 // No service worker in the apps: the files are already local and a stale cache would outlive an app update.
 const app = fs.readFileSync(path.join(out, 'app.html'), 'utf8');
 if (/<script[^>]+src=["']https?:/i.test(app) || /<link[^>]+href=["']https?:/i.test(app)) { console.error('app.html references a remote script or stylesheet'); process.exit(1); }

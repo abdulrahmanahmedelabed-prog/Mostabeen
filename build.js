@@ -26,7 +26,7 @@ fs.writeFileSync('app.html', shell(app));
 fs.writeFileSync('index.html', shell(fs.readFileSync('src/landing.html', 'utf8').replace(/__APP_URL__/g, 'app.html')));
 // Offline: precache every file the app needs, versioned by content.
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
-const assets = ['index.html', 'app.html', 'manifest.webmanifest', 'icon.svg', ...walk('vendor').filter(f => !/LICENSES/.test(f))].map(f => f.split(path.sep).join('/'));
+const assets = ['index.html', 'app.html', 'manifest.webmanifest', 'icon.svg', ...walk('vendor').filter(f => !/LICENSES/.test(f)), ...(fs.existsSync('brand/png') ? walk('brand/png') : []), ...['brand/favicon.svg', 'brand/logo-horizontal.svg'].filter(f => fs.existsSync(f))].map(f => f.split(path.sep).join('/'));
 const hash = require('crypto').createHash('sha256'); assets.forEach(f => hash.update(fs.readFileSync(f)));
 fs.writeFileSync('sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__VERSION__', 'mostabeen-' + hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(['./', ...assets])));
 console.log(`built index.html, app.html, sw.js (${mods.length} modules, ${assets.length} offline files)`);
