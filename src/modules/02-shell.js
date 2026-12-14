@@ -71,7 +71,8 @@
     const files = G.reduce((s, g) => s + g.files.length, 0), exact = G.every(g => g.exact), what = exact ? 'النسخ المتطابقة' : 'الملفات المتطابقة أو المتقاربة جداً';
     const gw = k === 1 ? 'مجموعة واحدة' : k === 2 ? 'مجموعتين' : countAr(k, ['مجموعة', 'مجموعتين', 'مجموعات', 'مجموعةً']);
     const verb = k === 1 ? 'تضمّ' : k === 2 ? 'تضمّان' : 'تضمّ';
-    return `وجدنا ${gw} من ${what} ${verb} ${countAr(files, F_FILE)}${total ? ` من ${Number(total).toLocaleString('en-US')}` : ''}`;
+    const extra = files - k; // one copy kept per group
+    return `وجدنا ${gw} من ${what} ${verb} ${countAr(files, F_FILE)}${total ? ` من ${Number(total).toLocaleString('en-US')}` : ''}${extra > 0 ? `؛ يمكن حذف ${extra === 1 ? 'ملف واحد' : countAr(extra, F_FILE)} والاحتفاظ بنسخة واحدة من كل مجموعة` : ''}`;
   }
   // corpus items → [{type, n, label}] of the files the overall grade is built on
   const KIND = { table: ['جدول أو استبانة', 'جدولين أو استبانتين', 'جداول أو استبانات', 'جدولاً أو استبانة'], doc: ['مستند', 'مستندين', 'مستندات', 'مستنداً'], image: ['صورة', 'صورتين', 'صور', 'صورة'], web: ['صفحة ويب', 'صفحتي ويب', 'صفحات ويب', 'صفحة ويب'] };
@@ -313,7 +314,7 @@
   function shellHTML(){
     const scr = screen, back = scr === 'detail' || scr === 'progress';
     // inside a section: highlight the bar item it was opened from only when that is a result view; tools (checklists, survey…) keep the bar neutral
-    const navOn = scr === 'detail' ? (['result', 'files', 'reports'].includes(prev) && !isTool(detail) ? prev : '') : scr === 'progress' ? 'home' : scr;
+    const navOn = scr === 'detail' ? (['result', 'files', 'reports'].includes(prev) ? prev : '') : scr === 'progress' ? 'home' : scr;
     const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : '';
     return `<header class="sh-bar">${scr === 'detail' ? `<button type="button" class="sh-icon" id="shell-back" aria-label="رجوع">${ico('back')}</button>` : '<span class="sh-brand" aria-hidden="true">مُستبين</span>'}
       <h1 id="sh-title" tabindex="-1">${scr === 'detail' ? E(tabLabel(detail) || 'التفاصيل') : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
