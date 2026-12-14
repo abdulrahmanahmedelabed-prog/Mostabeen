@@ -338,13 +338,22 @@
   }
 
   /* ================= UI state (closure) ================= */
-  const ui = { lists: [], cur: -1, page: 0, fcat: '', fst: '', edit: null, draft: false, loaded: false, tpl: 'fin', impCache: null };
+  const ui = { lists: [], cur: -1, page: 0, fcat: '', fst: '', edit: null, draft: false, loaded: false, tpl: 'fin', impCache: null, sel: new Set() };
+  const bnd = n => typeof arN === 'function' ? arN(n, ['بند', 'بندان', 'بنود', 'بنداً']) : n === 1 ? '1 بند' : n === 2 ? 'بندان' : n >= 3 && n <= 10 ? n + ' بنود' : n + ' بنداً';
+  // Selector labels: list name, item count and creation date; identical labels get a running number so no two options read the same.
+  function listLabels(lists){
+    const base = (lists || []).map(l => `${String(l.name || 'قائمة')} · ${bnd((l.items || []).length)}${l.created ? ' · ' + String(l.created).slice(0, 16).replace('T', ' ') : ''}`);
+    const seen = {}, tot = {}; base.forEach(b => { tot[b] = (tot[b] || 0) + 1; });
+    return base.map(b => tot[b] > 1 ? `${b} (${seen[b] = (seen[b] || 0) + 1})` : b);
+  }
+  // Status drives the acceptance criterion: مطابق ⇒ المعيار متحقق، غير مطابق ⇒ غير متحقق؛ otherwise it stays as entered (imports keep theirs).
+  function setStatus(it, st){ it.status = st; if (it.crit){ if (st === 'c') it.critMet = 'y'; else if (st === 'n') it.critMet = 'n'; else if (st === 'u' || st === 'na') it.critMet = ''; } return it; }
   const PER = 20, DKEY = 'mostabeen-audit-draft';
   const curList = () => ui.lists[ui.cur] || null;
   function saveDraft(){ if (!ui.draft) return; try { localStorage.setItem(DKEY, JSON.stringify({ lists: ui.lists, cur: ui.cur })); } catch (e) {} }
   function loadDraft(){ if (ui.loaded) return; ui.loaded = true; try { const s = localStorage.getItem(DKEY); if (s){ const o = JSON.parse(s); if (o && Array.isArray(o.lists) && o.lists.length && !ui.lists.length){ ui.lists = o.lists.filter(validList); ui.cur = Math.min(+o.cur || 0, ui.lists.length - 1); ui.draft = true; } } } catch (e) {} }
   function validList(l){ return l && typeof l === 'object' && Array.isArray(l.items); }
-  function addList(l){ if (!l.meta) l.meta = { auditor: '', role: '', entity: '', period: '', sampling: '' }; l.items = l.items.map(newItem); ui.lists.push(l); ui.cur = ui.lists.length - 1; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); }
+  function addList(l){ if (!l.created) l.created = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16); if (!l.meta) l.meta = { auditor: '', role: '', entity: '', period: '', sampling: '' }; l.items = l.items.map(newItem); ui.lists.push(l); ui.cur = ui.lists.length - 1; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); }
   const g = (id) => typeof document !== 'undefined' ? document.getElementById(id) : null;
   const pcx = x => x == null || !isFinite(x) ? '—' : (100 * x).toFixed(1) + '%';
   const sevL = v => `${v} ${SEV_L[v] || ''}`;
@@ -464,19 +473,21 @@
       <label class="small">الخطورة<select id="audit-e-sev">${[1, 2, 3, 4, 5].map(v => `<option value="${v}"${+it.sev === v ? ' selected' : ''}>${sevL(v)}</option>`).join('')}</select></label>
       <label class="small">الطريقة<select id="audit-e-method">${METHODS.map(m => `<option${m === it.method ? ' selected' : ''}>${m}</option>`).join('')}</select></label></div>
       <div class="row"><button type="button" class="primary" id="audit-esave">احفظ التعديل</button><button type="button" id="audit-ecancel">إلغاء</button></div></div>`;
+    const open = it.status === 'n' || it.status === 'p';
+    const seg = ['c', 'p', 'n', 'na'].map(k => `<button type="button" class="audit-seg audit-seg-${k}" id="audit-st-${i}-${k}" data-audit-st="${i}" data-audit-k="${k}" aria-pressed="${it.status === k}">${ST_L[k]}</button>`).join('');
     return `<div class="audit-item audit-s-${it.status}" id="audit-item-${i}">
-      <div><span class="num">${i + 1}.</span> ${escH(it.req)}</div>
+      <div class="audit-top"><input type="checkbox" class="audit-pick" id="audit-pick-${i}" data-audit-pick="${i}" aria-label="حدّد البند ${i + 1}"${ui.sel.has(i) ? ' checked' : ''}><div><span class="num">${i + 1}.</span> ${escH(it.req)}</div></div>
       <div class="small muted">${it.ref ? escH(it.ref) + ' · ' : ''}${escH(it.cat)}${it.page ? ' · ص ' + escH(it.page) : ''} · الخطورة المقترحة ${escH(sevL(it.sev))} · الدليل المتوقع: ${escH(it.evidence || '—')} · ${escH(it.method)}</div>
-      ${it.crit ? `<div class="small">معيار القبول: ${escH(it.crit)}</div>` : ''}
-      <div class="audit-g">
-        <label class="small">الحالة${sel('status', ['u', 'c', 'p', 'n', 'na'].map(k => [k, ST_L[k]]), it.status)}</label>
-        <label class="small">المعيار متحقق؟${sel('critMet', [['', '—'], ['y', 'نعم'], ['n', 'لا']], it.critMet || '')}</label>
-        <label class="small">تعديل الخطورة${sel('risk', [['', 'كما اقتُرح']].concat([1, 2, 3, 4, 5].map(v => [v, sevL(v)])), it.risk || '')}</label>
-        ${inp('note', it.note, 'ملاحظة الدليل')}${inp('finding', it.finding, 'الملاحظة')}${inp('owner', it.owner, 'المسؤول')}${inp('due', it.due, 'تاريخ الاستحقاق', 'date')}
+      ${it.crit ? `<div class="small">معيار القبول: ${escH(it.crit)}${it.critMet ? ` · <b>${it.critMet === 'y' ? 'متحقق' : 'غير متحقق'}</b>` : ''}</div>` : ''}
+      <div class="audit-segs" role="group" aria-label="حالة البند ${i + 1}">${seg}</div>
+      ${it.status === 'c' && it.critMet === 'n' ? '<p class="small"><b>تنبيه:</b> البند «مطابق» لكن معيار القبول المستورد «غير متحقق»؛ راجع أحدهما.</p>' : ''}
+      <div class="audit-g">${inp('note', it.note, 'ملاحظة الدليل (اختيارية)')}
+        ${open ? `<label class="small">تعديل الخطورة${sel('risk', [['', 'كما اقتُرح']].concat([1, 2, 3, 4, 5].map(v => [v, sevL(v)])), it.risk || '')}</label>${inp('finding', it.finding, 'الملاحظة')}${inp('owner', it.owner, 'المسؤول')}${inp('due', it.due, 'تاريخ الاستحقاق', 'date')}` : ''}
       </div>
+      ${open ? '' : '<p class="small muted">الخطورة والمسؤول والموعد تظهر عند اختيار «غير مطابق» أو «مطابق جزئياً».</p>'}
       <div class="row"><button type="button" id="audit-edit-${i}" data-audit-edit="${i}">عدّل البند</button><button type="button" id="audit-delitem-${i}" data-audit-del="${i}">احذف</button></div></div>`;
   }
-  function progressHTML(cl){ const r = rates(cl.items), done = cl.items.length - r.cnt.u; return `<div class="meter" aria-hidden="true"><div style="width:${cl.items.length ? 100 * done / cl.items.length : 0}%"></div></div><span class="small">فُحص <span class="stat">${done}</span> من <span class="stat">${cl.items.length}</span> بنداً</span>`; }
+  function progressHTML(cl){ const r = rates(cl.items), done = cl.items.length - r.cnt.u; return `<div class="meter" aria-hidden="true"><div style="width:${cl.items.length ? 100 * done / cl.items.length : 0}%"></div></div><span class="small"><b>فُحص <span class="stat">${done}</span> من <span class="stat">${cl.items.length}</span></b>${ui.sel.size ? ` · محدد ${ui.sel.size}` : ''}</span>`; }
   function filtered(cl){ return cl.items.map((it, i) => [it, i]).filter(([it]) => (!ui.fcat || it.cat === ui.fcat) && (!ui.fst || it.status === ui.fst)); }
 
   function view(mode){
@@ -490,11 +501,12 @@
     } else if (mode === 'table'){
       const map = detectCurrentTable();
       src = map ? `<button type="button" class="primary" id="audit-imp">استورد هذا الجدول كقائمة فحص مُعبّأة</button><span class="small muted">البند: «${escH(map.headers[map.text])}» · الحالة: «${escH(map.headers[map.status])}»${map.sev >= 0 ? ` · الخطورة: «${escH(map.headers[map.sev])}»` : ''}${map.cat >= 0 ? ` · القسم: «${escH(map.headers[map.cat])}»` : ''}</span>`
-        : `<span class="small muted">لا يبدو الجدول الحالي قائمة فحص مُعبّأة (نحتاج عموداً لنص البند وعموداً للحالة: مطابق/غير مطابق/نعم/لا/✓/✗/0-1-2/%).</span>`;
+        : '';
     } else {
       src = `<button type="button" class="primary" id="audit-gencorp">ولّد قائمة من كل مستندات المجموعة</button><button type="button" id="audit-impcorp">استورد الجداول المُعبّأة في المجموعة</button>`;
     }
-    const lists = ui.lists.length ? `<div class="row"><label class="small">القائمة الحالية <select id="audit-sel">${ui.lists.map((l, k) => `<option value="${k}"${k === ui.cur ? ' selected' : ''}>${escH(l.name)} (${l.items.length})</option>`).join('')}</select></label><button type="button" id="audit-dellist">احذف القائمة</button></div>` : '';
+    const LL = listLabels(ui.lists);
+    const lists = ui.lists.length ? `<div class="row"><label class="small">القائمة الحالية <select id="audit-sel">${ui.lists.map((l, k) => `<option value="${k}"${k === ui.cur ? ' selected' : ''}>${escH(LL[k])}</option>`).join('')}</select></label><button type="button" id="audit-dellist">احذف القائمة</button></div>` : '';
     let body = '';
     if (cl){
       const m = cl.meta || (cl.meta = {}), cats = [...new Set(cl.items.map(it => it.cat))], fl = filtered(cl), pages = Math.max(1, Math.ceil(fl.length / PER));
@@ -507,27 +519,41 @@
         <div class="row"><label class="small">الفئة <select id="audit-fcat"><option value="">الكل</option>${cats.map(c => `<option value="${escH(c)}"${c === ui.fcat ? ' selected' : ''}>${escH(c)}</option>`).join('')}</select></label>
         <label class="small">الحالة <select id="audit-fst"><option value="">الكل</option>${['u', 'c', 'p', 'n', 'na'].map(k => `<option value="${k}"${k === ui.fst ? ' selected' : ''}>${ST_L[k]}</option>`).join('')}</select></label>
         <button type="button" id="audit-prev"${ui.page ? '' : ' disabled'}>السابق</button><span class="small">صفحة <span class="num">${ui.page + 1}</span> من <span class="num">${pages}</span> (${fl.length} بنداً)</span><button type="button" id="audit-next"${ui.page < pages - 1 ? '' : ' disabled'}>التالي</button></div>
+        <div class="row audit-bulk" role="group" aria-label="إجراءات على البنود المحددة"><button type="button" id="audit-selpage">حدّد بنود هذه الصفحة</button><button type="button" id="audit-bulk-c"${ui.sel.size ? '' : ' disabled'}>اجعل المحدد مطابقاً</button><button type="button" id="audit-bulk-na"${ui.sel.size ? '' : ' disabled'}>اجعل المحدد لا ينطبق</button><button type="button" id="audit-selnone"${ui.sel.size ? '' : ' disabled'}>ألغِ التحديد</button></div>
         ${fl.slice(ui.page * PER, ui.page * PER + PER).map(([it, i]) => itemHTML(it, i)).join('') || '<p class="muted">لا بنود تطابق التصفية.</p>'}
         <details><summary>أضف بنداً مخصصاً</summary><div class="audit-g"><label class="small">نص البند<input id="audit-add-req"></label><label class="small">الفئة<input id="audit-add-cat"></label><label class="small">المرجع<input id="audit-add-ref"></label>
         <label class="small">الخطورة<select id="audit-add-sev">${[1, 2, 3, 4, 5].map(v => `<option value="${v}"${v === 3 ? ' selected' : ''}>${sevL(v)}</option>`).join('')}</select></label><label class="small">الدليل المتوقع<input id="audit-add-ev"></label><label class="small">معيار القبول<input id="audit-add-crit"></label>
-        <label class="small">الطريقة<select id="audit-add-method">${METHODS.map(x => `<option>${x}</option>`).join('')}</select></label></div><button type="button" id="audit-add">أضف البند</button></details></div>
-        <div class="sheet"><h2>الحفظ والتصدير</h2><div class="row"><button type="button" id="audit-json">احفظ القائمة (JSON)</button><button type="button" id="audit-xblank">Excel فارغة</button><button type="button" id="audit-xfill">Excel مُعبّأة مع التحليل</button><button type="button" id="audit-html">صفحة للطباعة (HTML)</button></div>
-        <label class="small"><input type="checkbox" id="audit-draft"${ui.draft ? ' checked' : ''}> احفظ مسودة تلقائياً في هذا المتصفح (تبقى على هذا الجهاز فقط)</label></div>
+        <label class="small">الطريقة<select id="audit-add-method">${METHODS.map(x => `<option>${x}</option>`).join('')}</select></label></div><button type="button" id="audit-add" aria-label="أضف البند المخصص إلى القائمة">أضف البند</button></details></div>
+        <div class="sheet"><h2>الحفظ والتصدير</h2><div class="row"><button type="button" id="audit-json">احفظ القائمة لفتحها لاحقاً</button><button type="button" id="audit-xblank">Excel فارغة</button><button type="button" id="audit-xfill">Excel مُعبّأة مع التحليل</button><button type="button" id="audit-html">صفحة للطباعة (HTML)</button></div>
+        <label class="small audit-chk" for="audit-draft"><input type="checkbox" id="audit-draft"${ui.draft ? ' checked' : ''}> احفظ مسودة تلقائياً في هذا المتصفح (تبقى على هذا الجهاز فقط)</label></div>
         <div class="sheet" id="audit-an">${analysisHTML()}</div>`;
     }
-    return `<style>.audit-item{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;border-inline-start:4px solid var(--line)}.audit-s-c{border-inline-start-color:var(--good)}.audit-s-p{border-inline-start-color:var(--warn)}.audit-s-n{border-inline-start-color:var(--crit)}.audit-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}.audit-g label,.sheet>label.small{display:flex;flex-direction:column;gap:2px;min-width:0}.audit-g input,.audit-g select,.sheet textarea{max-width:100%;box-sizing:border-box}#p-audit select,#p-audit-t select,#p-audit-c select{max-width:100%}#p-audit .row>label,#p-audit-t .row>label,#p-audit-c .row>label{max-width:100%;min-width:0}</style>
+    return `<style>.audit-item{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;border-inline-start:4px solid var(--line)}.audit-s-c{border-inline-start-color:var(--good)}.audit-s-p{border-inline-start-color:var(--warn)}.audit-s-n{border-inline-start-color:var(--crit)}.audit-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}.audit-g label,.sheet>label.small{display:flex;flex-direction:column;gap:2px;min-width:0}.audit-g input,.audit-g select,.sheet textarea{max-width:100%;box-sizing:border-box}#p-audit select,#p-audit-t select,#p-audit-c select{max-width:100%}
+#p-audit :is(input:not([type=checkbox]),select,textarea,button),#p-audit-t :is(input:not([type=checkbox]),select,textarea,button),#p-audit-c :is(input:not([type=checkbox]),select,textarea,button){min-height:44px}
+.audit-chk{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;min-height:44px}.audit-chk input,.audit-pick{width:24px;height:24px;flex:none;margin:0}
+.audit-top{display:flex;gap:10px;align-items:flex-start}
+.audit-segs{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}
+.audit-seg{border:0;border-radius:0;background:var(--surface);color:var(--ink);padding:8px 14px;border-inline-end:1px solid var(--line);flex:1 1 auto}
+.audit-seg:last-child{border-inline-end:0} .audit-seg[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.audit-seg-n[aria-pressed="true"]{background:var(--crit-ink,var(--crit));color:#fff} .audit-seg-p[aria-pressed="true"]{background:var(--warn);color:#10282b}
+#audit-prog{position:sticky;top:56px;z-index:5;background:var(--surface);padding:8px 0;border-bottom:1px solid var(--line)}
+.audit-start{background:var(--accent-soft);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}#p-audit .row>label,#p-audit-t .row>label,#p-audit-c .row>label{max-width:100%;min-width:0}</style>
       <div class="sheet"><h2>قوائم الفحص والتدقيق</h2>
       <p class="small muted">أداة مساعدة لمختص مؤهل لتقييم سلامة الإجراءات مقابل الأنظمة واللوائح وأدلة الإجراءات. ليست حكماً مهنياً ولا شهادة مطابقة، والمتطلبات المولّدة آلياً يجب التحقق منها مقابل النص الرسمي. تعمل على هذا الجهاز دون إنترنت.</p>
-      <div class="row">${src}</div>
-      <div class="row"><label class="small">قالب عام <select id="audit-tpl">${tplOpts}</select></label><button type="button" id="audit-usetpl">ابدأ من القالب</button><button type="button" id="audit-new">قائمة فارغة</button><button type="button" id="audit-loadbtn">افتح قائمة محفوظة (JSON)</button><input type="file" id="audit-file" accept=".json,application/json" hidden></div>
+      ${!cl && mode === 'table' && !src ? '<div class="audit-start"><b>ابدأ قائمة فحص في خطوة واحدة</b><p class="small">اختر قالباً جاهزاً أدناه ثم «ابدأ من القالب»، أو ابدأ بقائمة فارغة، أو افتح قائمة حفظتها سابقاً. إن كان لديك جدول فحص مُعبّأ (عمود للبند وعمود للحالة مثل مطابق/غير مطابق) فافتحه من «اختر ملفات» وسيُعرض استيراده هنا.</p></div>' : ''}
+      ${src ? `<div class="row">${src}</div>` : ''}
+      <div class="row"><label class="small">قالب عام <select id="audit-tpl">${tplOpts}</select></label><button type="button" id="audit-usetpl">ابدأ من القالب</button><button type="button" id="audit-new">قائمة فارغة</button><button type="button" id="audit-loadbtn">افتح قائمة حفظتها سابقاً</button><input type="file" id="audit-file" accept=".json,application/json" hidden></div>
       ${lists}</div>${body}`;
   }
 
   /* ---- events ---- */
   function refreshLive(){ const cl = curList(); if (!cl) return; const p = g('audit-prog'); if (p) p.innerHTML = progressHTML(cl); const a = g('audit-an'); if (a) a.innerHTML = analysisHTML(); saveDraft(); }
-  async function click(t){
+  // The core offers a click to every module in turn and stops at the first that returns true. An async handler returns a Promise,
+  // so the three audit tabs (doc, table, corpus) each ran it and «ابدأ من القالب» created the same list three times. Claim the click synchronously.
+  function click(t, e){ const id = t && t.id || ''; if (!id.startsWith('audit-')) return false; clickAsync(t, e).catch(err => console.error('audit', err)); return true; }
+  function rerenderItem(i){ const cl = curList(), box = g('audit-item-' + i); if (cl && box && cl.items[i]){ const w = document.createElement('div'); w.innerHTML = itemHTML(cl.items[i], i); box.replaceWith(w.firstElementChild); } }
+  async function clickAsync(t){
     const id = t.id || '';
-    if (!id.startsWith('audit-')) return false;
     const cl = curList();
     if (id === 'audit-gen'){ await genFromDocs([D], 'قائمة فحص: ' + (D.name || 'مستند')); return true; }
     if (id === 'audit-gencorp'){ const docs = await corpusDocs(); if (!docs.length){ toast('لا توجد مستندات نصية في المجموعة'); return true; } await genFromDocs(docs, 'قائمة فحص من ' + docs.length + ' مستند'); return true; }
@@ -537,12 +563,17 @@
     if (id === 'audit-usetpl'){ addList(template(ui.tpl)); render(); return true; }
     if (id === 'audit-new'){ addList({ id: uid(), name: 'قائمة جديدة', source: 'يدوية', items: [] }); render(); return true; }
     if (id === 'audit-loadbtn'){ const f = g('audit-file'); if (f) f.click(); return true; }
-    if (id === 'audit-dellist'){ ui.lists.splice(ui.cur, 1); ui.cur = ui.lists.length - 1; ui.edit = null; saveDraft(); render(); return true; }
+    if (id === 'audit-dellist'){ ui.sel.clear(); ui.lists.splice(ui.cur, 1); ui.cur = ui.lists.length - 1; ui.edit = null; saveDraft(); render(); return true; }
     if (!cl) return true;
+    if (t.dataset.auditSt != null){ const i = +t.dataset.auditSt, it = cl.items[i]; if (it){ setStatus(it, t.dataset.auditK); rerenderItem(i); refreshLive(); const b = g(`audit-st-${i}-${t.dataset.auditK}`); if (b) b.focus({ preventScroll: true }); } return true; }
+    if (t.dataset.auditPick != null) return true;
+    if (id === 'audit-selpage'){ filtered(cl).slice(ui.page * PER, ui.page * PER + PER).forEach(([, i]) => ui.sel.add(i)); render(); return true; }
+    if (id === 'audit-selnone'){ ui.sel.clear(); render(); return true; }
+    if (id === 'audit-bulk-c' || id === 'audit-bulk-na'){ const k = id === 'audit-bulk-c' ? 'c' : 'na', n = ui.sel.size; ui.sel.forEach(i => { if (cl.items[i]) setStatus(cl.items[i], k); }); ui.sel.clear(); saveDraft(); render(); toast(`عُدّل ${n} بنداً إلى «${ST_L[k]}»`); return true; }
     if (id === 'audit-prev'){ ui.page = Math.max(0, ui.page - 1); render(); return true; }
     if (id === 'audit-next'){ ui.page++; render(); return true; }
     if (t.dataset.auditEdit != null){ ui.edit = +t.dataset.auditEdit; render(); return true; }
-    if (t.dataset.auditDel != null){ cl.items.splice(+t.dataset.auditDel, 1); ui.edit = null; saveDraft(); render(); return true; }
+    if (t.dataset.auditDel != null){ ui.sel.clear(); cl.items.splice(+t.dataset.auditDel, 1); ui.edit = null; saveDraft(); render(); return true; }
     if (id === 'audit-ecancel'){ ui.edit = null; render(); return true; }
     if (id === 'audit-esave'){ const it = cl.items[ui.edit]; if (it){ const v = k => (g('audit-e-' + k) || {}).value; const req = String(v('req') || '').trim(); if (!req){ toast('نص البند مطلوب'); return true; } Object.assign(it, { req, ref: v('ref') || '', cat: String(v('cat') || '').trim() || 'عام', evidence: v('evidence') || '', crit: v('crit') || '', sev: +v('sev') || 3, method: v('method') || it.method }); } ui.edit = null; saveDraft(); render(); return true; }
     if (id === 'audit-add'){ const v = k => (g('audit-add-' + k) || {}).value || ''; const req = v('req').trim(); if (!req){ toast('اكتب نص البند أولاً'); return true; } cl.items.push(newItem({ req, cat: v('cat').trim() || 'بنود مخصصة', ref: v('ref'), sev: +v('sev') || 3, evidence: v('ev'), crit: v('crit'), method: v('method') || 'مراجعة مستندات' })); saveDraft(); render(); toast('أُضيف البند'); return true; }
@@ -556,7 +587,8 @@
     const id = t.id || ''; if (!id.startsWith('audit-')) return false;
     const cl = curList();
     if (id === 'audit-tpl'){ ui.tpl = t.value; return true; }
-    if (id === 'audit-sel'){ ui.cur = +t.value; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); render(); return true; }
+    if (t.dataset.auditPick != null){ const i = +t.dataset.auditPick; if (t.checked) ui.sel.add(i); else ui.sel.delete(i); const p = g('audit-prog'), cl2 = curList(); if (p && cl2) p.innerHTML = progressHTML(cl2); ['audit-bulk-c', 'audit-bulk-na', 'audit-selnone'].forEach(x => { const b = g(x); if (b) b.disabled = !ui.sel.size; }); return true; }
+    if (id === 'audit-sel'){ ui.sel.clear(); ui.cur = +t.value; ui.page = 0; ui.fcat = ''; ui.fst = ''; ui.edit = null; saveDraft(); render(); return true; }
     if (id === 'audit-file'){ const f = t.files && t.files[0]; t.value = ''; if (!f) return true;
       f.text().then(txt => { let o; try { o = JSON.parse(txt); } catch (e) { toast('الملف ليس JSON صالحاً'); return; }
         const arr = Array.isArray(o) ? o : o && o.checklist ? [o.checklist] : o && Array.isArray(o.lists) ? o.lists : [o];
@@ -571,7 +603,7 @@
     if (id === 'audit-fst'){ ui.fst = t.value; ui.page = 0; render(); return true; }
     if (t.dataset.auditM){ const k = t.dataset.auditM; if (k === 'name') cl.name = t.value.trim() || cl.name; else if (k === 'domain') cl.domain = t.value; else cl.meta[k] = t.value; refreshLive(); return true; }
     if (t.dataset.auditI != null && t.dataset.auditF){ const it = cl.items[+t.dataset.auditI]; if (!it) return true; const f = t.dataset.auditF;
-      if (f === 'risk') it.risk = t.value ? +t.value : null; else if (f === 'status'){ it.status = t.value; const box = g('audit-item-' + t.dataset.auditI); if (box) box.className = 'audit-item audit-s-' + t.value; } else it[f] = t.value;
+      if (f === 'risk') it.risk = t.value ? +t.value : null; else if (f === 'status'){ setStatus(it, t.value); const box = g('audit-item-' + t.dataset.auditI); if (box) box.className = 'audit-item audit-s-' + t.value; } else it[f] = t.value;
       refreshLive(); return true; }
     return id.startsWith('audit-e-') || id.startsWith('audit-add-');
   }
@@ -592,5 +624,5 @@
       analyse, extractRequirements, parseStatus, detectImport, template
     };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { TECH, nrm, extractRequirements, isRequirement, severityOf, evidenceOf, methodOf, parseStatus, parseSeverity, parseDate, detectImport, importRows, rates, gradeOf, analyse, template, TPL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { listLabels, setStatus, click, TECH, nrm, extractRequirements, isRequirement, severityOf, evidenceOf, methodOf, parseStatus, parseSeverity, parseDate, detectImport, importRows, rates, gradeOf, analyse, template, TPL };
 })();

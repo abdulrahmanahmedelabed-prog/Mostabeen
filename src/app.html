@@ -8,22 +8,22 @@
 <style id="app-style">
 /* Layout: a working bench. One header, a tab rail, then a single reading column of result sheets. */
 :root{
-  --bg:#f1f5f4; --surface:#fcfdfc; --ink:#10282b; --ink2:#465d5c; --muted:#75878a; --line:#d5dedc;
+  --bg:#f1f5f4; --surface:#fcfdfc; --ink:#10282b; --ink2:#465d5c; --muted:#56686b; --line:#d5dedc;
   --accent:#0a6b6b; --accent-ink:#ffffff; --accent-soft:#dbebe9; --mark:#f3d27a;
   --s1:#2a78d6; --neg3:#c43c3c; --neg2:#e27f7f; --neg1:#f2b8b8; --mid:#dcdcd6; --pos1:#b7d3f6; --pos2:#6da7ec; --pos3:#256abf;
-  --good:#0ca30c; --good-ink:#006300; --warn:#fab219; --crit:#d03b3b;
+  --good:#0ca30c; --good-ink:#006300; --warn:#fab219; --crit:#d03b3b; --crit-ink:#b3261e; --warn-ink:#7a4f00;
   --display:"Alexandria","IBM Plex Sans Arabic",Tahoma,sans-serif;
   --body:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#80928f; --line:#263637;
+  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#93a5a2; --line:#263637;
   --accent:#43b8b0; --accent-ink:#04201f; --accent-soft:#16302f; --mark:#6b5514;
-  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; color-scheme:dark } }
+  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; --crit-ink:#ff8a80; --warn-ink:#fab219; color-scheme:dark } }
 :root[data-theme="dark"]{
-  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#80928f; --line:#263637;
+  --bg:#0b1415; --surface:#121e1f; --ink:#e8efee; --ink2:#b3c3c1; --muted:#93a5a2; --line:#263637;
   --accent:#43b8b0; --accent-ink:#04201f; --accent-soft:#16302f; --mark:#6b5514;
-  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; color-scheme:dark }
+  --s1:#3987e5; --mid:#4a4a46; --good-ink:#35c435; --crit-ink:#ff8a80; --warn-ink:#fab219; color-scheme:dark }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.7}
 .wrap{max-width:1080px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 64px;display:flex;flex-direction:column;gap:18px}
@@ -147,6 +147,12 @@ label.pill{min-height:36px}
 document.documentElement.dir='rtl';document.documentElement.lang='ar';
 /* ============ helpers ============ */
 const $=s=>document.querySelector(s);
+// Arabic counted noun: arN(3,['صف','صفّان','صفوف','صفاً']) → «3 صفوف»; forms = [singular, dual, plural 3-10, accusative singular 11+].
+// File title for display: drops only a known file extension (keeps «تقرير 2.5», «x.xlsx · ورقة1» and names without extension intact).
+function baseName(name){ return String(name??'').replace(/\.(xlsx|xlsm|xlsb|xls|ods|csv|tsv|txt|json|sav|zsav|por|dta|sas7bdat|xml|docx|doc|pdf|pptx|odt|rtf|html?|md)$/i,''); }
+function arN(n,forms){ n=Math.round(+n||0); const a=Math.abs(n),m=a%100,f=forms||[];
+  if(a===2) return f[1]||('2 '+f[0]); const w=a===1?f[0]:a===0||(m>=3&&m<=10)?f[2]:(m>=11)?(f[3]||f[0]):f[0];
+  return n.toLocaleString('en-US')+' '+w; }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f=(x,d=2)=>{ if(x==null||!isFinite(x)) return '—'; const s=Math.abs(x).toFixed(d); return x<0&&+s!==0?'\u200E\u2212'+s:s; };
 const pf=p=>p==null||!isFinite(p)?'—':p<.001?'< .001':p.toFixed(3).replace(/^0/,'');
@@ -276,7 +282,7 @@ function tableState(keep){ if(!keep) S.book=null; S.mode='table'; S.corpus=null;
 // Column building and typing: pure on S, so it also runs inside the analysis worker.
 function tableCols(rows,name,sample){
   const seen=new Set(),head=rows[0].map((h,i)=>{ const b=String(h??'').replace(/\s+/g,' ').trim()||('عمود '+(i+1)); let s=b,k=1; while(seen.has(s)) s=b+' ('+(++k)+')'; seen.add(s); return s; });
-  const body=rows.slice(1); S.cols=head.map((h,j)=>makeCol(h,body.map(r=>r[j]))); S.n=body.length; S.name=name; S.sample=!!sample; S.qi=null; S.rel=null; S.pop=null; S.pair=null; S.checks={}; S.title=sample?'استبانة الارتباط الوظيفي (مثال)':name.replace(/\.[^.]+$/,''); }
+  const body=rows.slice(1); S.cols=head.map((h,j)=>makeCol(h,body.map(r=>r[j]))); S.n=body.length; S.name=name; S.sample=!!sample; S.qi=null; S.rel=null; S.pop=null; S.pair=null; S.checks={}; S.title=sample?'استبانة الارتباط الوظيفي (مثال)':baseName(name); }
 function parseCSV(text){ text=text.replace(/^﻿/,'').replace(/\r\n?/g,'\n');
   const cnt={'\t':0,';':0,',':0}; for(let i=0,q=false;i<text.length;i++){ const ch=text[i]; if(ch==='"') q=!q; else if(!q){ if(ch==='\n') break; if(ch in cnt) cnt[ch]++; } }
   const delim=['\t',';',','].sort((a,b)=>cnt[b]-cnt[a])[0];
@@ -750,7 +756,7 @@ const libs={};
 const addScript=u=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=u; s.onload=ok; s.onerror=()=>{ s.remove(); no(new Error('lib')); }; document.head.appendChild(s); });
 function loadLib(k){ if(GLOBAL[k]&&window[GLOBAL[k]]) return Promise.resolve(); return libs[k]||(libs[k]=LIB[k].reduce((p,[local,cdn])=>p.then(()=>addScript(local)),Promise.resolve()).catch(e=>{ delete libs[k]; throw e; })); }
 let D=null,DA=null;
-const busy=m=>{ try{ document.dispatchEvent(new CustomEvent('mb-busy',{detail:m})); }catch(_){} const b=$('#banner'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
+const busy=m=>{ try{ document.dispatchEvent(new CustomEvent('mb-busy',{detail:m})); }catch(_){} const b=$('#banner'); b.classList.remove('is-sample'); if(m==null){ b.hidden=true; b.textContent=''; return; } b.hidden=false; b.textContent=m; };
 async function readDocx(buf,name){ if(!(buf instanceof ArrayBuffer)) buf=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength); let r; try{ await loadLib('mammoth'); r=await window.mammoth.convertToHtml({arrayBuffer:buf}); }catch(e){ if(e&&e.message==='lib') throw e; return readDocxXml(buf,name,e); } const dom=new DOMParser().parseFromString(r.value,'text/html'),blocks=[],tables=[];
   const walk=el=>{ for(const n of el.children){ const tag=n.tagName,tx=n.textContent.replace(/\s+/g,' ').trim(); if(/^H[1-6]$/.test(tag)){ if(tx) blocks.push({t:'h',level:+tag[1],text:tx}); } else if(tag==='TABLE'){ const rows=[...n.rows].map(tr=>[...tr.cells].map(c=>c.textContent.replace(/\s+/g,' ').trim())); if(rows.length) tables.push({rows,at:blocks.length}); } else if(tag==='P'){ if(tx) blocks.push({t:'p',text:tx}); } else if(tag==='LI'&&!n.querySelector('ul,ol,p')){ if(tx) blocks.push({t:'p',text:tx,li:true}); } else walk(n); } };
   walk(dom.body); const bytes=new Uint8Array(buf.slice(0)); const images=[...dom.querySelectorAll('img')].map(im=>({alt:(im.getAttribute('alt')||'').trim(),src:im.getAttribute('src')||''})); return {name,kind:'Word',blocks,tables,images,pages:null,meta:null,bytes}; }
@@ -916,7 +922,7 @@ function showTab(){ setTimeout(()=>{ const t=$('#tab-'+cur); if(t&&t.scrollIntoV
 function panelHTML(k){ if(P[k]) return P[k](); const m=MODS.find(x=>x.id===k); return m?modCall(m,'render'):''; }
 function render(){ if(MB.quiet) return; const act=document.activeElement&&document.activeElement.id, paste=$('#paste')?$('#paste').value:(S.pasted||''), doc=S.mode==='doc';
   TABS=tabsFor(S.mode||'table'); if(TABS.length&&!cur) cur=TABS[0][0]; if(!TABS.length){ $('#tabs').innerHTML=''; $('#panels').innerHTML='<div class="sheet"><p class="muted">هذا العرض غير متاح في هذه النسخة.</p></div>'; return; } if(!TABS.some(t=>t[0]===cur)) cur=TABS[0][0];
-  const b=$('#banner'); b.hidden=S.mode==='corpus'?!(S.corpus&&S.corpus.sample):!(doc?D.sample:S.sample); b.textContent=S.mode==='corpus'?'تعرض الصفحة الآن ملفات تجريبية مولّدة للعرض. حمّل ملفاتك أو مجلداً لتحليلها.':doc?'تعرض الصفحة الآن مستنداً تجريبياً مكتوباً للعرض. حمّل ملفك لتحليل محتواه.':'تعرض الصفحة الآن بيانات تجريبية مولّدة آلياً (242 استجابة افتراضية). حمّل ملفك لتحليل بياناتك.';
+  const b=$('#banner'); b.classList.add('is-sample'); b.hidden=S.mode==='corpus'?!(S.corpus&&S.corpus.sample):!(doc?D.sample:S.sample); b.textContent=S.mode==='corpus'?'تعرض الصفحة الآن ملفات تجريبية مولّدة للعرض. حمّل ملفاتك أو مجلداً لتحليلها.':doc?'تعرض الصفحة الآن مستنداً تجريبياً مكتوباً للعرض. حمّل ملفك لتحليل محتواه.':'تعرض الصفحة الآن بيانات تجريبية مولّدة آلياً (242 استجابة افتراضية). حمّل ملفك لتحليل بياناتك.';
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" id="tab-${k}" data-tab="${k}" aria-controls="p-${k}" aria-selected="${k===cur}">${l}</button>`).join('');
   $('#panels').innerHTML=TABS.map(([k])=>`<section class="panel" role="tabpanel" aria-labelledby="tab-${k}" id="p-${k}" data-stale="1" hidden></section>`).join('');
   S.pasted=paste; showTab(); if($('#paste')) $('#paste').value=paste;
