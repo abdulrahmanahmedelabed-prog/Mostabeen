@@ -10,7 +10,7 @@
     ['فروق ذات دلالة إحصائية', 'فروق حقيقية وليست صدفة'], ['فروق دالة إحصائياً', 'فروق حقيقية وليست صدفة'], ['فروق دالة إحصائيا', 'فروق حقيقية وليست صدفة'],
     ['غير دالة إحصائياً', 'قد تكون صدفة'], ['غير دال إحصائياً', 'قد يكون صدفة'], ['ذات دلالة إحصائية', 'حقيقية وليست صدفة'],
     ['دالة إحصائياً', 'حقيقية وليست صدفة'], ['دال إحصائياً', 'حقيقي وليس صدفة'], ['دالة إحصائيا', 'حقيقية وليست صدفة'],
-    ['معامل ألفا كرونباخ', 'مقياس اتساق الأسئلة'], ['ألفا كرونباخ', 'مقياس اتساق الأسئلة'], ['الاتساق الداخلي', 'ترابط الأسئلة فيما بينها'],
+    ['معامل ألفا كرونباخ', 'مقياس ترابط الأسئلة'], ['ألفا كرونباخ', 'مقياس ترابط الأسئلة'], ['الاتساق الداخلي', 'خلوّ النص من التكرار والتعارض'],
     ['الانحراف المعياري', 'مدى تفاوت الإجابات'], ['المتوسط الحسابي', 'المتوسط'], ['حجم الأثر', 'حجم الفرق الفعلي'],
     ['القيم المفقودة', 'الإجابات الناقصة'], ['قيم مفقودة', 'إجابات ناقصة'], ['القيم المتطرفة', 'القيم غير المعتادة'], ['قيم متطرفة', 'قيم غير معتادة'],
     ['القيم الشاذة', 'القيم غير المعتادة'], ['قيم شاذة', 'قيم غير معتادة'], ['معامل الارتباط', 'قوة العلاقة'], ['ارتباط قوي', 'علاقة قوية'], ['ارتباط ضعيف', 'علاقة ضعيفة'],
@@ -19,13 +19,14 @@
     ['صافي نقاط الترويج', 'استعداد الناس للتوصية'], ['حجم العينة', 'عدد المشاركين'], ['هامش الخطأ', 'مقدار عدم الدقة المتوقع'],
     ['انحياز', 'ميل غير متوازن'], ['التحيز', 'الميل غير المتوازن'], ['الثبات', 'اتساق الإجابات'], ['الوسيط', 'القيمة الوسطى'], ['التباين', 'التفاوت'],
     // scorecard dimension names (exact terms stay in expert mode)
-    ['القوة الإحصائية', 'حجم العينة كافٍ؟'], ['الإفصاح المنهجي', 'هل وُصفت طريقة جمع البيانات؟'], ['التفرّد بين الملفات', 'تكرار الملفات'], ['التفرّد (عدم التكرار)', 'عدم تكرار الإجابات'],
-    ['ثبات القياس', 'اتساق الأسئلة'], ['المصداقية', 'جدية الإجابات'], ['السلامة وعدم التلاعب', 'سلامة الملف من التعديل'], ['إتاحة الوصول', 'سهولة القراءة لذوي الإعاقة'],
+    ['القوة الإحصائية', 'حجم العينة كافٍ؟'], ['الإفصاح المنهجي', 'هل وُصفت طريقة جمع البيانات؟'], ['التفرّد بين الملفات', 'تكرار الملفات'], ['التفرّد (عدم التكرار)', 'عدم تكرار الصفوف'],
+    ['ثبات القياس', 'ترابط الأسئلة في المحور'], ['المصداقية', 'جدية الإجابات'], ['السلامة وعدم التلاعب', 'سلامة الملف من التعديل'], ['إتاحة الوصول', 'سهولة القراءة لذوي الإعاقة'],
     ['دعم الادعاءات بالأدلة', 'هل الادعاءات موثقة؟'], ['الاختبارات الإحصائية ضعيفة القوة', 'النتائج قد لا تكون موثوقة'], ['الاختبارات الإحصائية', 'المقارنات'],
     ['الجودة التقنية', 'وضوح الصورة'], ['أمان الترميز', 'أمان الصفحة'], ['أساسيات محركات البحث', 'ظهور الصفحة في البحث'], ['شبه المتطابقة', 'المتشابهة جداً'], ['شبه متطابقين', 'متشابهان جداً'],
   ];
   // Short explanations behind «ماذا يعني هذا؟».
   const TIPS = {
+    ocrtext: 'نص قرأه البرنامج من الصورة بالتعرّف الضوئي على الحروف دون إنترنت. قد تقع أخطاء في بعض الحروف، فراجعه قبل الاقتباس منه.',
     grade: 'تقدير آلي من 100 يجمع جودة الملف واكتماله وسلامته. ليس حكماً على صحة المحتوى، بل مؤشر يساعدك على ترتيب ما تعالجه أولاً.',
     strengths: 'أمور قاسها البرنامج ووجدها في مستوى جيد. لا تحتاج تدخلاً الآن.',
     problems: 'أمور تقلّل الثقة في النتيجة أو الملف، مرتبة من الأخطر. كل مشكلة معها كلمة تبيّن خطورتها.',
@@ -201,7 +202,7 @@
   /* ================= views ================= */
   const tipBtn = k => `<button type="button" class="sh-tip" id="shell-tip-${k}" data-shell-tip="${k}" aria-expanded="${tipOpen === k}" aria-controls="shell-tipbox-${k}">ماذا يعني هذا؟</button>`;
   const tipBox = k => tipOpen === k ? `<p class="sh-tipbox" id="shell-tipbox-${k}" role="note">${E(TIPS[k])}</p>` : '';
-  const TITLES = { home: 'الرئيسية', progress: 'جارٍ التحليل', result: 'النتيجة', files: 'الملفات', reports: 'التقارير', more: 'المزيد', detail: 'التفاصيل' };
+  const TITLES = { survey: 'أنشئ استبانة', home: 'الرئيسية', progress: 'جارٍ التحليل', result: 'النتيجة', files: 'الملفات', reports: 'التقارير', more: 'المزيد', detail: 'التفاصيل' };
   function flow(n){ const L = ['اختر الملفات', 'جارٍ التحليل', 'النتيجة']; return `<p class="sh-flow" aria-label="خطوات الاستخدام">${L.map((t, i) => `<span${i === n ? ' aria-current="step"' : ''}>${i === n ? `<b>${i + 1}. ${t}</b>` : `${i + 1}. ${t}`}</span>`).join('<span aria-hidden="true">←</span>')}</p>`; }
   function vHome(){
     const C = [['files', 'files', 'حلّل ملفاً أو أكثر', 'استبانة، جدول Excel، Word، PDF، صور أو ملف ZIP', true], ['folder', 'folder', 'حلّل مجلداً كاملاً', 'كل ملفات المجلد معاً، مع كشف المكرر'],
@@ -258,7 +259,27 @@
     }
     return dups.length ? `<p><span class="sh-tag warn">${ico('dup')}${md === 'doc' ? 'رُصد محتوى مكرر' : 'رُصدت إجابات أو صفوف مكررة'}</span></p>${tipBtn('dup')}${tipBox('dup')}` : '';
   }
+  // After a checklist was filled, «النتائج» shows that checklist's outcome, not whatever data happens to be loaded.
+  let lastTool = '', qgenNext = false;
+  function checklistResult(){
+    const A = MB.api.audit, au = A && A.current ? safe(() => A.current()) : null;
+    if (!au || !(au.items || []).some(it => it.status && it.status !== 'u')) return '';
+    const an = safe(() => A.analyse({ items: au.items })) || {}, gl = { A: 'ممتاز', B: 'جيد', C: 'مقبول', D: 'ضعيف', E: 'حرج' }[au.grade] || '', L = au.grade ? light(au.grade) : null, c = an.counts || {};
+    const pc = x => x == null || !isFinite(x) ? '—' : Math.round(100 * x) + '%', SEV = ['', 'طفيف', 'منخفض', 'متوسط', 'مرتفع', 'حرج'];
+    const fnd = (au.findings || []).slice(0, 5).map(x => `<li>${ico(x.sev >= 4 ? 'bad' : 'warn')}<span>${E(x.req)}</span><span class="sh-tag ${x.sev >= 4 ? 'bad' : 'warn'}">${E(x.status === 'n' ? 'غير مطابق' : 'مطابق جزئياً')} · خطورة ${E(SEV[x.sev] || '')}</span></li>`).join('');
+    return `${flow(2)}<div class="sh-res"><div class="sh-side"><div class="sh-card ${L ? 'sh-' + L.c : ''}"><div class="sh-grade"><div class="sh-ring" role="img" aria-label="الدرجة ${E(au.grade || '—')}"><b>${E(au.grade || '—')}</b><span>${pc(au.weightedRate)}</span></div>
+      <div><h2 tabindex="-1" id="shell-result-h">نتيجة قائمة الفحص</h2>${L ? `<p><span class="sh-tag ${L.c}">${ico(L.i)}${E(gl)}</span></p>` : ''}<p>نسبة الامتثال الموزونة بالخطورة ${pc(au.weightedRate)}، وغير الموزونة ${pc(au.rate)}.</p></div></div>
+      <p class="sh-note"><bdi>${E(au.name || 'قائمة فحص')}</bdi> · فُحص ${(an.items || 0) - (c.u || 0)} من ${an.items || 0} بنداً</p>
+      <p class="sh-note">مطابق ${c.c || 0} · جزئي ${c.p || 0} · غير مطابق ${c.n || 0} · لا ينطبق ${c.na || 0}</p>
+      <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-check-open">${ico('report')}افتح القائمة والتحليل الكامل</button><button type="button" class="sh-btn" id="shell-check-xlsx">${ico('download')}Excel مع التحليل</button></div></div></div>
+      <div class="sh-cards"><div class="sh-card sh-pb"><div class="sh-h">${ico('warn')}<h2>أهم المخالفات</h2></div>${fnd ? `<ul class="sh-list">${fnd}</ul>` : '<p>لا مخالفات في البنود المفحوصة.</p>'}</div></div></div>`;
+  }
+  function vSurvey(){
+    const C = [['survey-file', 'files', 'ولّد استبانة من ملف', 'Word أو PDF أو نص: يستخرج البنود من الالتزامات والأهداف، مع أوزان الأهمية والخطورة', true], ['survey-new', 'survey', 'صمّم استبانة من البداية', 'اكتب أسئلتك بنفسك واجمع الإجابات على هذا الجهاز']];
+    return `<div class="sh-card"><h2>كيف تريد أن تبدأ؟</h2><div class="sh-choices">${C.map(([k, ic, t, d, big]) => `<button type="button" class="sh-choice${big ? ' big' : ''}" id="shell-go-${k}" data-shell-go="${k}">${ico(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div></div>`;
+  }
   function vResult(){
+    if (lastTool === 'check'){ const h = checklistResult(); if (h) return h; }
     if (!haveResult()) return `${flow(2)}<div class="sh-card"><h2>لا نتيجة بعد</h2><p>اختر ملفاً من الرئيسية لتظهر نتيجته هنا.</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-home2">${ico('home')}الرئيسية</button></div></div>`;
     const m = model(), g = m.grade, L = g ? light(g.g) : null, md = curMode();
     const dups = (m.flags || []).filter(x => x.category === 'duplication'), dupTab = pickTab('dup', md, tabIds()), aiTab = pickTab('ai', md, tabIds());
@@ -267,11 +288,12 @@
       <p>${g ? E(String(g.text || '').replace(/^[^:]{1,12}:\s*/, '')) : 'لا يتوفر تقدير عام في هذه النسخة؛ نعرض أبرز ما وجده التحليل.'}</p></div></div>
       <p class="sh-note">${nameHTML()}</p>${basisHTML(md)}${tipBtn('grade')}${tipBox('grade')}
       ${dupHTML(md, dups, dupTab)}
-      <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}نزّل التقرير</button>${aiTab ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-tab="${aiTab}">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
-      <p class="sh-note">التقرير ملف HTML يُفتح في المتصفح أو Word، ويُطبع PDF من قائمة الطباعة.</p></div>`;
+      <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}التقرير (للطباعة PDF)</button>${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}التقرير بصيغة Word</button>` : ''}${aiTab ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-tab="${aiTab}">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
+      <p class="sh-note">نسخة الطباعة تُفتح في المتصفح، ومنها «طباعة ← حفظ PDF». نسخة Word قابلة للتعديل.</p></div>`;
     const card = (cls, ic, t, tip, body) => `<div class="sh-card ${cls}"><div class="sh-h">${ico(ic)}<h2>${t}</h2></div>${body}${tipBtn(tip)}${tipBox(tip)}</div>`;
     return `${flow(2)}${isSample() ? `<p class="sh-sample" role="note">هذه نتيجة ${md === 'corpus' ? 'ملفات تجريبية' : md === 'doc' ? 'مستند تجريبي' : 'بيانات تجريبية مولّدة آلياً'} للتوضيح فقط. اختر ملفاتك من الرئيسية لتحليلها.</p>` : ''}
       <div class="sh-res"><div class="sh-side">${gradeCard}</div><div class="sh-cards">
+      ${md === 'doc' && typeof D !== 'undefined' && D && /نص ضوئي/.test(D.kind || '') ? card('sh-ocr', 'report', 'النص المقروء من الصورة', 'ocrtext', `<p class="sh-ocrtext" dir="auto" style="white-space:pre-wrap;max-height:16em;overflow:auto">${E((D.blocks || []).map(b => b.text).join('\n\n').slice(0, 4000))}</p>`) : ''}
       ${card('sh-st', 'star', 'أبرز نقاط القوة', 'strengths', items(m.strengths, 'st', 3, 'لم يُرصد ما يبلغ مستوى القوة.'))}
       ${card('sh-pb', 'warn', 'أهم المشكلات', 'problems', items(m.weaknesses, 'pb', 3, 'لم تُرصد مشكلات بارزة. هذا لا يثبت خلوّ الملف منها.'))}
       ${card('sh-ac', 'todo', 'ماذا تفعل الآن', 'actions', items(m.plan, 'ac', 3, 'لا خطوات مقترحة.'))}
@@ -318,7 +340,7 @@
     const scr = screen, back = scr === 'detail' || scr === 'progress';
     // inside a section: highlight the bar item it was opened from only when that is a result view; tools (checklists, survey…) keep the bar neutral
     const navOn = scr === 'detail' ? (['result', 'files', 'reports'].includes(prev) ? prev : '') : scr === 'progress' ? 'home' : scr;
-    const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : '';
+    const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : scr === 'survey' ? vSurvey() : '';
     return `<header class="sh-bar">${scr === 'detail' ? `<button type="button" class="sh-icon" id="shell-back" aria-label="رجوع">${ico('back')}</button>` : '<span class="sh-brand" aria-hidden="true">مُستبين</span>'}
       <h1 id="sh-title" tabindex="-1">${scr === 'detail' ? E(tabLabel(detail) || 'التفاصيل') : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
       <button type="button" class="sh-icon" id="shell-mode" aria-label="${mode === 'expert' ? 'العودة إلى الوضع المبسّط' : 'تشغيل وضع الخبير'}" aria-pressed="${mode === 'expert'}" title="وضع الخبير">${ico('expert')}</button></header>
@@ -353,19 +375,29 @@
     if (el > 30 * 60e3){ finish(); return; }
     if (screen === 'progress') paint(); pollT = setTimeout(poll, 350);
   }
-  function finish(){ job = null; clearTimeout(pollT); if (screen === 'progress' || screen === 'home') go('result', mode === 'expert' ? '' : 'shell-result-h'); }
+  function finish(){ job = null; clearTimeout(pollT); if (qgenNext){ qgenNext = false; const md = curMode(); if (md === 'doc' || md === 'corpus'){ lastTool = 'survey'; const id = pickTab('survey', md, tabIds()); if (id && openTab(id)) return; } } if (screen === 'progress' || screen === 'home') go('result', mode === 'expert' ? '' : 'shell-result-h'); }
   function pick(k){
+    lastTool = k;
     const fileEl = document.getElementById('file'), folderEl = document.getElementById('folder'), md = curMode();
     if (k === 'files' && fileEl){ fileEl.click(); return; }
     if (k === 'folder' && folderEl){ folderEl.click(); return; }
     if (k === 'web' && fileEl){ const old = fileEl.getAttribute('accept'); fileEl.setAttribute('accept', '.html,.htm'); fileEl.click(); setTimeout(() => { if (old != null) fileEl.setAttribute('accept', old); }, 0); return; }
     if (k === 'sample'){ const b = document.getElementById('btnSampleCorpus'); if (MB.api.corpus && b){ startJob([], true); b.click(); } else toast('الملفات النموذجية غير متاحة في هذه النسخة'); return; }
+    if (k === 'survey' && !((md === 'doc' && typeof D !== 'undefined' && D && !D.sample) || (md === 'corpus' && S.corpus && !S.corpus.sample))){ go('survey'); return; }
+    if (k === 'survey-file'){ qgenNext = true; if (fileEl) fileEl.click(); return; }
+    if (k === 'survey-new') k = 'survey';
     if (k === 'check' || k === 'survey'){ let id = pickTab(k, md, tabIds());
       if (!id && md !== 'table' && pickTab(k, 'table', MODS.filter(m => m.label && (m.mode || 'table') === 'table').map(m => m.id))){ // switch back to the table view where the tool lives
         if (md === 'doc' || md === 'corpus'){ S.mode = 'table'; if (typeof cur !== 'undefined') cur = ''; render(); id = pickTab(k, 'table', tabIds()); } }
       if (!openTab(id)) toast(k === 'check' ? 'قوائم الفحص غير متاحة في هذه النسخة' : 'إنشاء الاستبانات غير متاح في هذه النسخة'); }
   }
-  async function reportHTML(){ const ov = MB.api.overview; if (!ov || !ov.html){ toast('التقرير الشامل غير متاح في هذه النسخة'); return; } const h = safe(() => ov.html()); if (h) await saveFile('mostabeen-report.html', h, 'text/html'); }
+  // mostabeen-report-<source name>.html, or the date when the name is not Latin: some browsers drop non-Latin download names (the file then saves as «download» with no extension).
+  function reportName(ext){ const md = curMode(), raw = md === 'corpus' ? '' : md === 'doc' ? ((typeof D !== 'undefined' && D && D.name) || '') : ((typeof S !== 'undefined' && S && !S.sample && (S.name || S.title)) || '');
+    let stem = String(raw).replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 50);
+    if (!/[A-Za-z]{2}/.test(stem)) stem = new Date().toISOString().slice(0, 10);
+    return `mostabeen-report-${stem}.${ext}`; }
+  if (typeof MB !== 'undefined') MB.reportName = reportName;
+  async function reportHTML(){ const ov = MB.api.overview; if (!ov || !ov.html){ toast('التقرير الشامل غير متاح في هذه النسخة'); return; } const h = safe(() => ov.html()); if (h) await saveFile(reportName('html'), h, 'text/html'); }
   function reportDocx(){ const b = document.createElement('button'); b.type = 'button'; b.id = 'overview-docx'; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); }
   function setMode(m){ mode = m === 'expert' ? 'expert' : 'simple'; store.set(LS, mode); paint(); toast(mode === 'expert' ? 'وضع الخبير: كل الأقسام والتفاصيل ظاهرة' : 'الوضع المبسّط'); }
   function setTheme(v){ store.set(LT, v); const h = document.documentElement; if (v === 'light' || v === 'dark') h.setAttribute('data-theme', v); else h.removeAttribute('data-theme'); }
@@ -390,6 +422,8 @@
     if (id === 'shell-home2'){ go('home', 'sh-title'); return true; }
     if (id === 'shell-report' || id === 'shell-rep-html'){ reportHTML(); return true; }
     if (id === 'shell-rep-docx'){ reportDocx(); return true; }
+    if (id === 'shell-check-open'){ pick('check'); return true; }
+    if (id === 'shell-check-xlsx'){ const b = document.getElementById('audit-xfill'); if (b) b.click(); else { pick('check'); setTimeout(() => { const x = document.getElementById('audit-xfill'); if (x) x.click(); }, 300); } return true; }
     if (id === 'shell-add-files'){ pick('files'); return true; }
     if (id === 'shell-add-folder'){ pick('folder'); return true; }
     if (id === 'shell-cancel'){ const c = document.getElementById('corpus-cancel'); if (c) c.click(); finish(); return true; }

@@ -4,8 +4,8 @@ const sh = require('../src/modules/02-shell.js');
 // glossary rewrite
 ok('fروق دالة', sh.simplify('توجد فروق دالة إحصائياً بين الأقسام') === 'توجد فروق حقيقية وليست صدفة بين الأقسام');
 ok('not significant', sh.simplify('الفرق غير دال إحصائياً') === 'الفرق قد يكون صدفة');
-ok('alpha', sh.simplify('ألفا كرونباخ مرتفعة') === 'مقياس اتساق الأسئلة مرتفعة');
-ok('longest first', sh.simplify('معامل ألفا كرونباخ') === 'مقياس اتساق الأسئلة');
+ok('alpha', sh.simplify('ألفا كرونباخ مرتفعة') === 'مقياس ترابط الأسئلة مرتفعة');
+ok('longest first', sh.simplify('معامل ألفا كرونباخ') === 'مقياس ترابط الأسئلة');
 ok('expert untouched', sh.simplify('فروق دالة إحصائياً (p < .001)', true) === 'فروق دالة إحصائياً (p < .001)');
 ok('strip parenthesised p', sh.simplify('فروق دالة إحصائياً (p < .001) بين الفئات') === 'فروق حقيقية وليست صدفة بين الفئات');
 ok('strip inline r', sh.stripStats('علاقة قوية r = 0.62 بين البندين') === 'علاقة قوية بين البندين');

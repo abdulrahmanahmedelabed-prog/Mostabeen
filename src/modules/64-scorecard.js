@@ -73,17 +73,31 @@
   const compRow = (standard, clause, t, d, extra) => ({ standard, clause, t, status: statusOf(d && d.score), e: `مستوحى من ${standard} (${clause})، وليس تدقيقاً معتمداً. ${d ? (d.score == null ? 'لم يُقَس.' : `درجة البعد ${fx(d.score, 0)}.`) : ''}${extra ? ' ' + extra : ''}` });
 
   /* ================= tables / surveys ================= */
+  // Finds a planned/approved column and an actual/spent column and compares them row by row.
+  const PLAN_RX = /(?:معتمد|المعتمد|مخطط|المخطط|الموازنة|الميزانية|المستهدف|مستهدف|التقديري|المقدر|المقدّر|budget|planned|plan|target|approved|estimate)/i;
+  const ACT_RX = /(?:فعلي|الفعلي|مصروف|المصروف|المنصرف|المنفذ|المنفّذ|المحقق|المحقّق|المستهلك|المتحقق|actual|spent|achieved|expenditure)/i;
+  function planActual(cols, n){
+    const numc = cols.filter(c => c.num && c.num.some(x => x != null) && c.type !== 'scale' && c.type !== 'nps');
+    const act = numc.find(c => ACT_RX.test(c.name)), plan = numc.find(c => c !== act && PLAN_RX.test(c.name) && !ACT_RX.test(c.name));
+    if (!act || !plan) return null;
+    const lab = cols.find(c => !c.num || c.num.every(x => x == null)) || null, rows = []; let k = 0;
+    for (let i = 0; i < n; i++){ const p = plan.num[i], a = act.num[i]; if (p == null || a == null || !p) continue; k++; const ratio = a / p;
+      if (Math.abs(ratio - 1) > .10) rows.push({ i, ratio, label: lab ? String((lab.raw || [])[i] || 'صف ' + (i + 1)) : 'صف ' + (i + 1) }); }
+    if (!k) return null;
+    rows.sort((x, y) => Math.abs(y.ratio - 1) - Math.abs(x.ratio - 1));
+    return { plan: plan.name, actual: act.name, n: k, rows, score: Math.max(0, 100 - rows.reduce((t, r) => t + Math.min(25, 50 * Math.abs(r.ratio - 1)), 0)) };
+  }
   function table(snap){
     const S = snap.S || {}, A = snap.A || {}, n = S.n || 0, cols = S.cols || [], q = A.q || {}, cp = A.comp || {}, checks = S.checks || {};
     const use = cols.filter(c => !['id', 'pii', 'ignore'].includes(c.type)), scales = A.scales || cols.filter(c => c.type === 'scale');
-    const dims = [];
+    const dims = [], survey = scales.length >= 2 || cols.some(c => c.type === 'nps') || !!(checks.prob || checks.disclose);
     // completeness
     dims.push(dim('completeness', 'الاكتمال', q.cells ? 100 * (1 - q.missRate) : null, 1, 'ISO/IEC 25012 · الاكتمال',
       'الدرجة = 100 × (1 − نسبة الخلايا الفارغة في الأسئلة المغلقة)', [q.cells ? `${q.miss} خلية فارغة من ${q.cells} (${pcs(q.missRate)})` : 'لا توجد أسئلة مغلقة', n ? `${q.full} استجابة مكتملة من ${n}` : '']));
     // uniqueness
     const dupR = n ? (q.dup || 0) / n : null;
     dims.push(dim('uniqueness', 'التفرّد (عدم التكرار)', dupR == null ? null : 100 * (1 - Math.min(1, dupR / .10)), 1, 'ISO/IEC 25012 · الدقة والاتساق (التكرار)',
-      'الدرجة = 100 × (1 − min(1، نسبة الصفوف المكررة ÷ 10%))', [n ? `${q.dup || 0} صف مكرر تماماً (${pcs(dupR)})` : '']));
+      'الدرجة = 100 × (1 − min(1، نسبة الصفوف المكررة ÷ 10%))', [n ? `${cnt(q.dup || 0, W_ROW)} تماماً (${pcs(dupR)})` : '']));
     // consistency
     let cells = 0, unm = 0, oor = 0, oorCells = 0;
     use.forEach(c => { const nn = c.raw ? c.raw.filter(v => v !== '').length : 0; cells += nn; unm += c.unmapped || 0;
@@ -99,21 +113,26 @@
     const credOK = sp || ig;
     dims.push(dim('credibility', 'المصداقية', credOK ? 100 - (spR == null ? 0 : Math.min(60, 300 * spR)) - (ig ? Math.min(40, flagPenalty(ig.flags)) : 0) : null, 1, 'ISO/IEC 25012 · المصداقية · ISO 20252 (التحقق من البيانات)',
       'الدرجة = 100 − min(60، 300×نسبة المتعجّلين) − min(40، Σ 2.5×خطورة² لإشارات السلامة)',
-      [sp ? `${sp.n} متعجّل أقل من ثلث وسيط المدة (${pcs(spR)})` : 'لا يوجد عمود مدة إكمال لرصد المتعجّلين', ig ? `${ig.flags.length} إشارة من فحص السلامة` : 'وحدة فحص السلامة غير متاحة'], 1));
+      [sp ? `${sp.n} متعجّل أقل من ثلث وسيط المدة (${pcs(spR)})` : 'لا يوجد عمود مدة إكمال لرصد المتعجّلين', ig ? `${cnt(ig.flags.length, W_FLAG)} من فحص السلامة` : 'وحدة فحص السلامة غير متاحة'], 1));
     // reliability
     const rel = A.rel, weakItems = rel && rel.rows ? rel.rows.filter(r => isFinite(r.rit) && r.rit < .3) : [];
     const RP = [[.5, 0], [.6, 40], [.7, 70], [.8, 85], [.9, 100]];
     dims.push(dim('reliability', 'ثبات القياس', rel ? pw(rel.alpha, RP) - Math.min(20, 5 * weakItems.length) : null, 1, 'ممارسة القياس النفسي (ألفا كرونباخ، ارتباط البند بالمجموع)',
       `الدرجة = تحويل خطي لألفا (${fmtPts(RP)}) − 5 لكل بند ارتباطه بالمجموع أقل من 0.3 (حتى 20)`,
       [rel ? `ألفا = ${fx(rel.alpha, 3)} على ${rel.k} بنود و${rel.n} استجابة` : 'لا توجد بنود مقياس كافية', weakItems.length ? `بنود ضعيفة الارتباط: ${weakItems.map(r => r.name).join('، ')}` : '', rel && rel.alpha > .95 ? 'ألفا أعلى من 0.95 قد تعني بنوداً مكررة المعنى' : '']));
+    // planned vs actual (budgets, targets, schedules): only when both columns exist
+    const VA = planActual(cols, n);
+    if (VA) dims.push(dim('variance', 'الالتزام بالمخطط', VA.score, 1.5, 'COSO (أنشطة الرقابة والمتابعة) · ISO 21500 (ضبط التكلفة والأداء)',
+      'الدرجة = 100 − Σ min(25، 50×|الفعلي ÷ المخطط − 1|) للصفوف التي يتجاوز انحرافها 10%',
+      [`مقارنة «${VA.actual}» بـ «${VA.plan}» في ${VA.n} صف`, ...VA.rows.slice(0, 6).map(r => `«${r.label}»: ${fx(100 * r.ratio, 0)}% من المخطط (${r.ratio > 1 ? 'تجاوز' : 'دون المخطط'} ${fx(Math.abs(100 * (r.ratio - 1)), 0)}%)`), VA.rows.length ? '' : 'كل الصفوف ضمن ±10%'], 1));
     // power
-    const m = moe(n, S.pop), MP = [[3, 100], [5, 85], [7, 70], [10, 50], [15, 25], [20, 0]];
-    dims.push(dim('power', 'القوة الإحصائية', m == null ? null : pw(100 * m, MP), 1, 'ISO 20252 · AAPOR (هامش الخطأ)',
+    const m = survey ? moe(n, S.pop) : null, MP = [[3, 100], [5, 85], [7, 70], [10, 50], [15, 25], [20, 0]];
+    if (survey) dims.push(dim('power', 'القوة الإحصائية', m == null ? null : pw(100 * m, MP), 1, 'ISO 20252 · AAPOR (هامش الخطأ)',
       `هامش الخطأ = 1.96×√(0.25/n)${S.pop ? '×√((N−n)/(N−1))' : ''}؛ الدرجة تحويل خطي (${fmtPts(MP)} نقطة مئوية)`,
       [`n = ${n}`, m == null ? '' : `هامش الخطأ ±${fx(100 * m, 1)}% عند ثقة 95%`, S.pop ? `حجم المجتمع N = ${S.pop}` : 'حجم المجتمع غير محدد']));
     // disclosure
     const W = api('weighting'), weighted = !!(W && W.current && (() => { try { return W.current(); } catch (e) { return null; } })());
-    dims.push(dim('disclosure', 'الإفصاح المنهجي', 40 * !!checks.prob + 30 * !!checks.disclose + 30 * !!(weighted || checks.prob), .75, 'ISO 20252 · مبادرة الشفافية AAPOR',
+    if (survey) dims.push(dim('disclosure', 'الإفصاح المنهجي', 40 * !!checks.prob + 30 * !!checks.disclose + 30 * !!(weighted || checks.prob), .75, 'ISO 20252 · مبادرة الشفافية AAPOR',
       'الدرجة = 40 (نوع العينة مؤكد احتمالياً) + 30 (الإفصاح عن الأسئلة والطريقة مؤكد) + 30 (أوزان ترجيح مطبّقة أو عينة احتمالية)',
       [checks.prob ? 'العينة احتمالية مؤكدة' : 'نوع العينة غير مؤكد', checks.disclose ? 'الإفصاح المنهجي مؤكد' : 'الإفصاح المنهجي غير مؤكد', weighted ? 'أوزان ترجيح مطبّقة' : 'لا أوزان ترجيح']));
     // privacy
@@ -123,22 +142,24 @@
       [pii.length ? `أعمدة معرّفات مباشرة: ${pii.map(p => p.name).join('، ')}` : 'لا أعمدة معرّفات مباشرة', tp.length ? `${tp.length} عمود نصي يحتوي بريداً أو رقماً` : '', kan ? `${kan.risk} سجل (${pcs(kR)}) في مجموعات أقل من 5، أصغرها ${kan.min}` : 'المعرّفات شبه المباشرة غير محددة', small.length ? `${small.length} خلية صغيرة (<5)` : ''], 2));
     const D_ = id => dims.find(d => d.id === id);
     const gaps = [];
-    if (!checks.prob) gaps.push({ t: 'نوع العينة غير مؤكد', e: 'أكّد في تبويب الامتثال إن كانت العينة احتمالية مع إطار معاينة موثّق، وإلا فلا تعمَّم النسب.', severity: 3 });
-    if (!S.pop) gaps.push({ t: 'حجم المجتمع غير محدد', e: 'هامش الخطأ محسوب دون تصحيح المجتمع المحدود.', severity: 1 });
-    if (!kan) gaps.push({ t: 'لم تُحدَّد معرّفات شبه مباشرة لفحص k', e: 'اخترها في تبويب الامتثال.', severity: 3 });
+    if (survey && !checks.prob) gaps.push({ t: 'نوع العينة غير مؤكد', e: 'أكّد في تبويب الامتثال إن كانت العينة احتمالية مع إطار معاينة موثّق، وإلا فلا تعمَّم النسب.', severity: 3 });
+    if (survey && !S.pop) gaps.push({ t: 'حجم المجتمع غير محدد', e: 'هامش الخطأ محسوب دون تصحيح المجتمع المحدود.', severity: 1 });
+    if (survey && !kan) gaps.push({ t: 'لم تُحدَّد معرّفات شبه مباشرة لفحص k', e: 'اخترها في تبويب الامتثال.', severity: 3 });
     const sevMax = ig ? Math.max(0, ...ig.flags.map(x => x.severity || 0)) : 0;
     const caps = [
       { when: pii.length > 0, max: 69, t: 'الملف يحتوي أعمدة معرّفات شخصية مباشرة', e: pii.map(p => p.name).join('، ') },
       { when: kR > .1, max: 69, t: 'أكثر من 10% من السجلات قابلة لإعادة التعرّف (k<5)', e: pcs(kR) },
-      { when: n > 0 && n < 30, max: 54, t: 'حجم العينة أقل من 30', e: `n = ${n}` },
+      { when: !!(VA && VA.rows.some(r => Math.abs(r.ratio - 1) >= .5)), max: 69, t: 'انحراف عن المخطط بنسبة 50% أو أكثر', e: VA ? VA.rows.filter(r => Math.abs(r.ratio - 1) >= .5).map(r => r.label).join('، ') : '' },
+      { when: survey && n > 0 && n < 30, max: 54, t: 'حجم العينة أقل من 30', e: `n = ${n}` },
       { when: sevMax >= 5, max: 54, t: 'إشارة تلاعب حرجة من فحص السلامة', e: '' },
       { when: sevMax === 4, max: 69, t: 'إشارة تلاعب مرتفعة من فحص السلامة', e: '' }];
     const compliance = [
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: الاكتمال', 'اكتمال البيانات', D_('completeness')),
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: الاتساق والدقة', 'اتساق القيم وعدم تكرارها', { score: Math.min(D_('consistency').score ?? 100, D_('uniqueness').score ?? 100) }),
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: المصداقية', 'مصداقية الاستجابات', D_('credibility')),
-      compRow('ISO 20252:2019', 'التحقق من البيانات وتوثيق العينة والترجيح', 'الإفصاح عن العينة والترجيح', D_('disclosure')),
-      compRow('مبادرة الشفافية (AAPOR)', 'عناصر الإفصاح المعياري', 'نشر الطريقة وهامش الخطأ', D_('power'), checks.disclose ? '' : 'الإفصاح غير مؤكد.'),
+      ...(VA ? [compRow('COSO', 'أنشطة الرقابة والمتابعة', 'الصرف والتنفيذ ضمن المخطط', D_('variance'))] : []),
+      ...(survey ? [compRow('ISO 20252:2019', 'التحقق من البيانات وتوثيق العينة والترجيح', 'الإفصاح عن العينة والترجيح', D_('disclosure')),
+      compRow('مبادرة الشفافية (AAPOR)', 'عناصر الإفصاح المعياري', 'نشر الطريقة وهامش الخطأ', D_('power'), checks.disclose ? '' : 'الإفصاح غير مؤكد.')] : []),
       compRow('ISO/IEC 20889', 'تقنيات إخفاء الهوية بمعيار k', 'خطر إعادة التعرّف', kan ? { score: 100 - Math.min(100, 300 * kR) } : null),
       compRow('ISO/IEC 29100', 'مبادئ الخصوصية: تقليل البيانات', 'غياب المعرّفات المباشرة', { score: pii.length ? 0 : tp.length ? 60 : 100 })];
     const fp = hash(cols.map(c => c.name).join('|') + '#' + n + '#' + cols.map(c => (c.raw || [])[0]).join('|'));
@@ -153,6 +174,12 @@
   function levelSkips(heads){ let prev = 0, k = 0; (heads || []).forEach(h => { const l = h.level || 1; if (prev && l > prev + 1) k++; prev = l; }); return k; }
   const nfact = (DA, k) => ((DA.facts || {})[k] || []).reduce((a, y) => a + (y.n || 1), 0);
 
+  // Arabic counted noun (same rule as arN in app.html, kept here so this module also runs alone in tests).
+  const cnt = (n, f) => { n = Math.round(+n || 0); const a = Math.abs(n), m = a % 100; if (a === 2) return f[1]; return n + ' ' + (a === 1 ? f[0] : a === 0 || (m >= 3 && m <= 10) ? f[2] : m >= 11 ? (f[3] || f[0]) : f[0]); };
+  const W_HEAD = ['عنوان', 'عنوانان', 'عناوين', 'عنواناً'], W_ROW = ['صف مكرر', 'صفّان مكرران', 'صفوف مكررة', 'صفاً مكرراً'], W_PARA = ['فقرة مكررة', 'فقرتان مكررتان', 'فقرات مكررة', 'فقرة مكررة'],
+    W_GAP = ['فجوة في الترقيم', 'فجوتان في الترقيم', 'فجوات في الترقيم', 'فجوة في الترقيم'], W_CONF = ['تعارض', 'تعارضان', 'تعارضات', 'تعارضاً'], W_FLAG = ['إشارة', 'إشارتان', 'إشارات', 'إشارة'],
+    W_OPEN = ['صلاحية أو استثناء مفتوح', 'صلاحيتان أو استثناءان مفتوحان', 'صلاحيات أو استثناءات مفتوحة', 'صلاحية أو استثناءً مفتوحاً'], W_VAGUE = ['عبارة مطاطة', 'عبارتان مطاطتان', 'عبارات مطاطة', 'عبارة مطاطة'],
+    W_WEAK = ['صيغة استحباب', 'صيغتا استحباب', 'صيغ استحباب', 'صيغة استحباب'], W_SGAP = ['فجوة مذكورة في النص', 'فجوتان مذكورتان في النص', 'فجوات مذكورة في النص', 'فجوة مذكورة في النص'];
   function docDims(D, DA, now, ig){
     const dims = [], words = DA.words || 0, sents = DA.sents || [], paras = DA.paras || [], heads = DA.heads || (D.blocks || []).filter(b => b.t === 'h');
     // plain language
@@ -167,7 +194,7 @@
     let st = pw(ratio, RP); if (!heads.length) st = Math.min(st, words < 300 ? 60 : 15); st -= Math.min(24, 8 * skips);
     dims.push(dim('structure', 'البنية وسهولة التنقل', words ? st : null, 1, 'ISO 24495-1 (البنية) · WCAG 2.2 م.ن 2.4.6 و1.3.1',
       `الدرجة = تحويل خطي لعدد الكلمات لكل عنوان (${fmtPts(RP)})، بحد 15 بلا عناوين (60 للنص القصير)، − 8 لكل قفزة في مستوى العناوين (حتى 24)`,
-      [`${heads.length} عنوان لـ ${words} كلمة (${fx(ratio, 0)} كلمة لكل عنوان)`, skips ? `${skips} قفزة في مستويات العناوين` : 'تسلسل مستويات العناوين سليم']));
+      [`${cnt(heads.length, W_HEAD)} لـ ${words} كلمة (${fx(ratio, 0)} كلمة لكل عنوان)`, skips ? `${skips} قفزة في مستويات العناوين` : 'تسلسل مستويات العناوين سليم']));
     // evidence
     const txt = paras.map(b => b.text).join('\n'), cites = (txt.match(CITE) || []).length;
     const numCells = (D.tables || []).reduce((a, t) => a + (t.rows || []).flat().filter(c => /^\s*[\d.,%٪-]+\s*$/.test(String(c || ''))).length, 0);
@@ -187,7 +214,12 @@
     const ngap = numberingGaps(D.blocks), conf = ig ? ig.flags.filter(x => x.category === 'inconsistency').length : 0, dup = DA.dupP || 0;
     dims.push(dim('consistency', 'الاتساق الداخلي', words ? 100 - Math.min(40, 10 * dup) - Math.min(30, 10 * ngap) - Math.min(30, 10 * conf) : null, 1, 'ISO/IEC 25012 · الاتساق',
       '100 − min(40، 10×الفقرات المكررة) − min(30، 10×فجوات الترقيم) − min(30، 10×تعارضات الأرقام)',
-      [`${dup} فقرة مكررة`, `${ngap} فجوة في الترقيم`, ig ? `${conf} تعارض من فحص السلامة` : 'فحص تعارض الأرقام غير متاح']));
+      [cnt(dup, W_PARA), cnt(ngap, W_GAP), ig ? `${cnt(conf, W_CONF)} من فحص السلامة` : 'فحص تعارض الأرقام غير متاح']));
+    // substance: what the text commits to (contradictions, open-ended authority, vague terms, missing elements, gaps it states)
+    const S = DA.sub;
+    if (S) dims.push(dim('substance', 'سلامة المضمون والضوابط', DA.scanned ? null : S.score, 1.5, 'ISO 37301 (أنظمة إدارة الامتثال) · COSO (الضوابط الرقابية) · ISO 24495-1 (الدقة)',
+      '100 − min(40، 20×صلاحية مفتوحة) − min(30، 15×تعارض) − min(24، 4×عبارة مطاطة) − min(15، 5×صيغة استحباب) − min(30، 6×عنصر ناقص) − min(30، 6×فجوة مذكورة)',
+      [cnt(S.nu, W_OPEN), `${cnt(S.conf.length, W_CONF)} محتمل`, cnt(S.nv, W_VAGUE), S.policy ? `${cnt(S.nw, W_WEAK)} في وثيقة تنظيمية` : '', S.missing.length ? `ناقص: ${S.missing.join('، ')}` : (S.policy ? 'العناصر الأساسية موجودة' : ''), cnt(S.gaps.length, W_SGAP), 'قواعد نصية؛ لا تغني عن مراجعة مختص']));
     // accessibility
     const imgs = D.images || [], tabs = D.tables || [], lang = (D.web && D.web.lang) || (D.meta && (D.meta.lang || D.meta.language)) || D.lang || '';
     const hdrOK = t => { const r = (t.rows || [])[0] || []; return r.length > 0 && r.every(c => String(c || '').trim() && !/^\s*[\d.,%٪-]+\s*$/.test(String(c))); };
@@ -206,7 +238,7 @@
       [piiN ? `${piiN} معرّف شخصي: ${Object.entries(DA.pii || {}).map(([k, r]) => `${k} ${r.reduce((a, y) => a + y.n, 0)}`).join('، ')}` : 'لا معرّفات بالأنماط المعروفة (الأسماء لا تُرصد)', marks.length ? `عبارات تصنيف: ${marks.map(m => m.v).join('، ')}` : '', author ? `حقل المؤلف: ${author}` : ''], 2));
     // integrity
     dims.push(dim('integrity', 'السلامة وعدم التلاعب', ig ? 100 - flagPenalty(ig.flags) : null, 1.25, 'مستوحى من ISO/IEC 27037 (سلامة الأدلة الرقمية)',
-      '100 − Σ 2.5×خطورة² لكل إشارة من فحص السلامة', [ig ? `${ig.flags.length} إشارة: ${ig.flags.slice(0, 4).map(x => x.t).join('، ')}` : 'وحدة فحص السلامة غير متاحة', 'غياب الإشارات لا يثبت الأصالة'], 2));
+      '100 − Σ 2.5×خطورة² لكل إشارة من فحص السلامة', [ig ? `${cnt(ig.flags.length, W_FLAG)}: ${ig.flags.slice(0, 4).map(x => x.t).join('، ')}` : 'وحدة فحص السلامة غير متاحة', 'غياب الإشارات لا يثبت الأصالة'], 2));
     return { dims, acc, piiN, ys };
   }
   function docCompliance(dims){
@@ -215,6 +247,7 @@
       compRow('ISO 24495-1:2023', 'البنية والعناوين', 'بنية قابلة للتنقل', g('structure')),
       compRow('WCAG 2.2', 'المعايير 1.1.1 و1.3.1 و2.4.6 و3.1.1', 'فحوص الإتاحة القابلة للقياس', g('access')),
       compRow('ISO/IEC 25012', 'الحداثة والاتساق', 'حداثة المعلومات واتساقها', { score: Math.min(g('currency').score ?? 100, g('consistency').score ?? 100) }),
+      ...(g('substance') ? [compRow('ISO 37301 · COSO', 'وضوح الالتزامات والضوابط', 'لا صلاحيات مفتوحة ولا تعارض ولا عناصر ناقصة', g('substance'))] : []),
       compRow('ISO/IEC 27001:2022', 'الملحق أ 5.12–5.13 (التصنيف والوسم)', 'وسم السرية وحماية المعرّفات', g('privacy')),
       compRow('ISO/IEC 27037', 'سلامة الأدلة الرقمية', 'غياب مؤشرات التلاعب', g('integrity'))];
   }
@@ -224,6 +257,7 @@
     const sevMax = ig ? Math.max(0, ...ig.flags.map(x => x.severity || 0)) : 0;
     const caps = [{ when: piiN > 0, max: 69, t: 'المستند يحتوي معرّفات شخصية مباشرة', e: `${piiN} معرّف` },
       { when: !!DA.scanned, max: 54, t: 'المستند مصوّر بلا طبقة نصية فتحليله ناقص', e: '' },
+      { when: !!(DA.sub && (DA.sub.nu || DA.sub.conf.length)), max: 69, t: 'في الوثيقة صلاحية مفتوحة أو تعارض بين البنود', e: DA.sub ? `${cnt(DA.sub.nu, W_OPEN)} · ${cnt(DA.sub.conf.length, W_CONF)}` : '' },
       { when: sevMax >= 5, max: 54, t: 'إشارة تلاعب حرجة من فحص السلامة', e: '' }, { when: sevMax === 4, max: 69, t: 'إشارة تلاعب مرتفعة من فحص السلامة', e: '' }];
     const txt = (DA.paras || []).map(b => b.text).join(' ');
     return build(opt.kind || 'doc', D.name, dims, { caps, flags: ig ? ig.flags : [], compliance: docCompliance(dims), size: DA.words || 0, fp: hash(txt.replace(/\s+/g, ' ').slice(0, 4000)) });
@@ -386,6 +420,7 @@
       report(){ const c = curDoc(); return `<section><h2>الدرجات والمعايير</h2>${render(c)}</section>`; } });
   }
   const SCORE = { table, doc, image, web, corpus, render, grade, degree, severity, md };
+  SCORE.planActual = planActual;
   if (typeof MB !== 'undefined' && MB && MB.api) MB.api.score = SCORE;
   if (typeof module !== 'undefined' && module.exports) module.exports = { ...SCORE, pw, checksScore, flagPenalty, moe, years, numberingGaps, levelSkips, gapSeverity, THR };
 })();

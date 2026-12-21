@@ -389,7 +389,7 @@
     if (st.ai) h += '<p class="muted small">الذكاء الاصطناعي اختياري: يُرسل نص البنود فقط بعد حذف البريد والأرقام، ولا يُطبَّق أي تغيير إلا بقبولك.</p>';
     if (st.props) h += '<div class="paper"><b>اقتراحات</b>' + (st.props.length ? st.props.map((p, i) => '<div class="brow" style="display:block;margin:.4em 0"><div class="small muted">' + esc(p.before) + '</div><div>' + esc(p.text) + '</div>' + (p.reason ? '<div class="small muted">' + esc(p.reason) + '</div>' : '') + '<button id="' + P + '-acc-' + i + '" data-qgen-acc="' + i + '">قبول</button> <button id="' + P + '-rej-' + i + '" data-qgen-rej="' + i + '">رفض</button></div>').join('') : '<p class="muted">لا اقتراحات.</p>') + '</div>';
     if (g.fixed.length) h += '<details><summary>إصلاحات تلقائية آمنة (' + g.fixed.length + ')</summary><ul>' + g.fixed.map(x => '<li>' + esc(x.t) + ': <span class="muted">' + esc(x.before) + '</span></li>').join('') + '</ul></details>';
-    h += '<p class="small">فحص الجودة: ' + (lints.length ? '<span class="stat">' + lints.length + '</span> ملاحظة تحتاج قرارك' : 'لا ملاحظات') + '. البنود الأطول من 25 كلمة تُقصّر والمتشابهة تُحذف تلقائياً عند التوليد.</p>';
+    h += '<p class="small">فحص الجودة: ' + (lints.length ? '<span class="stat">' + lints.length + '</span> ' + (lints.length === 1 ? 'ملاحظة تحتاج' : lints.length === 2 ? 'ملاحظتان تحتاجان' : lints.length <= 10 ? 'ملاحظات تحتاج' : 'ملاحظة تحتاج') + ' قرارك' : 'لا ملاحظات') + '. البنود الأطول من 25 كلمة تُقصّر والمتشابهة تُحذف تلقائياً عند التوليد.</p>';
     const byId = {}; lints.forEach(l => (byId[l.id] = byId[l.id] || []).push(l));
     let sec = null, n = 0;
     def.questions.forEach((q, i) => {

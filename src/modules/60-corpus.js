@@ -313,6 +313,7 @@
 
   async function processFile(file, path, out){
     const it = newItem(path, file.size); it.file = file; it.hash = await hashOf(file);
+    if (!file.size){ it.reason = 'الملف فارغ (حجمه صفر)'; out.push(it); return; }
     let r; try { r = await MB.parseFile(file); } catch (e) { it.status = 'error'; it.reason = typeof libError === 'function' ? libError(e) : 'تعذّرت قراءة الملف'; out.push(it); return; }
     try {
       if (r.type === 'table'){
@@ -393,7 +394,11 @@
     if (typeof MB.goTab === 'function') MB.goTab(MODS.some(m => m.id === 'overview-c') ? 'overview-c' : 'cover'); else render();
     const nSk = items.filter(x => x.type === 'skipped').length;
     toast(`حُلّل ${items.length - nSk} ملف${nSk ? ` وتُخطّي ${nSk}` : ''}`);
+    // Read the text of a few images straight away, so a scanned page shows its content without expert settings.
+    const nIm = items.filter(x => x.type === 'image' && x.file).length;
+    if (!sample && nIm && nIm <= AUTO_OCR && api('image')) setTimeout(() => { if (S.corpus === C && !job) ocrAll(true); }, 50);
   }
+  const AUTO_OCR = 30;
   async function summarise(){
     const docs = C.items.filter(x => x.sents && x.sents.length);
     const per = Math.max(3, Math.ceil(800 / Math.max(1, docs.length))), cand = [];
@@ -480,14 +485,20 @@
     return load(files, { sample: true });
   }
 
-  async function ocrAll(){
+  async function ocrAll(auto){
     const ims = C ? C.items.filter(x => x.type === 'image' && x.file) : [];
     if (!ims.length){ toast('لا صور يمكن قراءة نصها'); return; }
     if (!api('image')){ toast('وحدة تحليل الصور غير متاحة في هذه النسخة'); return; }
     job = { cancel: false, i: 0, n: ims.length, msg: '' }; updateStrip();
     try { for (let i = 0; i < ims.length && !job.cancel; i++){ progress(i, ims.length, `تعرّف ضوئي على الحروف ${i + 1} من ${ims.length}: ${ims[i].path}`); await tick(); await imageItem(ims[i], ims[i].file, true); } }
     finally { job = null; }
-    await summarise(); await duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true; updateStrip(); render(); toast('اكتمل التعرّف الضوئي على الحروف');
+    await summarise(); await duplicates(); gaps(); C.agg = aggregate(C.items); C.ocrDone = true;
+    const sc = api('score'); C.cards = C.items.filter(x => x.card).map(x => x.card); if (sc && sc.corpus) C.card = fixCard(safe(() => sc.corpus(C.cards), null), 'corpus', 'المجموعة');
+    // One scanned image: open its text as a document, so the summary, gaps and compliance read what it says.
+    const only = C.items.length === 1 && C.items[0].type === 'image' ? C.items[0] : null, im = api('image');
+    if (auto && only && only.text && only.text.split(/\s+/).length >= 10 && im && im.ocrDoc){ const d = im.ocrDoc([only.text], { name: only.name }); d.kind = 'صورة (نص ضوئي)'; d.ocrConfidence = only.info && only.info.ocr ? only.info.ocr.confidence : null;
+      loadDoc(d); toast('قُرئ نص الصورة وحُلّل كمستند'); return; }
+    updateStrip(); render(); if (typeof MB.rerender === 'function') MB.rerender(); toast(auto ? 'قُرئ النص من الصور، وحُدّثت النتيجة' : 'اكتمل التعرّف الضوئي على الحروف');
   }
 
   /* ---- drill into one file ---- */

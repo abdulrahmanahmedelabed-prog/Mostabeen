@@ -232,7 +232,7 @@
     try { await MB.lib('docx'); const d = window.docx, H = { h1: d.HeadingLevel.HEADING_1, h2: d.HeadingLevel.HEADING_2 };
       const kids = plainLines(model()).map(([k, t]) => new d.Paragraph({ bidirectional: true, heading: H[k], alignment: d.AlignmentType.RIGHT, children: [new d.TextRun({ text: t, rightToLeft: true, font: 'Arial' })] }));
       const blob = await d.Packer.toBlob(new d.Document({ sections: [{ children: kids }] }));
-      await saveFile('mostabeen-overview.docx', blob, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      await saveFile(typeof MB.reportName === 'function' ? MB.reportName('docx') : 'mostabeen-overview.docx', blob, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     } catch (e) { console.error(e); toast('تعذّر إنشاء ملف Word'); } finally { if (typeof busy === 'function') busy(null); if (typeof render === 'function') render(); }
   }
   async function askAI(){ const a = api(); if (!a.ai || aiBusy) return; aiBusy = true; MB.render();

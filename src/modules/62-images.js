@@ -379,7 +379,7 @@
         ${info.ocr.ai ? `<h4>نص مصحَّح بالذكاء الاصطناعي <span class="pill warn">راجعه قبل الاعتماد</span></h4><div class="paper small" dir="auto" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(typeof scrub === 'function' ? scrub(info.ocr.ai) : info.ocr.ai)}</div><p class="muted small">النص الأصلي المستخرج محفوظ أعلاه دون تغيير.</p>` : aiReady() && info.ocr.text ? `<button type="button" id="image-aifix">صحّح أخطاء التعرّف بالذكاء الاصطناعي (على الجهاز)</button>` : ''}` : info.ocrError ? `<p class="pill warn">${esc(info.ocrError)}</p>` : ''}
       <p class="muted small">المقاييس تُحسب على نسخة لا يتجاوز ضلعها 2048 بكسل مع حفظ الأبعاد الأصلية؛ العتبات مُعايَرة على صور اختبارية وقد لا تناسب الرسوم واللقطات الفنية.</p></div>${card}${vision}`; }
 
-  MB.api.image = { analyze, analyzeMany, render, ocrBlob, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
+  MB.api.image = { analyze, analyzeMany, render, ocrBlob, ocrDoc, aiCorrect, readMeta, phash, hamming, issuesFor, duplicates };
 
   /* ---------- shared list view ---------- */
   function listHTML(list, prefix, sel){ if (!list.length) return '';
