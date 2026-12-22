@@ -205,13 +205,13 @@
   /* ================= views ================= */
   const tipBtn = k => `<button type="button" class="sh-tip" id="shell-tip-${k}" data-shell-tip="${k}" aria-expanded="${tipOpen === k}" aria-controls="shell-tipbox-${k}">ماذا يعني هذا؟</button>`;
   const tipBox = k => tipOpen === k ? `<p class="sh-tipbox" id="shell-tipbox-${k}" role="note">${E(TIPS[k])}</p>` : '';
-  const TITLES = { ask: 'اسأل عن النتائج', survey: 'أنشئ استبانة', home: 'الرئيسية', progress: 'جارٍ التحليل', result: 'النتيجة', files: 'الملفات', reports: 'التقارير', more: 'المزيد', detail: 'التفاصيل' };
+  const TITLES = { last: 'آخر نتيجة', ask: 'اسأل عن النتائج', survey: 'أنشئ استبانة', home: 'الرئيسية', progress: 'جارٍ التحليل', result: 'النتيجة', files: 'الملفات', reports: 'التقارير', more: 'المزيد', detail: 'التفاصيل' };
   function flow(n){ const L = ['اختر الملفات', 'جارٍ التحليل', 'النتيجة']; return `<p class="sh-flow" aria-label="خطوات الاستخدام">${L.map((t, i) => `<span${i === n ? ' aria-current="step"' : ''}>${i === n ? `<b>${i + 1}. ${t}</b>` : `${i + 1}. ${t}`}</span>`).join('<span aria-hidden="true">←</span>')}</p>`; }
   function vHome(){
     const C = [['files', 'files', 'حلّل ملفاً أو أكثر', 'استبانة، جدول Excel، Word، PDF، صور أو ملف ZIP', true], ['folder', 'folder', 'حلّل مجلداً كاملاً', 'كل ملفات المجلد معاً، مع كشف المكرر'],
       ['check', 'check', 'قائمة فحص', 'دقّق بنوداً ومتطلبات (مالية، موارد بشرية…) وصدّرها'], ['survey', 'survey', 'أنشئ استبانة', 'صمّم أسئلة واجمع الإجابات'],
       ['web', 'web', 'حلّل صفحة ويب حفظتها', 'ملف HTML حفظته من المتصفح'], ['sample', 'sample', 'تجربة بملفات نموذجية', 'شاهد كيف تبدو النتيجة دون ملفاتك']];
-    return `${flow(0)}<div class="sh-card"><h2>ماذا تريد أن تفعل؟</h2><p class="sh-lead">اختر، أو اسحب ملفاتك وأفلتها في أي مكان من الشاشة. كل التحليل يجري على جهازك ولا يُرسل شيء.</p>
+    return `${flow(0)}${lastHTML()}<div class="sh-card"><h2>ماذا تريد أن تفعل؟</h2><p class="sh-lead">اختر، أو اسحب ملفاتك وأفلتها في أي مكان من الشاشة. كل التحليل يجري على جهازك ولا يُرسل شيء.</p>
       <div class="sh-choices">${C.map(([k, ic, t, s, big]) => `<button type="button" class="sh-choice${big ? ' big' : ''}" id="shell-go-${k}" data-shell-go="${k}">${ico(ic)}<span><b>${t}</b><small>${s}</small></span></button>`).join('')}</div></div>
       ${haveResult() && (touched || !isSample()) ? `<div class="sh-card"><div class="sh-h">${ico('result')}<h2>${isSample() ? 'مثال جاهز للتجربة' : 'آخر نتيجة'}</h2></div><p>${nameHTML()}</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-open-result">${isSample() ? 'اعرض المثال' : 'اعرض النتيجة'}</button></div></div>` : ''}`;
   }
@@ -341,7 +341,7 @@
       <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}التقرير (للطباعة PDF)</button>${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}التقرير بصيغة Word</button>` : ''}${true ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-go="ask">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
       <p class="sh-note">نسخة الطباعة تُفتح في المتصفح، ومنها «طباعة ← حفظ PDF». نسخة Word قابلة للتعديل.</p></div>`;
     const card = (cls, ic, t, tip, body) => `<div class="sh-card ${cls}"><div class="sh-h">${ico(ic)}<h2>${t}</h2></div>${body}${tipBtn(tip)}${tipBox(tip)}</div>`;
-    return `${flow(2)}${isSample() ? `<p class="sh-sample" role="note">هذه نتيجة ${md === 'corpus' ? 'ملفات تجريبية' : md === 'doc' ? 'مستند تجريبي' : 'بيانات تجريبية مولّدة آلياً'} للتوضيح فقط. اختر ملفاتك من الرئيسية لتحليلها.</p>` : ''}
+    const out = `${flow(2)}${isSample() ? `<p class="sh-sample" role="note">هذه نتيجة ${md === 'corpus' ? 'ملفات تجريبية' : md === 'doc' ? 'مستند تجريبي' : 'بيانات تجريبية مولّدة آلياً'} للتوضيح فقط. اختر ملفاتك من الرئيسية لتحليلها.</p>` : ''}
       <div class="sh-res"><div class="sh-side">${gradeCard}</div><div class="sh-cards">
       ${md === 'doc' && typeof D !== 'undefined' && D && /نص ضوئي/.test(D.kind || '') ? card('sh-ocr', 'report', (/PDF/.test(D.kind || '') ? 'النص المقروء ضوئياً من PDF' : 'النص المقروء من الصورة'), 'ocrtext', `<p class="sh-ocrtext" dir="auto" style="white-space:pre-wrap;max-height:16em;overflow:auto">${E((D.blocks || []).map(b => b.text).join('\n\n').slice(0, 4000))}</p>`) : ''}
       ${saidHTML(md)}
@@ -350,7 +350,21 @@
       ${card('sh-ac', 'todo', 'ماذا تفعل الآن', 'actions', items(m.plan, 'ac', 3, 'لا خطوات مقترحة.'))}
       </div></div>
       <div class="sh-card"><p class="sh-note">هذه خلاصة مبسّطة. للتفاصيل الكاملة والأرقام: «المزيد» ← «وضع الخبير».</p><div class="sh-sub"><button type="button" class="sh-btn" id="shell-to-expert">${ico('expert')}اعرض كل التفاصيل</button></div></div>`;
+    saveLast(out, m, md); return out;
   }
+  // The last result is kept on this device only (localStorage), as the summary shown on screen, never the file itself.
+  // It is not kept for sample files; «احذف» removes it.
+  const LAST = 'mb-last-result';
+  function saveLast(html, m, md){ if (isSample()) return;
+    const clean = String(html).replace(/<div class="sh-sub">[\s\S]*?<\/div>/g, '').replace(/<button\b[^>]*>[\s\S]*?<\/button>/g, '').replace(/<select\b[\s\S]*?<\/select>/g, '').replace(/<p class="sh-flow"[\s\S]*?<\/p>/, '').replace(/<p class="sh-note">نسخة الطباعة[\s\S]*?<\/p>/, '').replace(/ id="[^"]*"/g, '').replace(/<label\b[^>]*for="shell-sheet"[\s\S]*?<\/label>/g, '');
+    store.set(LAST, JSON.stringify({ html: clean.length < 400000 ? clean : '', name: m.name || '', grade: m.grade ? m.grade.g + ' · ' + m.grade.score : '', at: Date.now() })); }
+  function getLast(){ try { const x = JSON.parse(store.get(LAST) || 'null'); return x && x.html ? x : null; } catch (_){ return null; } }
+  function vLast(){ const x = getLast(); if (!x) return `<div class="sh-card"><h2>لا نتيجة محفوظة</h2></div>`;
+    return `<p class="sh-sample" role="note">هذه آخر نتيجة محفوظة على جهازك (${E(new Date(x.at).toLocaleString('ar'))}). للتقارير والتفاصيل افتح الملف من جديد.</p>${x.html.replace(/<nav[\s\S]*?<\/nav>/, '')}
+      <div class="sh-sub"><button type="button" class="sh-btn primary" data-shell-go="files">${ico('files')}افتح الملف من جديد</button><button type="button" class="sh-btn" id="shell-last-del">احذف النتيجة المحفوظة</button></div>`;
+  }
+  function lastHTML(){ const x = getLast(); if (!x || haveResult() && !isSample() && touched) return '';
+    return `<div class="sh-card"><div class="sh-h">${ico('result')}<h2>آخر نتيجة</h2></div><p><bdi>${E(x.name || 'ملف')}</bdi>${x.grade ? ' · ' + E(x.grade) + ' من 100' : ''}</p><p class="sh-note">${E(new Date(x.at).toLocaleString('ar'))}</p><div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-last-open">${ico('result')}اعرضها</button><button type="button" class="sh-btn" id="shell-last-del">احذفها</button></div></div>`; }
   function vFiles(){
     const md = curMode(), ft = pickTab('files', md, tabIds()); let body = '';
     if (!haveResult()) body = '<p class="sh-note">لم تحمّل ملفات بعد.</p>';
@@ -391,7 +405,7 @@
     const scr = screen, back = scr === 'detail' || scr === 'progress';
     // inside a section: highlight the bar item it was opened from only when that is a result view; tools (checklists, survey…) keep the bar neutral
     const navOn = scr === 'detail' ? (['result', 'files', 'reports'].includes(prev) ? prev : '') : scr === 'progress' ? 'home' : scr;
-    const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : scr === 'survey' ? vSurvey() : scr === 'ask' ? vAsk() : '';
+    const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : scr === 'survey' ? vSurvey() : scr === 'ask' ? vAsk() : scr === 'last' ? vLast() : '';
     return `<header class="sh-bar">${scr === 'detail' ? `<button type="button" class="sh-icon" id="shell-back" aria-label="رجوع">${ico('back')}</button>` : '<span class="sh-brand" aria-hidden="true">مُستبين</span>'}
       <h1 id="sh-title" tabindex="-1">${scr === 'detail' ? E(tabLabel(detail) || 'التفاصيل') : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
       <button type="button" class="sh-icon" id="shell-mode" aria-label="${mode === 'expert' ? 'العودة إلى الوضع المبسّط' : 'تشغيل وضع الخبير'}" aria-pressed="${mode === 'expert'}" title="وضع الخبير">${ico('expert')}</button></header>
@@ -464,6 +478,8 @@
     if (ds.shellFiles){ filesKind = ds.shellFiles; go('files', 'sh-title'); return true; }
     if (id === 'shell-files-all'){ filesKind = ''; paint(); return true; }
     if (ds.shellTip){ tipOpen = tipOpen === ds.shellTip ? '' : ds.shellTip; paint(); return true; }
+    if (id === 'shell-last-open'){ go('last'); return true; }
+    if (id === 'shell-last-del'){ try { localStorage.removeItem(LAST); } catch (_){} toast('حُذفت النتيجة المحفوظة'); go('home'); return true; }
     if (ds.shellAsk){ const k = ds.shellAsk, t = (ASKS.find(x => x[0] === k) || [])[1]; ask(t, k); return true; }
     if (ds.shellGo){ pick(ds.shellGo); return true; }
     if (ds.shellTab){ openTab(ds.shellTab); return true; }
