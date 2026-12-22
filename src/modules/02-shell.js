@@ -20,7 +20,7 @@
     ['انحياز', 'ميل غير متوازن'], ['التحيز', 'الميل غير المتوازن'], ['الثبات', 'اتساق الإجابات'], ['الوسيط', 'القيمة الوسطى'], ['التباين', 'التفاوت'],
     // scorecard dimension names (exact terms stay in expert mode)
     ['القوة الإحصائية', 'حجم العينة كافٍ؟'], ['الإفصاح المنهجي', 'هل وُصفت طريقة جمع البيانات؟'], ['التفرّد بين الملفات', 'تكرار الملفات'], ['التفرّد (عدم التكرار)', 'عدم تكرار الصفوف'],
-    ['ثبات القياس', 'ترابط الأسئلة في المحور'], ['المصداقية', 'جدية الإجابات'], ['السلامة وعدم التلاعب', 'سلامة الملف من التعديل'], ['إتاحة الوصول', 'سهولة القراءة لذوي الإعاقة'],
+    ['ثبات القياس', 'ترابط الأسئلة في المحور'], ['المصداقية', 'جدية الإجابات'], ['السلامة وعدم التلاعب', 'سلامة الملف واتساق أرقامه'], ['إتاحة الوصول', 'سهولة القراءة لذوي الإعاقة'],
     ['دعم الادعاءات بالأدلة', 'هل الادعاءات موثقة؟'], ['الاختبارات الإحصائية ضعيفة القوة', 'النتائج قد لا تكون موثوقة'], ['الاختبارات الإحصائية', 'المقارنات'],
     ['الجودة التقنية', 'وضوح الصورة'], ['أمان الترميز', 'أمان الصفحة'], ['أساسيات محركات البحث', 'ظهور الصفحة في البحث'], ['شبه المتطابقة', 'المتشابهة جداً'], ['شبه متطابقين', 'متشابهان جداً'],
   ];
@@ -133,6 +133,9 @@
   .sh-choice small{display:block;color:var(--muted);font-size:.86rem;font-weight:400}
   .sh-choice.big{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)} .sh-choice.big .sh-ic,.sh-choice.big small{color:var(--accent-ink)}
   .sh-sub{display:flex;flex-wrap:wrap;gap:10px}
+  .sh-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.sh-chips .sh-btn{min-height:44px;font-size:.95em}
+  .sh-askf{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sh-askf label{flex-basis:100%}.sh-askf input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--sh-line,#ccc);border-radius:10px;background:transparent;color:inherit;font:inherit}
+  .sh-ans h3{margin:0 0 8px;font-size:1em}.sh-link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
   .sh-drop{position:fixed;inset:0;z-index:80;background:color-mix(in srgb,var(--accent) 22%,transparent);display:flex;align-items:center;justify-content:center;pointer-events:none}
   .sh-drop div{background:var(--surface);border:3px dashed var(--accent);border-radius:20px;padding:32px 40px;font-size:1.3rem;font-family:var(--display);display:flex;gap:12px;align-items:center}
   .sh-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
@@ -202,7 +205,7 @@
   /* ================= views ================= */
   const tipBtn = k => `<button type="button" class="sh-tip" id="shell-tip-${k}" data-shell-tip="${k}" aria-expanded="${tipOpen === k}" aria-controls="shell-tipbox-${k}">ماذا يعني هذا؟</button>`;
   const tipBox = k => tipOpen === k ? `<p class="sh-tipbox" id="shell-tipbox-${k}" role="note">${E(TIPS[k])}</p>` : '';
-  const TITLES = { survey: 'أنشئ استبانة', home: 'الرئيسية', progress: 'جارٍ التحليل', result: 'النتيجة', files: 'الملفات', reports: 'التقارير', more: 'المزيد', detail: 'التفاصيل' };
+  const TITLES = { ask: 'اسأل عن النتائج', survey: 'أنشئ استبانة', home: 'الرئيسية', progress: 'جارٍ التحليل', result: 'النتيجة', files: 'الملفات', reports: 'التقارير', more: 'المزيد', detail: 'التفاصيل' };
   function flow(n){ const L = ['اختر الملفات', 'جارٍ التحليل', 'النتيجة']; return `<p class="sh-flow" aria-label="خطوات الاستخدام">${L.map((t, i) => `<span${i === n ? ' aria-current="step"' : ''}>${i === n ? `<b>${i + 1}. ${t}</b>` : `${i + 1}. ${t}`}</span>`).join('<span aria-hidden="true">←</span>')}</p>`; }
   function vHome(){
     const C = [['files', 'files', 'حلّل ملفاً أو أكثر', 'استبانة، جدول Excel، Word، PDF، صور أو ملف ZIP', true], ['folder', 'folder', 'حلّل مجلداً كاملاً', 'كل ملفات المجلد معاً، مع كشف المكرر'],
@@ -260,6 +263,8 @@
       rows.push(`<li>${ico('ok')}<span><b>الأعلى: «${E(t.name)}»</b><br><small>المتوسط ${f1(t.m)} من ${t.hi}</small></span></li>`);
       rows.push(`<li>${ico(b.m / b.hi < .5 ? 'bad' : 'warn')}<span><b>الأدنى: «${E(b.name)}»</b><br><small>المتوسط ${f1(b.m)} من ${b.hi}</small></span></li>`); }
     return rows.length ? `<div class="sh-card sh-said"><div class="sh-h">${ico('result')}<h2>ماذا قال المجيبون</h2></div><ul class="sh-list">${rows.join('')}</ul></div>` : ''; }
+  function sheetHTML(md){ const bk = md === 'table' && typeof S !== 'undefined' && S.book; const ns = bk ? Object.keys(bk.sheets) : []; if (ns.length < 2) return '';
+    return `<p class="sh-note">في الملف ${ns.length === 2 ? 'ورقتا عمل' : ns.length + (ns.length <= 10 ? ' أوراق عمل' : ' ورقة عمل')}، والمحلَّلة الآن «${E(bk.cur)}».</p><p><label for="shell-sheet">ورقة أخرى: </label><select id="shell-sheet">${ns.map(n => `<option${n === bk.cur ? ' selected' : ''}>${E(n)}</option>`).join('')}</select></p>`; }
   function piiHTML(md){ const cp = md === 'table' && typeof A !== 'undefined' && A && A.comp; const pii = cp && cp.pii || []; if (!pii.length) return '';
     return `<p><span class="sh-tag bad">${ico('bad')}بيانات شخصية: ${E(pii.map(x => x.name).slice(0, 4).join('، '))}</span></p><p class="sh-note">احذف هذه الأعمدة قبل مشاركة الملف أو التقرير.</p>`; }
   function dupHTML(md, dups, dupTab){
@@ -288,6 +293,37 @@
       <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-check-open">${ico('report')}افتح القائمة والتحليل الكامل</button><button type="button" class="sh-btn" id="shell-check-xlsx">${ico('download')}Excel مع التحليل</button></div></div></div>
       <div class="sh-cards"><div class="sh-card sh-pb"><div class="sh-h">${ico('warn')}<h2>أهم المخالفات</h2></div>${fnd ? `<ul class="sh-list">${fnd}</ul>` : '<p>لا مخالفات في البنود المفحوصة.</p>'}</div></div></div>`;
   }
+  // Questions answered from the results already computed (no language model, nothing downloaded). Free text is matched to the nearest question.
+  let askLog = [];
+  const ASK_ORDER = ['said', 'pii', 'nums', 'trust', 'why', 'first', 'good', 'top'];
+  const ASKS = [['why', 'لماذا هذه الدرجة؟', /لماذا|ليش|سبب|الدرجة|التقدير|سقف/], ['top', 'ما أهم مشكلة؟', /مشكل|ضعف|اسوأ|أسوأ|خطأ|عيب|نقص/],
+    ['first', 'بماذا أبدأ؟', /ابدأ|أبدأ|افعل|أفعل|خطو|توصي|اعمل|أعمل|حل/], ['good', 'ما الجيد فيه؟', /قو|جيد|ممتاز|إيجاب|ايجاب/],
+    ['trust', 'هل يمكن الاعتماد على النتائج؟', /اعتماد|أعتمد|اعتمد|موثوق|ثقة|صحيح|دقيق/], ['nums', 'هل في الأرقام تناقض؟', /رقم|أرقام|ارقام|تناقض|مجموع|نسب/],
+    ['said', 'ماذا قال المجيبون؟', /مجيب|قالوا|رأي|رضا|توصية|ترويج|بند|سؤال|اضعف|أضعف|أعلى/], ['pii', 'هل فيه بيانات شخصية؟', /شخص|خصوص|بريد|هاتف|هوية|سري/]];
+  function answer(k){ const m = model(), g = m.grade, card = m.card || {}, W = m.weaknesses || [], P = m.plan || [], S_ = m.strengths || [], F = (m.flags || []);
+    const li = a => `<ul class="sh-list">${a.map(x => `<li>${ico('warn')}<span>${E(simplify(x))}</span></li>`).join('')}</ul>`;
+    if (k === 'why'){ if (!g) return '<p>لا درجة لهذا الملف.</p>'; const cp = card.caps || [];
+      return `<p>الدرجة <b>${g.score} من 100</b> (${E(g.label || g.g)}).</p>${cp.length ? `<p>سُقّفت لأن:</p>${li(cp.map(c => `${c.t} (الحد الأعلى ${c.max})`))}` : ''}${W.length ? `<p>وأكثر ما خفّضها:</p>${li(W.slice(0, 3).map(x => x.t))}` : ''}`; }
+    if (k === 'top') return W.length ? `<p><b>${E(simplify(W[0].t))}</b></p>${W[0].e ? `<p class="sh-note">${E(simplify(String(W[0].e)).slice(0, 300))}</p>` : ''}` : '<p>لم تُرصد مشكلات بارزة. هذا لا يثبت خلوّ الملف منها.</p>';
+    if (k === 'first') return P.length ? li(P.slice(0, 3).map((x, i) => `${i + 1}. ${x.t}`)) : '<p>لا خطوات مقترحة.</p>';
+    if (k === 'good') return S_.length ? li(S_.slice(0, 4).map(x => x.t)) : '<p>لم يُرصد ما يبلغ مستوى القوة.</p>';
+    if (k === 'trust'){ const bad = F.filter(x => (x.severity || 0) >= 3), sc = g ? g.score : null;
+      return `<p>${sc == null ? 'لا درجة.' : sc >= 85 ? 'نعم في الغالب: لم تظهر مشكلات جوهرية.' : sc >= 70 ? 'بحذر: النتائج سليمة في أساسها مع نقاط تحتاج مراجعة.' : 'ليس قبل علاج المشكلات أدناه.'}</p>${bad.length ? li(bad.slice(0, 4).map(x => x.t)) : ''}<p class="sh-note">مُستبين يقيس ما يمكن عدّه وفحصه آلياً؛ لا يحكم على صحة المعلومة نفسها.</p>`; }
+    if (k === 'nums'){ const inc = F.filter(x => x.category === 'inconsistency'); return inc.length ? li(inc.map(x => x.t + (x.measured ? ' — ' + x.measured : ''))) : '<p>لم يُرصد تناقض في الأرقام.</p>'; }
+    if (k === 'said'){ const h = saidHTML(curMode()); return h ? h.replace(/<div class="sh-h">[\s\S]*?<\/div>/, '') : '<p>هذا السؤال للاستبانات، والملف الحالي ليس استبانة.</p>'; }
+    if (k === 'pii'){ const pii = (typeof A !== 'undefined' && A && A.comp && A.comp.pii) || [], pd = F.filter(x => /pii|privacy/.test(x.category || '')), dw = W.filter(x => /الخصوصية|شخصي/.test(x.t));
+      return pii.length ? `<p>نعم: ${E(pii.map(x => x.name).join('، '))}. احذفها قبل المشاركة.</p>` : pd.length || dw.length ? li([...pd, ...dw].map(x => x.t)) : '<p>لم تُرصد بيانات شخصية ظاهرة.</p>'; }
+    return ''; }
+  function vAsk(){
+    if (!haveResult()) return `<div class="sh-card"><h2>لا نتيجة بعد</h2><p>حلّل ملفاً أولاً، ثم اسأل عنه هنا.</p></div>`;
+    const ai = pickTab('ai', curMode(), tabIds());
+    return `<div class="sh-card"><h2 tabindex="-1" id="shell-ask-h">اسأل عن النتائج</h2><p class="sh-note">الإجابات من نتائج التحليل نفسها، على جهازك ودون تنزيل أي شيء.</p>
+      <div class="sh-chips">${ASKS.map(([k, t]) => `<button type="button" class="sh-btn" data-shell-ask="${k}">${E(t)}</button>`).join('')}</div>
+      <form id="shell-ask-form" class="sh-askf"><label for="shell-ask-q" class="sh-note">أو اكتب سؤالك:</label><input id="shell-ask-q" type="text" autocomplete="off" placeholder="مثلاً: لماذا الدرجة منخفضة؟"><button type="submit" class="sh-btn primary">اسأل</button></form></div>
+      ${askLog.map(x => `<div class="sh-card sh-ans"><h3>${E(x.q)}</h3>${x.a}</div>`).reverse().join('')}
+      ${ai ? `<p class="sh-note">لأسئلة أعمق بصياغة حرة: <button type="button" class="sh-link" data-shell-tab="${ai}">المساعد الذكي (يحتاج تنزيل نموذج مرة واحدة)</button></p>` : ''}`; }
+  function ask(q, k){ if (!k){ const hit = ASK_ORDER.map(k => ASKS.find(x => x[0] === k)).find(([, , rx]) => rx.test(q)); k = hit ? hit[0] : null; }
+    askLog.push({ q, a: k ? answer(k) : `<p>لم أفهم السؤال. جرّب أحد الأسئلة الجاهزة أعلاه.</p>` }); askLog = askLog.slice(-6); paint(); const h = document.querySelector('.sh-ans'); if (h) h.scrollIntoView && h.scrollIntoView({ block: 'nearest' }); }
   function vSurvey(){
     const C = [['survey-file', 'files', 'ولّد استبانة من ملف', 'Word أو PDF أو نص: يستخرج البنود من الالتزامات والأهداف، مع أوزان الأهمية والخطورة', true], ['survey-new', 'survey', 'صمّم استبانة من البداية', 'اكتب أسئلتك بنفسك واجمع الإجابات على هذا الجهاز']];
     return `<div class="sh-card"><h2>كيف تريد أن تبدأ؟</h2><div class="sh-choices">${C.map(([k, ic, t, d, big]) => `<button type="button" class="sh-choice${big ? ' big' : ''}" id="shell-go-${k}" data-shell-go="${k}">${ico(ic)}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div></div>`;
@@ -301,8 +337,8 @@
       <div><h2 tabindex="-1" id="shell-result-h">${g ? 'التقدير العام' : 'النتيجة'}</h2>${L ? `<p><span class="sh-tag ${L.c}">${ico(L.i)}${E(g.label || L.w)}</span></p>` : ''}
       <p>${g ? E(String(g.text || '').replace(/^[^:]{1,12}:\s*/, '')) : 'لا يتوفر تقدير عام في هذه النسخة؛ نعرض أبرز ما وجده التحليل.'}</p></div></div>
       <p class="sh-note">${nameHTML()}</p>${basisHTML(md)}${tipBtn('grade')}${tipBox('grade')}
-      ${piiHTML(md)}${incHTML(m.flags)}${dupHTML(md, dups, dupTab)}
-      <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}التقرير (للطباعة PDF)</button>${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}التقرير بصيغة Word</button>` : ''}${aiTab ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-tab="${aiTab}">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
+      ${sheetHTML(md)}${piiHTML(md)}${incHTML(m.flags)}${dupHTML(md, dups, dupTab)}
+      <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}التقرير (للطباعة PDF)</button>${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}التقرير بصيغة Word</button>` : ''}${true ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-go="ask">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
       <p class="sh-note">نسخة الطباعة تُفتح في المتصفح، ومنها «طباعة ← حفظ PDF». نسخة Word قابلة للتعديل.</p></div>`;
     const card = (cls, ic, t, tip, body) => `<div class="sh-card ${cls}"><div class="sh-h">${ico(ic)}<h2>${t}</h2></div>${body}${tipBtn(tip)}${tipBox(tip)}</div>`;
     return `${flow(2)}${isSample() ? `<p class="sh-sample" role="note">هذه نتيجة ${md === 'corpus' ? 'ملفات تجريبية' : md === 'doc' ? 'مستند تجريبي' : 'بيانات تجريبية مولّدة آلياً'} للتوضيح فقط. اختر ملفاتك من الرئيسية لتحليلها.</p>` : ''}
@@ -355,7 +391,7 @@
     const scr = screen, back = scr === 'detail' || scr === 'progress';
     // inside a section: highlight the bar item it was opened from only when that is a result view; tools (checklists, survey…) keep the bar neutral
     const navOn = scr === 'detail' ? (['result', 'files', 'reports'].includes(prev) ? prev : '') : scr === 'progress' ? 'home' : scr;
-    const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : scr === 'survey' ? vSurvey() : '';
+    const main = scr === 'home' ? vHome() : scr === 'progress' ? vProgress() : scr === 'result' ? (mode === 'expert' ? '' : vResult()) : scr === 'files' ? vFiles() : scr === 'reports' ? vReports() : scr === 'more' ? vMore() : scr === 'survey' ? vSurvey() : scr === 'ask' ? vAsk() : '';
     return `<header class="sh-bar">${scr === 'detail' ? `<button type="button" class="sh-icon" id="shell-back" aria-label="رجوع">${ico('back')}</button>` : '<span class="sh-brand" aria-hidden="true">مُستبين</span>'}
       <h1 id="sh-title" tabindex="-1">${scr === 'detail' ? E(tabLabel(detail) || 'التفاصيل') : TITLES[scr] || ''}${mode === 'expert' ? ' <span class="sh-note">· وضع الخبير</span>' : ''}</h1>
       <button type="button" class="sh-icon" id="shell-mode" aria-label="${mode === 'expert' ? 'العودة إلى الوضع المبسّط' : 'تشغيل وضع الخبير'}" aria-pressed="${mode === 'expert'}" title="وضع الخبير">${ico('expert')}</button></header>
@@ -392,6 +428,7 @@
   }
   function finish(){ job = null; clearTimeout(pollT); if (qgenNext){ qgenNext = false; const md = curMode(); if (md === 'doc' || md === 'corpus'){ lastTool = 'survey'; const id = pickTab('survey', md, tabIds()); if (id && openTab(id)) return; } } if (screen === 'progress' || screen === 'home') go('result', mode === 'expert' ? '' : 'shell-result-h'); }
   function pick(k){
+    if (k === 'ask'){ askLog = []; go('ask', 'shell-ask-h'); return; }
     lastTool = k;
     const fileEl = document.getElementById('file'), folderEl = document.getElementById('folder'), md = curMode();
     if (k === 'files' && fileEl){ fileEl.click(); return; }
@@ -422,11 +459,12 @@
     // core / module buttons that start an analysis: show the progress screen, let the core handle the click
     if (id === 'btnSample' || id === 'btnSampleDoc'){ touched = true; if (screen !== 'detail' || mode === 'simple'){ setTimeout(() => go('result', 'shell-result-h'), 0); } return; }
     if (id === 'btnSampleCorpus' || id === 'corpus-sample' || id === 'corpus-sample-strip'){ if (!job) startJob([], true); return; }
-    if (!(id.startsWith('shell-') || ds.shellNav || ds.shellGo || ds.shellTab || ds.shellTip || ds.shellFiles)) return;
+    if (!(id.startsWith('shell-') || ds.shellNav || ds.shellGo || ds.shellAsk || ds.shellTab || ds.shellTip || ds.shellFiles)) return;
     if (ds.shellNav){ const k = ds.shellNav; if (k === 'files') filesKind = ''; go(k, 'sh-title'); return true; }
     if (ds.shellFiles){ filesKind = ds.shellFiles; go('files', 'sh-title'); return true; }
     if (id === 'shell-files-all'){ filesKind = ''; paint(); return true; }
     if (ds.shellTip){ tipOpen = tipOpen === ds.shellTip ? '' : ds.shellTip; paint(); return true; }
+    if (ds.shellAsk){ const k = ds.shellAsk, t = (ASKS.find(x => x[0] === k) || [])[1]; ask(t, k); return true; }
     if (ds.shellGo){ pick(ds.shellGo); return true; }
     if (ds.shellTab){ openTab(ds.shellTab); return true; }
     if (id === 'shell-back'){ const p = prev && prev !== 'detail' && prev !== 'progress' ? prev : 'result'; go(p, 'sh-title'); return true; }
@@ -452,6 +490,7 @@
     if (!root) return;
     if ((t.id === 'file' || t.id === 'folder') && t.files && t.files.length){ startJob([...t.files]); return; } // core reads them next
     if (t.id === 'shell-theme'){ setTheme(t.value); return true; }
+    if (t.id === 'shell-sheet' && S.book && S.book.sheets[t.value]){ S.book.cur = t.value; loadTable(tableFrom(S.book.sheets[t.value]), S.book.name + ' · ' + t.value, false, true); return true; }
   }
 
   /* ================= mounting (after the core has booted; no DOM access at load) ================= */
@@ -474,6 +513,7 @@
       if (!ov()){ const o = document.createElement('div'); o.id = 'shell-dropov'; o.className = 'sh-drop'; o.setAttribute('role', 'status'); o.innerHTML = `<div>${ico('upload')}أفلت الملفات أو المجلد هنا</div>`; document.body.appendChild(o); } });
     document.addEventListener('dragleave', () => { if (--dragN <= 0) hide(); });
     document.addEventListener('drop', e => { hide(); if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) startJob([...e.dataTransfer.files]); }, true);
+    root.addEventListener('submit', e => { if (e.target && e.target.id === 'shell-ask-form'){ e.preventDefault(); const i = document.getElementById('shell-ask-q'), q = i && i.value.trim(); if (q) ask(q); } });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && screen === 'detail'){ go(prev && prev !== 'detail' ? prev : 'result', 'sh-title'); } });
     paint();
   }

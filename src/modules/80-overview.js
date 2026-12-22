@@ -53,6 +53,7 @@
     reliability: () => ({ t: 'أعد صياغة الأسئلة الضعيفة الترابط مع بقية المحور أو احذفها، ثم أعد الحساب', tab: ['reli'], btn: 'اعرض الأسئلة' }),
     privacy: c => c.mode === 'doc' ? { t: 'احذف البيانات الشخصية واسم المؤلف من المستند وخصائصه قبل نشره', tab: ['dintegrity', 'improve'], btn: 'اعرض ما يكشف الهوية' }
       : { t: 'احذف الأعمدة التي تكشف هوية الأشخاص (الاسم، البريد، الهاتف) قبل مشاركة الملف', tab: ['comp', 'export', 'ccompliance'], btn: 'اعرض الأعمدة' },
+    security: c => ({ t: `ألغِ أي مفتاح أو رمز سري ظهر في مصدر الصفحة وأصدر بديلاً يُحفظ في الخادم، واحذف الروابط إلى العناوين الداخلية (الأمان ${NUM(c.score)} من 100)`, tab: ['web'], btn: 'اعرض فحوص الأمان' }),
     plain: c => ({ t: `قصّر الجمل الطويلة وقسّم الفقرات الكبيرة (الوضوح ${NUM(c.score)} من 100)`, tab: ['improve'], btn: 'اقترح تحسينات' }),
     structure: () => ({ t: 'أضف عناوين واضحة للأقسام لتسهيل التنقل في المستند', tab: ['dstruct', 'improve'], btn: 'اعرض البنية' }),
     evidence: () => ({ t: 'أضف مصدراً أو رقماً موثقاً لكل ادعاء مهم', tab: ['improve', 'dfacts'], btn: 'اعرض الادعاءات' }),
@@ -109,7 +110,8 @@
     } else {
       const doc = mode === 'doc', snap = doc ? { D, DA } : { S, A };
       m.name = doc ? (D && D.name) || '' : S.title || S.name || ''; m.sample = doc ? !!(D && D.sample) : !!S.sample; m.count = doc ? (DA && DA.words) || null : S.n;
-      m.card = a.score && a.score[doc ? 'doc' : 'table'] ? safe(() => a.score[doc ? 'doc' : 'table'](snap)) : null;
+      // a web page gets the web card (privacy of visitors, security, WCAG) on top of its text
+      m.card = doc && D && D.web && a.score && a.score.web ? safe(() => a.score.web(D, { snap })) : a.score && a.score[doc ? 'doc' : 'table'] ? safe(() => a.score[doc ? 'doc' : 'table'](snap)) : null;
       const ig = a.integrity && a.integrity[doc ? 'doc' : 'table'] ? safe(() => a.integrity[doc ? 'doc' : 'table'](snap)) : null; m.flags = ig && ig.flags || []; m.checks = ig && ig.checks || [];
       m.insights = doc ? DA && DA.ins : A && A.ins;
       if (!doc && a.weights && a.weights.current){ const w = safe(() => a.weights.current()); if (w && w.items && w.items.length) m.weights = w; }

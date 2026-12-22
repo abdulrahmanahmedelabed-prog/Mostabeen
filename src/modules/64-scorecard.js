@@ -81,6 +81,10 @@
   const BUDGET_RX = /(?:معتمد|المعتمد|الموازنة|الميزانية|التقديري|المقدر|المقدّر|budget|approved|estimate)/i, SPENT_RX = /(?:مصروف|المصروف|المنصرف|المستهلك|spent|expenditure)/i;
   const LOWER_RX = /(?:زمن|مدة|المدة|تكلفة|كلفة|التكلفة|شكاو|أخطاء|اخطاء|حوادث|تأخير|تأخر|غياب|انتظار|يوم|أيام|ساعة|time|duration|cost|complaint|error|incident|delay|days|hours)/i;
   function planActual(cols, n){
+    // a tiny table can type its number columns as categories: read the raw cells as numbers when every filled one is a number
+    const asNum = c => { if (c.num && c.num.some(x => x != null)) return c; const r = (c.raw || []).map(v => v == null || String(v).trim() === '' ? null : Number(String(v).replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632)));
+      return r.some(x => x != null) && r.every(x => x == null || isFinite(x)) ? Object.assign({}, c, { num: r }) : c; };
+    cols = cols.map(asNum);
     const numc = cols.filter(c => c.num && c.num.some(x => x != null) && c.type !== 'scale' && c.type !== 'nps');
     const act = numc.find(c => ACT_RX.test(c.name)), plan = numc.find(c => c !== act && PLAN_RX.test(c.name) && !ACT_RX.test(c.name));
     if (!act || !plan) return null;
@@ -271,6 +275,8 @@
       { when: !!(DA.sub && (DA.sub.nu || DA.sub.conf.length)), max: 69, t: 'في الوثيقة صلاحية مفتوحة أو تعارض بين البنود', e: DA.sub ? `${cnt(DA.sub.nu, W_OPEN)} · ${cnt(DA.sub.conf.length, W_CONF)}` : '' },
       { when: !!(DA.sub && DA.sub.gaps.length >= 2), max: 69, t: 'الوثيقة نفسها تذكر فجوات لم تُعالج', e: DA.sub ? DA.sub.gaps.slice(0, 3).map(g => '«' + g.t.slice(0, 60) + '»').join('، ') : '' },
       { when: !!(DA.sub && DA.sub.missing.length >= 3), max: 84, t: 'عناصر أساسية ناقصة في الوثيقة', e: DA.sub ? DA.sub.missing.join('، ') : '' },
+      { when: !!ig && ig.flags.filter(x => x.category === 'inconsistency' && (x.severity || 0) >= 3).length >= 2, max: 69, t: 'أكثر من تناقض في الأرقام', e: '' },
+      { when: !!ig && ig.flags.some(x => x.category === 'inconsistency' && (x.severity || 0) >= 3), max: 84, t: 'تناقض في الأرقام', e: ig ? ig.flags.filter(x => x.category === 'inconsistency' && (x.severity || 0) >= 3).map(x => x.t).join('، ') : '' },
       { when: sevMax >= 5, max: 54, t: 'إشارة تلاعب حرجة من فحص السلامة', e: '' }, { when: sevMax === 4, max: 69, t: 'إشارة تلاعب مرتفعة من فحص السلامة', e: '' }];
     const txt = (DA.paras || []).map(b => b.text).join(' ');
     return build(opt.kind || 'doc', D.name, dims, { caps, flags: ig ? ig.flags : [], compliance: docCompliance(dims), size: DA.words || 0, fp: hash(txt.replace(/\s+/g, ' ').slice(0, 4000)) });
@@ -296,12 +302,13 @@
     let own = ''; try { own = new URL(url).host.toLowerCase(); } catch (e) {} hosts.delete(own);
     const mixed = https ? scripts.concat((w.images || []).map(i => i.src)).filter(s => /^http:/i.test(String(s))).length : 0;
     const forms = Array.isArray(w.forms) ? w.forms : [], insecureForms = forms.filter(fm => /^http:/i.test(String(fm.action || '')) || (!https && fm.password)).length;
-    dims.push(dim('security', 'أمان الترميز', 100 - (url && !https ? 25 : 0) - Math.min(20, 10 * mixed) - Math.min(25, 25 * insecureForms) - Math.min(30, 5 * hosts.size), 1, 'مستوحى من OWASP ASVS (ضوابط النقل والتضمين)',
-      '100 − 25 (بلا HTTPS) − min(20، 10×موارد مختلطة) − 25 (نماذج ترسل بلا تشفير) − min(30، 5×نطاقات سكربت خارجية)',
-      [url ? (https ? 'HTTPS' : 'بلا HTTPS') : 'الرابط غير معروف', `${mixed} مورد مختلط`, `${insecureForms} نموذج غير مشفّر`, `${hosts.size} نطاق سكربت خارجي`], 1));
+    const secC = (w.security || []).find(c => c.id === 'secret'), intC = (w.security || []).find(c => c.id === 'intranet'), leak = !!(secC && secC.status === 'fail'), intr = !!(intC && intC.status === 'warn');
+    dims.push(dim('security', 'أمان الترميز', 100 - (leak ? 60 : 0) - (intr ? 10 : 0) - (url && !https ? 25 : 0) - Math.min(20, 10 * mixed) - Math.min(25, 25 * insecureForms) - Math.min(30, 5 * hosts.size), 1, 'مستوحى من OWASP ASVS (ضوابط النقل والتضمين)',
+      '100 − 60 (مفتاح سري ظاهر) − 10 (روابط داخلية) − 25 (بلا HTTPS) − min(20، 10×موارد مختلطة) − 25 (نماذج ترسل بلا تشفير) − min(30، 5×نطاقات سكربت خارجية)',
+      [leak ? secC.t : 'لا مفاتيح سرية ظاهرة', ...(intr ? [intC.t] : []), url ? (https ? 'HTTPS' : 'بلا HTTPS') : 'الرابط غير معروف', `${mixed} مورد مختلط`, `${insecureForms} نموذج غير مشفّر`, `${hosts.size} نطاق سكربت خارجي`], 1));
     const sevMax = ig ? Math.max(0, ...ig.flags.map(x => x.severity || 0)) : 0;
     const caps = [{ when: base.piiN > 0, max: 69, t: 'الصفحة تكشف معرّفات شخصية', e: '' }, { when: tr.length > 0 && (w.privacy || []).some(c => c.status === 'fail'), max: 69, t: 'متتبعات مع إخفاق فحص خصوصية (موافقة أو سياسة)', e: tr.join('، ') },
-      { when: sevMax >= 5, max: 54, t: 'إشارة تلاعب حرجة', e: '' }];
+      { when: sevMax >= 5, max: 54, t: 'إشارة تلاعب حرجة', e: '' }, { when: leak, max: 54, t: 'مفتاح أو رمز سري ظاهر في مصدر الصفحة', e: secC ? secC.e : '' }];
     const comp = docCompliance(base.dims).filter(r => r.standard !== 'WCAG 2.2');
     comp.unshift(compRow('WCAG 2.2', 'فحوص آلية مشتقة (1.1.1، 1.3.1، 2.4.2، 3.1.1، 4.1.2)', 'إتاحة الصفحة', dims.find(d => d.id === 'wcag')));
     comp.push(compRow('OWASP ASVS', 'V9 الاتصالات، V14 الإعداد', 'أمان النقل والتضمين', dims.find(d => d.id === 'security')));

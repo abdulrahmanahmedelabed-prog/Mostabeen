@@ -308,7 +308,7 @@ async function parseFile(file){ const name=file.relPath||file.webkitRelativePath
   if(ext==='pdf'){ const buf=await readAs(file); const d=await readPdf(new Uint8Array(buf),name); return {type:'doc',doc:d,name}; }
   if(ext==='pptx'){ const buf=await readAs(file); const d=await readPptx(buf,name); return {type:'doc',doc:d,name}; }
   if(['xlsx','xls','ods'].includes(ext)){ await loadLib('xlsx'); const buf=await readAs(file); const wb=XLSX.read(buf,{type:'array'}),sheets={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}).filter(x=>x.some(v=>String(v).trim()!=='')); if(rows.length>=3) sheets[n]=rows; });
-    const names=Object.keys(sheets); if(!names.length) return {type:'other',name,reason:'لا ورقة فيها صف عناوين وصفّا بيانات على الأقل'}; return {type:'table',rows:tableFrom(sheets[names[0]]),sheets,sheet:names[0],name}; }
+    const names=Object.keys(sheets); if(!names.length) return {type:'other',name,reason:'لا ورقة فيها صف عناوين وصفّا بيانات على الأقل'}; const best=bestSheet(sheets); return {type:'table',rows:tableFrom(sheets[best]),sheets,sheet:best,name}; }
   if(file.size>200e6) return {type:'other',name,reason:'الملف أكبر من 200 ميغابايت'};
   const text=await readAs(file,'text');
   if(ext==='html'||ext==='htm'||(!ext&&/^\s*<(!doctype html|html)/i.test(text))) return {type:'html',html:text,name};
@@ -323,6 +323,8 @@ async function readPptx(buf,name){ await loadLib('jszip'); const z=await JSZip.l
     [...x.getElementsByTagName('p:cNvPr')].forEach(n=>{ if(n.parentNode&&n.parentNode.parentNode&&n.parentNode.parentNode.nodeName==='p:pic') images.push({alt:(n.getAttribute('descr')||'').trim(),src:'',page:i+1}); }); }
   return {name,kind:'PowerPoint',blocks,tables:[],images,pages:slides.length,meta:null,bytes:new Uint8Array(buf.slice(0))}; }
 function libError(e){ return e&&e.message==='lib'?'تعذّر تحميل مكتبة القراءة من ملفات التطبيق':e&&e.name==='PasswordException'?'الملف محمي بكلمة مرور':'تعذّرت قراءة الملف. قد يكون تالفاً'; }
+// A workbook opens on its largest sheet (a summary or cover sheet is usually small); the others stay one tap away.
+function bestSheet(sheets){ const ns=Object.keys(sheets); return ns.reduce((a,n)=>sheets[n].length>sheets[a].length?n:a,ns[0]); }
 // One file of a table or document opens in its own view; several files, a folder, an image, a zip or a web page go to the multi-file view.
 async function readFiles(list){ const files=[...list].filter(f=>f&&!/(^|\/)(\.|__MACOSX)/.test(f.relPath||f.webkitRelativePath||f.name)); if(!files.length){ toast('لا ملفات صالحة'); return; }
   const one=files.length===1&&!['zip','html','htm'].includes(extOf(files[0].name))&&!IMG_EXT.includes(extOf(files[0].name));
@@ -507,8 +509,8 @@ function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null,tok
       if(m.op==='rows'){ const b=inbox[m.key]||(inbox[m.key]=[]); for(const r of m.rows) b.push(r); return; }
       if(m.op==='parse'){ let out;
         if(m.kind==='xlsx'){ if(!self.XLSX) (0,eval)(m.src); const wb=XLSX.read(await m.file.arrayBuffer(),{type:'array'}),sheets={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}).filter(x=>x.some(v=>String(v).trim()!=='')); if(rows.length>=3) sheets[n]=rows; });
-          const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const first=tableFrom(sheets[names[0]]), ig=pre(first,m);
-          names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{sheets:names,sheet:names[0],skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+          const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const best=names.reduce((a,n)=>sheets[n].length>sheets[a].length?n:a,names[0]), first=tableFrom(sheets[best]), ig=pre(first,m);
+          names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{sheets:names,sheet:best,skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
         const rows=tableFrom(parseCSV(await m.file.text())), ig=pre(rows,m); sendRows(id,'rows',rows); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
       if(m.op==='call'){ const ok=['integrity.corpus','integrity.table','factor.parallel']; if(!ok.includes(m.fn)) throw new Error('not allowed'); const [a,f]=m.fn.split('.'); post({id,op:'done',res:MB.api[a][f](...m.args)}); return; }
       if(m.op==='doc'){ D=m.doc; D.checks=D.checks||{}; analyzeDoc(); const bi=new Map(D.blocks.map((b,i)=>[b,i]));
@@ -789,6 +791,11 @@ async function readDocxXml(buf,name,why){ let z,x; try{ await loadLib('jszip'); 
 let pdfPortP=null;
 function pdfPort(lib){ return pdfPortP||(pdfPortP=(async()=>{ try{ if(!(window.MB_SRC&&window.MB_SRC.pdfw)) await addScript('vendor/pdf.worker.src.js'); const src=window.MB_SRC&&window.MB_SRC.pdfw; if(!src||typeof Worker==='undefined') return;
   lib.GlobalWorkerOptions.workerPort=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'}))); if(window.MB_SRC) delete window.MB_SRC.pdfw; }catch(e){ console.warn('pdf.js worker unavailable, parsing on the main thread',e); } })()); }
+// Common artefacts of Arabic text layers in PDFs: the lam-alef ligature comes out reversed at the start of a word
+// («األداء» → «الأداء»، «االستقبال» → «الاستقبال»), and the percent sign lands before the number or after its comma.
+function pdfArFix(t){ return String(t)
+  .replace(/(^|[^\p{L}])ا([أإآ])ل/gu,'$1ال$2').replace(/(^|[^\p{L}])اال/gu,'$1الا')
+  .replace(/(\d+(?:[.٫]\d+)?)\s*([،,])\s*%/g,'$1%$2').replace(/(\d+(?:[.٫]\d+)?)\s+\.\s*%/g,'$1%').replace(/(\d)\.%/g,'$1%.').replace(/(^|[^\d.])%\s?(\d+(?:[.٫]\d+)?)(?![\d%])/g,'$1$2%'); }
 async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf'); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc=window.pdfjsWorker?'':new URL(LIB.pdf[0][0],location.href).href; await pdfPort(lib); const pdf=await lib.getDocument({data:buf,isEvalSupported:false}).promise,lines=[];
   // Text of up to 8 pages is requested at once (pdf.js extracts it in its worker); lines are then built page by page in order.
   const N=pdf.numPages,TC=new Array(N+1); let nx=1,got=0;
@@ -798,7 +805,7 @@ async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf')
       if(cur&&Math.abs(y-cur.y)<Math.max(h,cur.h)*.5){ const gap=Math.min(Math.abs(x-(prev.x+prev.w)),Math.abs(prev.x-(x+w))); cur.text+=(gap>.2*h&&!/\s$/.test(cur.text)&&!/^\s/.test(it.str)?' ':'')+it.str; cur.h=Math.max(cur.h,h); }
       else{ cur={text:it.str,y,h,page:p}; lines.push(cur); } prev={x,w}; } }
   const hs=lines.filter(l=>l.text.trim()).map(l=>l.h).sort((a,b)=>a-b),body=hs.length?ST.q(hs,.5):10,blocks=[]; let par=null,last=null;
-  for(const l of lines){ const tx=l.text.replace(/\s+/g,' ').trim(); if(!tx){ continue; }
+  for(const l of lines){ const tx=pdfArFix(l.text.replace(/\s+/g,' ').trim()); if(!tx){ continue; }
     if(l.h>=1.2*body&&tx.length<=90&&!/[.،:؛]$/.test(tx)){ blocks.push({t:'h',level:l.h>=1.6*body?1:2,text:tx,page:l.page}); par=null; last=l; continue; }
     const brk=!par||!last||last.page!==l.page&&/[.!?؟:]$/.test(par.text)||last.page===l.page&&Math.abs(last.y-l.y)>1.7*Math.max(last.h,l.h);
     if(brk){ par={t:'p',text:tx,page:l.page}; blocks.push(par); } else par.text+=(/-$/.test(par.text)?'':' ')+tx; last=l; }

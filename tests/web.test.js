@@ -82,4 +82,10 @@ ok('savedPageSet', W.savedPageSet([fl('a.html'), fl('x.js', 'a_files/x.js'), fl(
   ok('rev2 dom source rendered', good.web.domSource.kind === 'rendered');
   ok('rev2 dom source fetched', W.fromHTML('<html><body><p>x</p></body></html>', 'https://ex.sa/', '').web.domSource.kind === 'source');
   ok('rev2 html not serialised', !('html' in JSON.parse(JSON.stringify(good.web)))); }
+{ // secrets in the page source and links to internal hosts
+  const lk = W.fromHTML('<html lang="ar"><body><p>نص</p><a href="http://intranet.local/admin">لوحة</a><script>var apiKey="sk-test-1234567";</script></body></html>', 'https://ex.sa/', '');
+  ok('secret in inline script fails', st(lk, 'security', 'secret') === 'fail');
+  ok('internal host link warns', st(lk, 'security', 'intranet') === 'warn');
+  const cl = W.fromHTML('<html lang="ar"><body><p>نص</p><a href="https://ex.sa/a">a</a><script>var mode="dark";</script></body></html>', 'https://ex.sa/', '');
+  ok('clean page passes both', st(cl, 'security', 'secret') === 'pass' && st(cl, 'security', 'intranet') === 'pass'); }
 done();

@@ -88,7 +88,7 @@
       const u = res(raw), scheme = u ? u.protocol : (/^([a-z][a-z0-9+.-]*):/i.exec(raw) || [, ''])[1].toLowerCase() + ':';
       const isWeb = u && /^https?:$/.test(u.protocol);
       const internal = isWeb ? (host ? u.hostname.replace(/^www\./, '') === host : false) : (!/^[a-z][a-z0-9+.-]*:/i.test(raw) && !raw.startsWith('//'));
-      links.push({ href: u ? u.href : raw, text, internal: !!internal, scheme, target: attr(a, 'target'), rel: attr(a, 'rel'), raw });
+      links.push({ href: u ? u.href : raw, host: u ? u.host : '', text, internal: !!internal, scheme, target: attr(a, 'target'), rel: attr(a, 'rel'), raw });
     });
 
     /* ---- images, scripts, iframes, stylesheets ---- */
@@ -223,6 +223,15 @@
     security.push(handlers || jsLinks ? C('inline', 'security', `معالجات أحداث مضمَّنة (${handlers})${jsLinks ? ` وروابط javascript: (${jsLinks})` : ''}`, 'warn', `${[...hNames].slice(0, 6).join('، ')}. تمنع تفعيل سياسة أمان محتوى (CSP) صارمة.`) : C('inline', 'security', 'لا معالجات أحداث مضمَّنة', 'pass', 'لا سمات on* ولا روابط javascript:.'));
     const pwTotal = forms.reduce((s, f) => s + f.password, 0) + loosePw, pwHttp = pageProto === 'http:' || forms.some(f => f.password && f.https === false);
     security.push(!pwTotal ? C('pwhttp', 'security', 'حقول كلمة المرور', 'na', 'لا حقول كلمة مرور.') : C('pwhttp', 'security', pwHttp ? 'كلمة مرور تُرسل أو تُعرض عبر HTTP' : 'حقل كلمة المرور عبر HTTPS', pwHttp ? 'fail' : pageProto || forms.every(f => !f.password || f.https != null) ? 'pass' : 'warn', pwHttp ? 'كلمات المرور تنتقل دون تشفير.' : pageProto ? 'الصفحة ووجهة النموذج عبر HTTPS.' : 'الصفحة محفوظة بلا رابط، فلا نعرف بروتوكولها.'));
+
+    // Secrets left in the page source (keys, tokens, passwords) and links to internal hosts that the public cannot reach.
+    const SECRET_RX = /(?:\b(?:api[_-]?key|apikey|secret|access[_-]?token|auth[_-]?token|password|passwd|client[_-]?secret)\b\s*["']?\s*[:=]\s*["'][^"'\s]{6,}["']|\bsk-[A-Za-z0-9_-]{6,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{20,}|\bAIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._-]{16,})/gi;
+    const srcAll = inlineScripts.map(s => s.textContent || '').join('\n') + '\n' + q('[value],[data-key],[data-token]').map(e => attr(e, 'value') || attr(e, 'data-key') || attr(e, 'data-token') || '').join('\n');
+    const secrets = [...new Set((srcAll.match(SECRET_RX) || []).map(x => x.slice(0, 18) + '…'))];
+    security.push(secrets.length ? C('secret', 'security', `${secrets.length} مفتاح أو رمز سري ظاهر في مصدر الصفحة`, 'fail', `مثال: ${secrets.slice(0, 2).join('، ')}. أي زائر يستطيع نسخه؛ ألغِه وأصدر بديلاً واحفظه في الخادم.`, 'OWASP A02/A05') : C('secret', 'security', 'لا مفاتيح أو رموز سرية ظاهرة في المصدر', 'pass', 'فُحصت السكربتات المضمّنة وقيم الحقول.', 'OWASP A05'));
+    const INTERNAL_HOST = /^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|[^/]*\.(?:local|lan|internal|intranet|corp|home)(?::|$)|intranet\b)/i;
+    const intLinks = links.filter(l => /^https?:$/.test(l.scheme) && l.host && INTERNAL_HOST.test(l.host));
+    security.push(intLinks.length ? C('intranet', 'security', `${intLinks.length} رابطاً إلى عنوان داخلي لا يصل إليه الجمهور`, 'warn', `مثال: ${intLinks.slice(0, 2).map(l => l.host).join('، ')}. يكشف أسماء خوادم داخلية ويظهر للزائر رابطاً معطلاً.`, 'OWASP A05') : C('intranet', 'security', 'لا روابط إلى عناوين داخلية', 'pass', '', 'OWASP A05'));
 
     const extLinks = links.filter(l => !l.internal && /^https?:$/.test(l.scheme));
     const nm = name || title || (pageURL ? pageURL.href : 'صفحة ويب');
