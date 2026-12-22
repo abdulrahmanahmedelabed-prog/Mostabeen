@@ -21,6 +21,12 @@ ok('clean text: no conflict', clean.conf.length === 0 && clean.nu === 0 && clean
 ok('clean text scores high', clean.score >= 90);
 const minutes = substance(sents('تم الاتفاق على تحديث دليل الإجراءات خلال ثلاثة أشهر.\nلم يتم تحديد مسؤول عن المتابعة.\nتأخر تقرير المراجعة الداخلية للربع الثاني.'), [], 'محضر.txt');
 ok('stated gaps found', minutes.gaps.length === 2);
+const hr = substance(sents('المادة 1: لا يجوز أن تتجاوز ساعات العمل الإضافي ساعتين يومياً.\nالمادة 2: يجوز للمدير تكليف الموظف بعمل إضافي اثنتي عشرة ساعة يومياً دون موافقة الموظف.\nالمادة 3: للمدير صلاحية تقديرية كاملة في احتساب البدل.\nالمادة 4: تُصرف المكافآت حسب ما تقتضيه المصلحة.\nالمادة 5: يمكن الاستثناء من أحكام هذه اللائحة بقرار من الرئيس.'), [{ text: 'لائحة الدوام' }], 'hr.docx');
+ok('discretion and open exception found', hr.unlim.some(x => x.v === 'صلاحية تقديرية كاملة') && hr.unlim.some(x => x.v === 'يمكن الاستثناء'));
+ok('«as the interest requires» is vague', hr.vague.some(x => /المصلحة/.test(x.v)));
+ok('article word alone is no conflict', hr.conf.every(c => c.on.some(w => w !== 'ماده')));
+const plan = substance(sents('خطة التحول الرقمي 2027\nالهدف: رقمنة الخدمات خلال سنة واحدة.\nالميزانية: غير محددة.\nالمسؤول: لم يتم تحديده بعد.'), [], 'plan.pptx');
+ok('plan detected', plan.plan && !plan.policy); ok('plan gaps stated', plan.gaps.length === 2); ok('plan misses KPIs', plan.missing.includes('مؤشرات قياس الإنجاز'));
 // planned vs actual
 const SC = require('../src/modules/64-scorecard.js');
 const pa = SC.planActual || (SC.SCORE && SC.SCORE.planActual);
@@ -30,7 +36,10 @@ if (pa){
     { name: 'المبلغ المعتمد', num: [500000, 60000, 80000, 30000] }, { name: 'المبلغ المصروف', num: [498000, 12000, 131000, 58000] }];
   const v = pa(cols, 4);
   ok('plan/actual columns', v && v.plan === 'المبلغ المعتمد' && v.actual === 'المبلغ المصروف');
-  ok('3 rows off plan, worst first', v.rows.length === 3 && v.rows[0].label === 'سفر');
+  ok('budget kind', v.kind === 'budget'); ok('3 rows off plan, worst first', v.rows.length === 3 && v.rows[0].label === 'سفر' && v.rows[0].bad);
+  const kp = pa([{ name: 'المؤشر', raw: ['المستفيدون', 'الدورات', 'زمن الإنجاز'], num: [null, null, null] }, { name: 'المستهدف', num: [1000, 20, 5] }, { name: 'المحقق', num: [1450, 9, 9] }], 3);
+  ok('target kind', kp.kind === 'target'); ok('beating a target is good', kp.good.length === 1 && kp.good[0].label === 'المستفيدون');
+  ok('short of target and slower time are bad', kp.rows.length === 2 && kp.rows.every(r => r.bad));
   ok('within 10% ignored', !v.rows.some(x => x.label === 'رواتب'));
   ok('no pair → null', pa([{ name: 'العمر', num: [30, 40] }], 2) === null);
 }

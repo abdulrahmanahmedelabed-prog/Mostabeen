@@ -76,16 +76,26 @@
   // Finds a planned/approved column and an actual/spent column and compares them row by row.
   const PLAN_RX = /(?:معتمد|المعتمد|مخطط|المخطط|الموازنة|الميزانية|المستهدف|مستهدف|التقديري|المقدر|المقدّر|budget|planned|plan|target|approved|estimate)/i;
   const ACT_RX = /(?:فعلي|الفعلي|مصروف|المصروف|المنصرف|المنفذ|المنفّذ|المحقق|المحقّق|المستهلك|المتحقق|actual|spent|achieved|expenditure)/i;
+  // Two kinds: a budget (approved vs spent: overspending is bad, underspending is worth a question)
+  // and targets (target vs achieved: falling short is bad, beating it is good; for time, cost, complaints… lower is better).
+  const BUDGET_RX = /(?:معتمد|المعتمد|الموازنة|الميزانية|التقديري|المقدر|المقدّر|budget|approved|estimate)/i, SPENT_RX = /(?:مصروف|المصروف|المنصرف|المستهلك|spent|expenditure)/i;
+  const LOWER_RX = /(?:زمن|مدة|المدة|تكلفة|كلفة|التكلفة|شكاو|أخطاء|اخطاء|حوادث|تأخير|تأخر|غياب|انتظار|يوم|أيام|ساعة|time|duration|cost|complaint|error|incident|delay|days|hours)/i;
   function planActual(cols, n){
     const numc = cols.filter(c => c.num && c.num.some(x => x != null) && c.type !== 'scale' && c.type !== 'nps');
     const act = numc.find(c => ACT_RX.test(c.name)), plan = numc.find(c => c !== act && PLAN_RX.test(c.name) && !ACT_RX.test(c.name));
     if (!act || !plan) return null;
-    const lab = cols.find(c => !c.num || c.num.every(x => x == null)) || null, rows = []; let k = 0;
+    const budget = SPENT_RX.test(act.name) || BUDGET_RX.test(plan.name);
+    const lab = cols.find(c => !c.num || c.num.every(x => x == null)) || null, rows = [], good = []; let k = 0;
     for (let i = 0; i < n; i++){ const p = plan.num[i], a = act.num[i]; if (p == null || a == null || !p) continue; k++; const ratio = a / p;
-      if (Math.abs(ratio - 1) > .10) rows.push({ i, ratio, label: lab ? String((lab.raw || [])[i] || 'صف ' + (i + 1)) : 'صف ' + (i + 1) }); }
+      const label = lab ? String((lab.raw || [])[i] || 'صف ' + (i + 1)) : 'صف ' + (i + 1), dev = Math.abs(100 * (ratio - 1)), pcx = Math.round(dev);
+      if (Math.abs(ratio - 1) <= .10) continue;
+      if (budget){ rows.push({ i, ratio, label, bad: ratio > 1, t: ratio > 1 ? `«${label}» تجاوز المعتمد بنسبة ${pcx}%` : `«${label}» صُرف منه ${Math.round(100 * ratio)}% فقط من المعتمد` }); continue; }
+      const lower = LOWER_RX.test(label), worse = lower ? ratio > 1 : ratio < 1;
+      if (worse) rows.push({ i, ratio, label, bad: true, t: lower ? `«${label}» أسوأ من المستهدف بنسبة ${pcx}% (الأقل أفضل)` : `«${label}» دون المستهدف: تحقق ${Math.round(100 * ratio)}%` });
+      else good.push({ i, ratio, label, t: `«${label}» تجاوز المستهدف: تحقق ${Math.round(100 * ratio)}%${lower ? ' (الأقل أفضل)' : ''}` }); }
     if (!k) return null;
     rows.sort((x, y) => Math.abs(y.ratio - 1) - Math.abs(x.ratio - 1));
-    return { plan: plan.name, actual: act.name, n: k, rows, score: Math.max(0, 100 - rows.reduce((t, r) => t + Math.min(25, 50 * Math.abs(r.ratio - 1)), 0)) };
+    return { kind: budget ? 'budget' : 'target', plan: plan.name, actual: act.name, n: k, rows, good, score: Math.max(0, 100 - rows.reduce((t, r) => t + Math.min(25, 50 * Math.abs(r.ratio - 1) * (r.bad ? 1 : .5)), 0)) };
   }
   function table(snap){
     const S = snap.S || {}, A = snap.A || {}, n = S.n || 0, cols = S.cols || [], q = A.q || {}, cp = A.comp || {}, checks = S.checks || {};
@@ -122,9 +132,9 @@
       [rel ? `ألفا = ${fx(rel.alpha, 3)} على ${rel.k} بنود و${rel.n} استجابة` : 'لا توجد بنود مقياس كافية', weakItems.length ? `بنود ضعيفة الارتباط: ${weakItems.map(r => r.name).join('، ')}` : '', rel && rel.alpha > .95 ? 'ألفا أعلى من 0.95 قد تعني بنوداً مكررة المعنى' : '']));
     // planned vs actual (budgets, targets, schedules): only when both columns exist
     const VA = planActual(cols, n);
-    if (VA) dims.push(dim('variance', 'الالتزام بالمخطط', VA.score, 1.5, 'COSO (أنشطة الرقابة والمتابعة) · ISO 21500 (ضبط التكلفة والأداء)',
-      'الدرجة = 100 − Σ min(25، 50×|الفعلي ÷ المخطط − 1|) للصفوف التي يتجاوز انحرافها 10%',
-      [`مقارنة «${VA.actual}» بـ «${VA.plan}» في ${VA.n} صف`, ...VA.rows.slice(0, 6).map(r => `«${r.label}»: ${fx(100 * r.ratio, 0)}% من المخطط (${r.ratio > 1 ? 'تجاوز' : 'دون المخطط'} ${fx(Math.abs(100 * (r.ratio - 1)), 0)}%)`), VA.rows.length ? '' : 'كل الصفوف ضمن ±10%'], 1));
+    if (VA) dims.push(dim('variance', VA.kind === 'budget' ? 'الالتزام بالموازنة' : 'تحقيق المستهدفات', VA.score, 1.5, 'COSO (أنشطة الرقابة والمتابعة) · ISO 21500 (ضبط التكلفة والأداء)',
+      VA.kind === 'budget' ? 'الدرجة = 100 − Σ min(25، 50×|المصروف ÷ المعتمد − 1|) للصفوف التي يتجاوز انحرافها 10% (نصف الخصم لما صُرف دون المعتمد)' : 'الدرجة = 100 − Σ min(25، 50×|المحقق ÷ المستهدف − 1|) للمؤشرات الأسوأ من مستهدفها بأكثر من 10%',
+      [`مقارنة «${VA.actual}» بـ «${VA.plan}» في ${VA.n} صف`, ...VA.rows.slice(0, 6).map(r => r.t), ...VA.good.slice(0, 3).map(r => r.t), VA.rows.length ? '' : 'لا انحراف سلبي يتجاوز 10%'], 1));
     // power
     const m = survey ? moe(n, S.pop) : null, MP = [[3, 100], [5, 85], [7, 70], [10, 50], [15, 25], [20, 0]];
     if (survey) dims.push(dim('power', 'القوة الإحصائية', m == null ? null : pw(100 * m, MP), 1, 'ISO 20252 · AAPOR (هامش الخطأ)',
@@ -136,7 +146,7 @@
       'الدرجة = 40 (نوع العينة مؤكد احتمالياً) + 30 (الإفصاح عن الأسئلة والطريقة مؤكد) + 30 (أوزان ترجيح مطبّقة أو عينة احتمالية)',
       [checks.prob ? 'العينة احتمالية مؤكدة' : 'نوع العينة غير مؤكد', checks.disclose ? 'الإفصاح المنهجي مؤكد' : 'الإفصاح المنهجي غير مؤكد', weighted ? 'أوزان ترجيح مطبّقة' : 'لا أوزان ترجيح']));
     // privacy
-    const pii = cp.pii || [], tp = cp.tp || [], kan = cp.kan, kR = kan && n ? kan.risk / n : 0, small = cp.small || [];
+    const pii = cp.pii || [], tp = cp.tp || [], kan = cp.kan, kR = survey && kan && n ? kan.risk / n : 0, small = cp.small || [];
     dims.push(dim('privacy', 'الخصوصية', 100 - (pii.length ? 60 : 0) - (tp.length ? 15 : 0) - Math.min(25, 100 * kR) - Math.min(10, small.length), 1.5, 'ISO/IEC 29100 · ISO/IEC 20889 (إخفاء الهوية، k)',
       'الدرجة = 100 − 60 (أعمدة معرّفات مباشرة) − 15 (معرّفات داخل النصوص) − min(25، 100×نسبة السجلات في مجموعات k<5) − min(10، عدد الخلايا الصغيرة)',
       [pii.length ? `أعمدة معرّفات مباشرة: ${pii.map(p => p.name).join('، ')}` : 'لا أعمدة معرّفات مباشرة', tp.length ? `${tp.length} عمود نصي يحتوي بريداً أو رقماً` : '', kan ? `${kan.risk} سجل (${pcs(kR)}) في مجموعات أقل من 5، أصغرها ${kan.min}` : 'المعرّفات شبه المباشرة غير محددة', small.length ? `${small.length} خلية صغيرة (<5)` : ''], 2));
@@ -148,8 +158,8 @@
     const sevMax = ig ? Math.max(0, ...ig.flags.map(x => x.severity || 0)) : 0;
     const caps = [
       { when: pii.length > 0, max: 69, t: 'الملف يحتوي أعمدة معرّفات شخصية مباشرة', e: pii.map(p => p.name).join('، ') },
-      { when: kR > .1, max: 69, t: 'أكثر من 10% من السجلات قابلة لإعادة التعرّف (k<5)', e: pcs(kR) },
-      { when: !!(VA && VA.rows.some(r => Math.abs(r.ratio - 1) >= .5)), max: 69, t: 'انحراف عن المخطط بنسبة 50% أو أكثر', e: VA ? VA.rows.filter(r => Math.abs(r.ratio - 1) >= .5).map(r => r.label).join('، ') : '' },
+      { when: survey && kR > .1, max: 69, t: 'أكثر من 10% من السجلات قابلة لإعادة التعرّف (k<5)', e: pcs(kR) },
+      { when: !!(VA && VA.rows.some(r => r.bad && Math.abs(r.ratio - 1) >= .5)), max: 69, t: 'انحراف سلبي عن المخطط بنسبة 50% أو أكثر', e: VA ? VA.rows.filter(r => r.bad && Math.abs(r.ratio - 1) >= .5).map(r => r.label).join('، ') : '' },
       { when: survey && n > 0 && n < 30, max: 54, t: 'حجم العينة أقل من 30', e: `n = ${n}` },
       { when: sevMax >= 5, max: 54, t: 'إشارة تلاعب حرجة من فحص السلامة', e: '' },
       { when: sevMax === 4, max: 69, t: 'إشارة تلاعب مرتفعة من فحص السلامة', e: '' }];
@@ -157,10 +167,10 @@
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: الاكتمال', 'اكتمال البيانات', D_('completeness')),
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: الاتساق والدقة', 'اتساق القيم وعدم تكرارها', { score: Math.min(D_('consistency').score ?? 100, D_('uniqueness').score ?? 100) }),
       compRow('ISO/IEC 25012', 'خصائص جودة البيانات: المصداقية', 'مصداقية الاستجابات', D_('credibility')),
-      ...(VA ? [compRow('COSO', 'أنشطة الرقابة والمتابعة', 'الصرف والتنفيذ ضمن المخطط', D_('variance'))] : []),
+      ...(VA ? [compRow('COSO', 'أنشطة الرقابة والمتابعة', VA.kind === 'budget' ? 'الصرف ضمن الموازنة المعتمدة' : 'تحقيق المؤشرات لمستهدفاتها', D_('variance'))] : []),
       ...(survey ? [compRow('ISO 20252:2019', 'التحقق من البيانات وتوثيق العينة والترجيح', 'الإفصاح عن العينة والترجيح', D_('disclosure')),
       compRow('مبادرة الشفافية (AAPOR)', 'عناصر الإفصاح المعياري', 'نشر الطريقة وهامش الخطأ', D_('power'), checks.disclose ? '' : 'الإفصاح غير مؤكد.')] : []),
-      compRow('ISO/IEC 20889', 'تقنيات إخفاء الهوية بمعيار k', 'خطر إعادة التعرّف', kan ? { score: 100 - Math.min(100, 300 * kR) } : null),
+      ...(survey ? [compRow('ISO/IEC 20889', 'تقنيات إخفاء الهوية بمعيار k', 'خطر إعادة التعرّف', kan ? { score: 100 - Math.min(100, 300 * kR) } : null)] : []),
       compRow('ISO/IEC 29100', 'مبادئ الخصوصية: تقليل البيانات', 'غياب المعرّفات المباشرة', { score: pii.length ? 0 : tp.length ? 60 : 100 })];
     const fp = hash(cols.map(c => c.name).join('|') + '#' + n + '#' + cols.map(c => (c.raw || [])[0]).join('|'));
     return build('table', S.title || S.name, dims, { caps, gaps, flags: ig ? ig.flags : [], compliance, size: n, fp });
@@ -170,7 +180,7 @@
   const CITE = /(?:المصدر|المصادر|المراجع|مرجع|وفقاً ل|وفقا ل|بحسب تقرير|حسب تقرير|according to|source:|\[\d+\]|et al\.|doi:|\(\s*[\p{L}]+[،,]?\s*\d{4}\s*\))/giu;
   const LABEL = /(تاريخ\s*(?:الإصدار|المراجعة|النفاذ|التحديث|الاعتماد)|الإصدار\s*(?:رقم\s*)?\d|النسخة\s*\d|version\s*\d|issue date|review date|revised|last updated)/i;
   function years(dates){ const ys = []; (dates || []).forEach(x => { const v = String(x.v || x); let m = v.match(/(?<!\d)(19|20)\d{2}(?!\d)/); if (m) ys.push(+m[0]); else if ((m = v.match(/(?<!\d)1[34]\d{2}(?=\s?هـ)/))) ys.push(Math.round(+m[0] * .970229 + 621.5643)); else if ((m = v.match(/\d{1,2}[-/]\d{1,2}[-/](\d{2})$/))) ys.push(2000 + +m[1]); }); return ys; }
-  function numberingGaps(blocks){ let prev = null, gaps = 0; (blocks || []).forEach(b => { const m = String(b.text || '').match(/^\s*(\d{1,3})\s*[.)\-–]\s+/); if (!m) return; const k = +m[1]; if (prev != null && k > prev + 1) gaps++; prev = k; }); return gaps; }
+  function numberingGaps(blocks){ let prev = null, gaps = 0; (blocks || []).forEach(b => { const t = String(b.text || '').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632), m = t.match(/^\s*(\d{1,3})\s*[.)\-–]\s+/) || t.match(/^\s*(?:ال)?(?:مادة|بند|فقرة)\s*\(?(\d{1,3})\)?\s*[:.\-–)]/); if (!m) return; const k = +m[1]; if (prev != null && k > prev + 1) gaps++; prev = k; }); return gaps; }
   function levelSkips(heads){ let prev = 0, k = 0; (heads || []).forEach(h => { const l = h.level || 1; if (prev && l > prev + 1) k++; prev = l; }); return k; }
   const nfact = (DA, k) => ((DA.facts || {})[k] || []).reduce((a, y) => a + (y.n || 1), 0);
 
@@ -200,7 +210,8 @@
     const numCells = (D.tables || []).reduce((a, t) => a + (t.rows || []).flat().filter(c => /^\s*[\d.,%٪-]+\s*$/.test(String(c || ''))).length, 0);
     const figs = nfact(DA, 'نسب مئوية') + nfact(DA, 'مبالغ مالية') + numCells / 5, dates = nfact(DA, 'تواريخ');
     const ev = 40 * Math.min(1, figs / Math.max(1, words / 400)) + 25 * (dates > 0) + 35 * Math.min(1, cites / Math.max(1, words / 1500));
-    dims.push(dim('evidence', 'دعم الادعاءات بالأدلة', words ? ev : null, 1, 'ISO 24495-1 (المحتوى الموثوق) · ممارسة التوثيق العلمي',
+    // policies, regulations and procedures state rules, not claims: citing sources is not expected of them
+    if (!(DA.sub && DA.sub.policy)) dims.push(dim('evidence', 'دعم الادعاءات بالأدلة', words ? ev : null, 1, 'ISO 24495-1 (المحتوى الموثوق) · ممارسة التوثيق العلمي',
       '40×min(1، الأرقام ÷ (الكلمات/400)) + 25 (وجود تواريخ) + 35×min(1، الإحالات ÷ (الكلمات/1500))',
       [`${fx(figs, 0)} رقم أو نسبة أو مبلغ`, `${dates} تاريخ`, `${cites} إحالة إلى مصدر`, 'وجود المصدر لا يعني صحته']));
     // currency
@@ -258,6 +269,8 @@
     const caps = [{ when: piiN > 0, max: 69, t: 'المستند يحتوي معرّفات شخصية مباشرة', e: `${piiN} معرّف` },
       { when: !!DA.scanned, max: 54, t: 'المستند مصوّر بلا طبقة نصية فتحليله ناقص', e: '' },
       { when: !!(DA.sub && (DA.sub.nu || DA.sub.conf.length)), max: 69, t: 'في الوثيقة صلاحية مفتوحة أو تعارض بين البنود', e: DA.sub ? `${cnt(DA.sub.nu, W_OPEN)} · ${cnt(DA.sub.conf.length, W_CONF)}` : '' },
+      { when: !!(DA.sub && DA.sub.gaps.length >= 2), max: 69, t: 'الوثيقة نفسها تذكر فجوات لم تُعالج', e: DA.sub ? DA.sub.gaps.slice(0, 3).map(g => '«' + g.t.slice(0, 60) + '»').join('، ') : '' },
+      { when: !!(DA.sub && DA.sub.missing.length >= 3), max: 84, t: 'عناصر أساسية ناقصة في الوثيقة', e: DA.sub ? DA.sub.missing.join('، ') : '' },
       { when: sevMax >= 5, max: 54, t: 'إشارة تلاعب حرجة من فحص السلامة', e: '' }, { when: sevMax === 4, max: 69, t: 'إشارة تلاعب مرتفعة من فحص السلامة', e: '' }];
     const txt = (DA.paras || []).map(b => b.text).join(' ');
     return build(opt.kind || 'doc', D.name, dims, { caps, flags: ig ? ig.flags : [], compliance: docCompliance(dims), size: DA.words || 0, fp: hash(txt.replace(/\s+/g, ' ').slice(0, 4000)) });

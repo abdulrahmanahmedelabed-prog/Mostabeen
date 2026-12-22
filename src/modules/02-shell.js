@@ -248,6 +248,20 @@
     if (md !== 'corpus' || !S.corpus) return ''; const c = composition(S.corpus.items); if (!c.parts.length) return '';
     return `<p class="sh-basis" id="shell-basis"><span>الدرجة مبنية على:</span>${c.parts.map((p, i) => `<button type="button" class="sh-link" id="shell-basis-${p.type}" data-shell-files="${p.type}">${E(p.label)}</button>${i < c.parts.length - 1 ? '<span aria-hidden="true">،</span>' : ''}`).join('')}${c.skipped ? `<span class="sh-note">(و${E(countAr(c.skipped, F_FILE))} لم يُحلَّل)</span>` : ''}</p>`;
   }
+  // Numbers that contradict each other (totals, percentages, the same quantity twice) are shown up front: they undermine the whole file.
+  function incHTML(flags){ const inc = (flags || []).filter(x => x.category === 'inconsistency' && (x.severity || 0) >= 3).slice(0, 3); if (!inc.length) return '';
+    return `<div class="sh-inc" role="note"><p><span class="sh-tag bad">${ico('bad')}تناقض في الأرقام</span></p><ul class="sh-list">${inc.map(x => `<li>${ico('warn')}<span><b>${E(x.t)}</b>${x.measured || x.e ? `<br><small>${E(String(x.measured || String(x.e).replace(/^المقيس: /, "").split(". العتبة")[0]).slice(0, 220))}</small>` : ''}</span></li>`).join('')}</ul></div>`; }
+  // What respondents said (tables only): the headline answers, before data-quality notes.
+  function saidHTML(md){ if (md !== 'table' || typeof A === 'undefined' || !A || typeof S === 'undefined' || !S.n) return '';
+    const sc = (A.scales || []).map(c => { const xs = (c.num || []).filter(x => x != null); return xs.length >= 5 ? { name: c.name, m: xs.reduce((a, b) => a + b, 0) / xs.length, hi: c.hi || 5 } : null; }).filter(Boolean).sort((a, b) => b.m - a.m);
+    const rows = []; const f1 = x => (Math.round(x * 10) / 10).toFixed(1);
+    if (A.nps && isFinite(A.nps.score)){ const v = Math.round(A.nps.score); rows.push(`<li>${ico(v > 0 ? 'ok' : v < 0 ? 'bad' : 'warn')}<span><b>استعداد الناس للتوصية: ${v > 0 ? '+' : ''}${v}</b><br><small>${v > 0 ? 'المروّجون أكثر من المنتقدين' : v < 0 ? 'المنتقدون أكثر من المروّجين' : 'المروّجون والمنتقدون متساوون'} (من −100 إلى +100)</small></span></li>`); }
+    if (sc.length >= 2){ const t = sc[0], b = sc[sc.length - 1];
+      rows.push(`<li>${ico('ok')}<span><b>الأعلى: «${E(t.name)}»</b><br><small>المتوسط ${f1(t.m)} من ${t.hi}</small></span></li>`);
+      rows.push(`<li>${ico(b.m / b.hi < .5 ? 'bad' : 'warn')}<span><b>الأدنى: «${E(b.name)}»</b><br><small>المتوسط ${f1(b.m)} من ${b.hi}</small></span></li>`); }
+    return rows.length ? `<div class="sh-card sh-said"><div class="sh-h">${ico('result')}<h2>ماذا قال المجيبون</h2></div><ul class="sh-list">${rows.join('')}</ul></div>` : ''; }
+  function piiHTML(md){ const cp = md === 'table' && typeof A !== 'undefined' && A && A.comp; const pii = cp && cp.pii || []; if (!pii.length) return '';
+    return `<p><span class="sh-tag bad">${ico('bad')}بيانات شخصية: ${E(pii.map(x => x.name).slice(0, 4).join('، '))}</span></p><p class="sh-note">احذف هذه الأعمدة قبل مشاركة الملف أو التقرير.</p>`; }
   function dupHTML(md, dups, dupTab){
     if (md === 'corpus'){
       const d = S.corpus && S.corpus.dup, ov = MB.api.overview, G = d && ov && ov.dupGroups ? safe(() => ov.dupGroups(d)) || [] : [];
@@ -287,13 +301,14 @@
       <div><h2 tabindex="-1" id="shell-result-h">${g ? 'التقدير العام' : 'النتيجة'}</h2>${L ? `<p><span class="sh-tag ${L.c}">${ico(L.i)}${E(g.label || L.w)}</span></p>` : ''}
       <p>${g ? E(String(g.text || '').replace(/^[^:]{1,12}:\s*/, '')) : 'لا يتوفر تقدير عام في هذه النسخة؛ نعرض أبرز ما وجده التحليل.'}</p></div></div>
       <p class="sh-note">${nameHTML()}</p>${basisHTML(md)}${tipBtn('grade')}${tipBox('grade')}
-      ${dupHTML(md, dups, dupTab)}
+      ${piiHTML(md)}${incHTML(m.flags)}${dupHTML(md, dups, dupTab)}
       <div class="sh-sub"><button type="button" class="sh-btn primary" id="shell-report">${ico('download')}التقرير (للطباعة PDF)</button>${MB.api.overview ? `<button type="button" class="sh-btn" id="shell-rep-docx">${ico('download')}التقرير بصيغة Word</button>` : ''}${aiTab ? `<button type="button" class="sh-btn" id="shell-ask" data-shell-tab="${aiTab}">${ico('ask')}اسأل عن النتائج</button>` : ''}</div>
       <p class="sh-note">نسخة الطباعة تُفتح في المتصفح، ومنها «طباعة ← حفظ PDF». نسخة Word قابلة للتعديل.</p></div>`;
     const card = (cls, ic, t, tip, body) => `<div class="sh-card ${cls}"><div class="sh-h">${ico(ic)}<h2>${t}</h2></div>${body}${tipBtn(tip)}${tipBox(tip)}</div>`;
     return `${flow(2)}${isSample() ? `<p class="sh-sample" role="note">هذه نتيجة ${md === 'corpus' ? 'ملفات تجريبية' : md === 'doc' ? 'مستند تجريبي' : 'بيانات تجريبية مولّدة آلياً'} للتوضيح فقط. اختر ملفاتك من الرئيسية لتحليلها.</p>` : ''}
       <div class="sh-res"><div class="sh-side">${gradeCard}</div><div class="sh-cards">
-      ${md === 'doc' && typeof D !== 'undefined' && D && /نص ضوئي/.test(D.kind || '') ? card('sh-ocr', 'report', 'النص المقروء من الصورة', 'ocrtext', `<p class="sh-ocrtext" dir="auto" style="white-space:pre-wrap;max-height:16em;overflow:auto">${E((D.blocks || []).map(b => b.text).join('\n\n').slice(0, 4000))}</p>`) : ''}
+      ${md === 'doc' && typeof D !== 'undefined' && D && /نص ضوئي/.test(D.kind || '') ? card('sh-ocr', 'report', (/PDF/.test(D.kind || '') ? 'النص المقروء ضوئياً من PDF' : 'النص المقروء من الصورة'), 'ocrtext', `<p class="sh-ocrtext" dir="auto" style="white-space:pre-wrap;max-height:16em;overflow:auto">${E((D.blocks || []).map(b => b.text).join('\n\n').slice(0, 4000))}</p>`) : ''}
+      ${saidHTML(md)}
       ${card('sh-st', 'star', 'أبرز نقاط القوة', 'strengths', items(m.strengths, 'st', 3, 'لم يُرصد ما يبلغ مستوى القوة.'))}
       ${card('sh-pb', 'warn', 'أهم المشكلات', 'problems', items(m.weaknesses, 'pb', 3, 'لم تُرصد مشكلات بارزة. هذا لا يثبت خلوّ الملف منها.'))}
       ${card('sh-ac', 'todo', 'ماذا تفعل الآن', 'actions', items(m.plan, 'ac', 3, 'لا خطوات مقترحة.'))}

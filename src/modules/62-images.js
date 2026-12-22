@@ -438,7 +438,9 @@
       catch (e) { got.push({ page: p, text: '', confidence: null, words: 0, error: true }); }
       Dd.prog = `التعرّف الضوئي: ${++done} من ${N} صفحة…`; setProg('imagedoc-prog', Dd.prog); busy(Dd.prog); } }));
     got.sort((a, b) => a.page - b.page).forEach(x => Dd.pages.push(x));
-    Dd.running = false; Dd.prog = Dd.cancel ? `أُوقف بعد ${Dd.pages.length} صفحة.` : ''; rerender(); }
+    Dd.running = false; Dd.prog = Dd.cancel ? `أُوقف بعد ${Dd.pages.length} صفحة.` : '';
+    if (Dd.autoLoad && !Dd.cancel && Dd.pages.some(p => (p.words || 0) > 0)){ Dd.autoLoad = false; const nd = ocrDoc(Dd.pages.map(p => p.text), d); nd.pdf = d.pdf; nd.bytes = d.bytes; nd.ocrConfidence = mean(Dd.pages.map(p => p.confidence).filter(x => x != null)); const keep = Dd.pages; loadDoc(nd); Dd.doc = nd; Dd.pages = keep; toast('قُرئ نص PDF ضوئياً وحُلّل'); return; }
+    rerender(); }
   async function runDocImages(){ const d = docOf(); if (!d || !d.bytes || Dd.running) return; Dd.running = true; Dd.cancel = false; Dd.list = []; Dd.err = ''; rerender();
     try { await MB.lib('jszip'); const z = await JSZip.loadAsync(d.bytes), files = Object.keys(z.files).filter(n => /^(word|ppt|xl)\/media\/[^/]+$/i.test(n) && !/\.(emf|wmf)$/i.test(n)).sort();
       const alts = (d.images || []).map(im => ({ alt: im.alt || '', key: im.src && im.src.startsWith('data:') ? im.src.length : null, src: im.src || '' }));
@@ -455,7 +457,9 @@
     return false; }
   const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   addModule({ id: 'imagedoc', label: 'الصور والنص الضوئي', mode: 'doc', after: 'dstruct',
-    onAnalyzeDoc(){ const d = docOf(); if (d !== Dd.doc){ Dd = { ...Dd, doc: d, list: [], sel: -1, pages: d && d.kind === 'PDF (نص ضوئي)' ? Dd.pages : null, auto: false, err: '', prog: '', cancel: true, running: false }; } },
+    onAnalyzeDoc(){ const d = docOf(); if (d !== Dd.doc){ Dd = { ...Dd, doc: d, list: [], sel: -1, pages: d && d.kind === 'PDF (نص ضوئي)' ? Dd.pages : null, auto: false, err: '', prog: '', cancel: true, running: false }; }
+      // scanned or garbled PDF: read it optically straight away (up to 40 pages), then analyse the text that was read
+      if (d && d.pdf && typeof DA !== 'undefined' && DA && DA.scanned && !Dd.auto && !Dd.pages && d.pdf.numPages <= 40){ Dd.auto = true; Dd.autoLoad = true; setTimeout(runPdfOcr, 50); } },
     render(){ const d = docOf(); if (!d) return '<div class="sheet"><p class="muted">لا مستند.</p></div>';
       const isPdf = !!d.pdf, scanned = typeof DA !== 'undefined' && DA && DA.scanned, media = d.bytes && /Word|PowerPoint/.test(d.kind);
       if (isPdf && scanned && !Dd.auto && !Dd.pages){ Dd.auto = true; setTimeout(runPdfOcr, 50); }

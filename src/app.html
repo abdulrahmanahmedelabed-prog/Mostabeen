@@ -722,10 +722,11 @@ function insights(){ const st=[],wk=[],df=[],ac=[],cn=[],q=A.q,sc=A.scales,add=(
   if(sc.length>=5&&q.straight/S.n>=.03) add(df,'استجابات نمطية اختارت الخيار نفسه لكل البنود',`${q.straight} استجابة (${pc(q.straight/S.n)})`);
   if(q.speed&&q.speed.n) add(df,'إجابات متعجّلة قد لا تعكس قراءة الأسئلة',`${q.speed.n} استجابة أقل من ثلث وسيط المدة (${f(q.speed.cut,0)})`);
   const VA=typeof MB!=='undefined'&&MB.api&&MB.api.score&&MB.api.score.planActual?MB.api.score.planActual(S.cols||[],S.n):null;
-  if(VA){ VA.rows.slice(0,5).forEach(r=>add(r.ratio>1?df:wk,`«${r.label}» ${r.ratio>1?'تجاوز':'دون'} المخطط بنسبة ${f(Math.abs(100*(r.ratio-1)),0)}%`,`${f(100*r.ratio,0)}% من «${VA.plan}»`));
-    if(VA.rows.some(r=>r.ratio>1)) add(ac,'اطلب تبريراً موثقاً لكل تجاوز واعتمده من الجهة المختصة',VA.rows.filter(r=>r.ratio>1).map(r=>'«'+r.label+'»').join('، '));
-    if(VA.rows.some(r=>r.ratio<.9)) add(ac,'راجع البنود المنفذة دون المخطط: تأخر في التنفيذ أم تقدير مبالغ فيه؟',VA.rows.filter(r=>r.ratio<.9).map(r=>'«'+r.label+'»').join('، '));
-    if(!VA.rows.length) add(st,'التنفيذ ضمن المخطط',`كل الصفوف ضمن ±10% (${VA.n} صف)`); }
+  if(VA){ VA.rows.slice(0,5).forEach(r=>add(r.bad?df:wk,r.t,`${f(100*r.ratio,0)}% من «${VA.plan}»`)); VA.good.slice(0,3).forEach(r=>add(st,r.t,`مقارنة «${VA.actual}» بـ «${VA.plan}»`));
+    if(VA.kind==='budget'){ if(VA.rows.some(r=>r.ratio>1)) add(ac,'اطلب تبريراً موثقاً لكل تجاوز للمعتمد واعتمده من الجهة المختصة',VA.rows.filter(r=>r.ratio>1).map(r=>'«'+r.label+'»').join('، '));
+      if(VA.rows.some(r=>r.ratio<.9)) add(ac,'راجع البنود المصروفة دون المعتمد: تأخر في التنفيذ أم تقدير مبالغ فيه؟',VA.rows.filter(r=>r.ratio<.9).map(r=>'«'+r.label+'»').join('، ')); }
+    else if(VA.rows.length) add(ac,'ضع خطة معالجة لكل مؤشر أسوأ من مستهدفه: السبب والمسؤول والموعد',VA.rows.map(r=>'«'+r.label+'»').join('، '));
+    if(!VA.rows.length) add(st,VA.kind==='budget'?'الصرف ضمن الموازنة':'المؤشرات تحقق مستهدفاتها',`لا انحراف سلبي يتجاوز 10% (${VA.n} صف)`); }
   const cp=A.comp; if(cp.pii.length) add(df,'الملف يحتوي أعمدة بيانات شخصية مباشرة',cp.pii.map(p=>`${p.name} (${p.kind})`).join('، '));
   if(SV&&cp.kan&&cp.kan.risk/S.n>.1) add(df,'خطر إعادة التعرّف على الأفراد مرتفع',`${cp.kan.risk} سجل (${pc(cp.kan.risk/S.n)}) في مجموعات أقل من 5، منها ${cp.kan.uniq} فريد`);
   if(SV&&!S.checks.prob) add(df,'لم يُؤكَّد أن العينة احتمالية، فلا تُعمَّم النتائج على المجتمع',"البند «العينة احتمالية» في قائمة الامتثال غير مؤكَّد");
@@ -849,7 +850,9 @@ function analyzeDoc(){ const where=b=>b.page?'ص '+b.page:'فقرة '+b.i, paras
   const pii={}; for(const k in RX){ const r=collect(RX[k],m=>piiOk(k,m)); if(r.length) pii[k]=r; }
   const marks=collect(/(?<![\p{L}\p{M}])(?:سري للغاية|سرّي|سري|خاص وسري|للاستخدام الداخلي|confidential|restricted|internal use only)(?![\p{L}\p{M}])/giu);
   const dupP=paras.length-new Set(paras.filter(b=>b.text.length>40).map(b=>AR_NORM(b.text))).size-paras.filter(b=>b.text.length<=40).length;
-  const scanned=D.kind==='PDF'&&words<20*(D.pages||1), piiN=Object.values(pii).reduce((a,r)=>a+r.reduce((x,y)=>x+y.n,0),0), author=D.meta&&D.meta.Author;
+  // PDFs whose Arabic comes out as presentation-form glyphs in visual order read as garbage: treat them like scans so the text is read optically.
+  const allT=paras.map(b=>b.text).join(''),pf=(allT.match(/[\uFB50-\uFDFF\uFE70-\uFEFF]/g)||[]).length,arL=(allT.match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g)||[]).length,garbled=D.kind==='PDF'&&arL>40&&pf/arL>.15;
+  const scanned=D.kind==='PDF'&&(words<20*(D.pages||1)||garbled), piiN=Object.values(pii).reduce((a,r)=>a+r.reduce((x,y)=>x+y.n,0),0), author=D.meta&&D.meta.Author;
   const auto=[
    {t:'نص قابل للقراءة آلياً',s:scanned?'bad':'ok',d:scanned?(MB.api.image?'المستند يبدو مصوّراً بلا طبقة نصية. استخرج نصه من تبويب «الصور والنص الضوئي» ثم حلّله.':'المستند يبدو مصوّراً بلا طبقة نصية. مستبين لا يتعرّف على الحروف ضوئياً (OCR)، فالتحليل ناقص.'):`${words} كلمة مستخرجة.`},
    {t:'معرّفات شخصية مباشرة في النص',s:piiN?'bad':'ok',d:piiN?Object.entries(pii).map(([k,r])=>`${k}: ${r.reduce((x,y)=>x+y.n,0)}`).join('، ')+'. اطمسها قبل المشاركة.':'لم يُرصد شيء بالأنماط المعروفة. أسماء الأشخاص لا تُرصد.'},
@@ -857,13 +860,13 @@ function analyzeDoc(){ const where=b=>b.page?'ص '+b.page:'فقرة '+b.i, paras
    {t:'عبارات تصنيف أو سرية',s:marks.length?'warn':'ok',d:marks.length?`وردت: ${marks.map(m=>'«'+m.v+'» ('+m.n+')').join('، ')}. تأكد أن مشاركة المستند مصرّح بها.`:'لم ترد عبارة سرية أو استخدام داخلي.'},
    {t:'روابط خارجية',s:facts['روابط'].length?'warn':'ok',d:facts['روابط'].length?`${facts['روابط'].length} رابط. تحقق أنها لا تكشف أنظمة داخلية.`:'لا روابط.'}];
   const app=auto.filter(x=>x.s!=='na'),man=DOC_MANUAL.filter(m=>D.checks[m.id]).length;
-  DA={paras,sents,words,chars:paras.reduce((a,b)=>a+b.text.length,0),ar:words?ar/words:0,types,ttr:words?types/words:0,kw,bigrams,keyS,secs,facts,pii,piiN,marks,scanned,dupP:Math.max(0,dupP),
+  DA={garbled,paras,sents,words,chars:paras.reduce((a,b)=>a+b.text.length,0),ar:words?ar/words:0,types,ttr:words?types/words:0,kw,bigrams,keyS,secs,facts,pii,piiN,marks,scanned,dupP:Math.max(0,dupP),
     medS:lens.length?ST.q(lens,.5):0,avgS:words/(sents.length||1),long,heads:D.blocks.filter(b=>b.t==='h'),auto,pass:app.filter(x=>x.s==='ok').length+man,total:app.length+DOC_MANUAL.length,where};
   DA.sub=substance(sents,D.blocks.filter(b=>b.t==='h'),D.name);
   DA.ins=docInsights(); }
 // مراجعة المضمون: what the text says, not how it looks. Pure; uses sentences from analyzeDoc. Rule-based, Arabic and English.
-const SUB_VAGUE=/(?<![\p{L}])(?:عند الحاجة|حسب الحاجة|عند اللزوم|كلما دعت الحاجة|قدر الإمكان|إن أمكن|متى أمكن|بشكل دوري|بصفة دورية|دورياً|دوريا|في الوقت المناسب|بالشكل المناسب|بما يراه مناسباً|بما يراه مناسبا|ما يراه مناسباً|ما يراه مناسبا|وفق ما يراه|حسب ما يراه|حسب تقدير|بالقدر الكافي|بصورة مناسبة|خلال فترة مناسبة|as needed|when necessary|where appropriate|as appropriate|periodically|from time to time|reasonable efforts)(?![\p{L}])/giu;
-const SUB_UNLIM=/(?<![\p{L}])(?:دون حد أعلى|بدون حد أعلى|بلا حد أعلى|دون سقف|بلا سقف|بلا حدود|دون حدود|صلاحية مطلقة|صلاحيات مطلقة|في جميع الحالات|في كل الحالات|دون الرجوع إلى|دون موافقة|بدون موافقة|دون إشعار|بدون إشعار|دون مراجعة|دون قيود|بلا قيود|دون استثناء|without limit|unlimited|in all cases|without approval|without notice)(?![\p{L}])/giu;
+const SUB_VAGUE=/(?<![\p{L}])(?:حسب ما تقتضيه المصلحة|وفق ما تقتضيه المصلحة|ما تقتضيه مصلحة العمل|حسب مقتضيات العمل|حسب الظروف|وفق الظروف|إذا لزم الأمر|عند الحاجة|حسب الحاجة|عند اللزوم|كلما دعت الحاجة|قدر الإمكان|إن أمكن|متى أمكن|بشكل دوري|بصفة دورية|دورياً|دوريا|في الوقت المناسب|بالشكل المناسب|بما يراه مناسباً|بما يراه مناسبا|ما يراه مناسباً|ما يراه مناسبا|وفق ما يراه|حسب ما يراه|حسب تقدير|بالقدر الكافي|بصورة مناسبة|خلال فترة مناسبة|as needed|when necessary|where appropriate|as appropriate|periodically|from time to time|reasonable efforts)(?![\p{L}])/giu;
+const SUB_UNLIM=/(?<![\p{L}])(?:صلاحية تقديرية كاملة|صلاحية تقديرية مطلقة|سلطة تقديرية مطلقة|سلطة تقديرية كاملة|يمكن الاستثناء|يجوز الاستثناء|يحق له الاستثناء|full discretion|sole discretion|exceptions may be granted|دون حد أعلى|بدون حد أعلى|بلا حد أعلى|دون سقف|بلا سقف|بلا حدود|دون حدود|صلاحية مطلقة|صلاحيات مطلقة|في جميع الحالات|في كل الحالات|دون الرجوع إلى|دون موافقة|بدون موافقة|دون إشعار|بدون إشعار|دون مراجعة|دون قيود|بلا قيود|دون استثناء|without limit|unlimited|in all cases|without approval|without notice)(?![\p{L}])/giu;
 const SUB_WEAK=/(?<![\p{L}])(?:يُفضّل|يفضل|يُفضل|يُستحسن|يستحسن|يُنصح|ينصح|يُرجى|يرجى|قد يتم|يمكن أن|should consider|is encouraged|preferably)(?![\p{L}])/giu;
 const SUB_MUST=/(?<![\p{L}])(?:يجب|يتعين|يتعيّن|يلتزم|يُلزم|يلزم|لا يجوز|يُمنع|يمنع|يُحظر|يحظر|must|shall|is prohibited)(?![\p{L}])/iu;
 const SUB_MAY=/(?<![\p{L}])(?:يجوز|يحق|يمكن|له أن|may|is allowed)(?![\p{L}])/iu;
@@ -872,8 +875,11 @@ const SUB_POLICY=/(سياس|لائح|نظام|إجراء|اجراء|دليل|ض�
 const SUB_ELEMS=[['الغرض أو الهدف',/الغرض|الهدف|أهداف|يهدف|تهدف|ترمي|purpose|objective/i],['النطاق',/النطاق|يسري|تسري|scope|applies to/i],['التعريفات',/تعريف|المصطلحات|definition/i],
  ['المسؤوليات والجهة المالكة',/مسؤول|المسؤوليات|الجهة المختصة|المالك|يتولى|owner|responsib/i],['تاريخ السريان أو الاعتماد',/تاريخ (?:السريان|النفاذ|الاعتماد|الإصدار)|يُعمل به|يعمل به|اعتمد|effective|approved on/i],
  ['دورية المراجعة المحددة',/(?:تُراجع|تراجع|مراجعة|يُحدّث|تحديث)[^.\n]{0,40}(?:(?<![\p{L}])كل(?![\p{L}])|سنوي|سنة|أشهر|شهر|annual|every)/iu],['المخالفات والجزاءات',/مخالف|جزاء|عقوب|مساءل|violation|sanction|disciplin/i]];
+const SUB_PLAN=/(خط[ةه](?![\p{L}])|الخطة|خطة|plan|استراتيج|برنامج|مشروع|roadmap)/iu;
+const SUB_PLAN_ELEMS=[['المسؤول عن التنفيذ',/مسؤول|يتولى|المالك|الجهة المنفذة|owner|responsib|lead/i],['الميزانية أو التكلفة',/ميزاني|موازن|تكلف|كلفة|ريال|دولار|budget|cost/i],
+ ['الجدول الزمني',/جدول زمني|خلال|بحلول|موعد|تاريخ|الربع|شهر|سنة|عام|timeline|deadline|by \d{4}|Q[1-4]/i],['مؤشرات قياس الإنجاز',/مؤشر|مستهدف|قياس|KPI|target|metric/i]];
 const SUB_STOP=new Set(['الذي','التي','هذه','هذا','جميع','عند','على','إلى','الى','عن','في','من','مع','أو','او','كل','أي','اي','دون','بدون','لكل','يجب','يجوز','يحق','يتم','تتم','الحالات','الحاجة','ذلك','بعد','قبل','حال','وفق','حسب']);
-const SUB_GENERIC=/^(?:موظف|موظفين|موظفون|مدير|اداره|ادارات|جهه|عمل|الاعمال|اعمال|يوم|ايام|شهر|سنه|المسؤول|مسؤول)$/;
+const SUB_GENERIC=/^(?:ماده|الماده|بند|فقره|لائحه|سياسه|نظام|موظف|موظفين|موظفون|مدير|اداره|ادارات|جهه|عمل|الاعمال|اعمال|يوم|ايام|شهر|سنه|المسؤول|مسؤول)$/;
 function substance(sents,heads,name){
   const hits=(rx)=>{ const m=new Map(); sents.forEach(s=>{ for(const x of s.text.matchAll(rx)){ const k=x[0]; const e=m.get(k)||{v:k,n:0,ctx:s.text.slice(0,160),b:s.b}; e.n++; m.set(k,e); } }); return [...m.values()].sort((a,b)=>b.n-a.n); };
   const vague=hits(SUB_VAGUE),unlim=hits(SUB_UNLIM),weak=hits(SUB_WEAK);
@@ -885,13 +891,14 @@ function substance(sents,heads,name){
   const gaps=sents.filter(s=>SUB_GAP.test(s.text)).map(s=>({t:s.text.slice(0,180),b:s.b}));
   const all=sents.map(s=>s.text).join('\n')+'\n'+(heads||[]).map(h=>h.text).join('\n');
   const policy=SUB_POLICY.test(String(name||''))||(heads||[]).slice(0,3).some(h=>SUB_POLICY.test(h.text))||must.length>=3;
-  const missing=policy?SUB_ELEMS.filter(([,rx])=>!rx.test(all)).map(([t])=>t):[];
+  const plan=!policy&&(SUB_PLAN.test(String(name||''))||(heads||[]).slice(0,3).some(h=>SUB_PLAN.test(h.text))||SUB_PLAN.test((sents[0]||{}).text||''));
+  const missing=policy?SUB_ELEMS.filter(([,rx])=>!rx.test(all)).map(([t])=>t):plan?SUB_PLAN_ELEMS.filter(([,rx])=>!rx.test(all)).map(([t])=>t):[];
   const nv=vague.reduce((a,x)=>a+x.n,0),nu=unlim.reduce((a,x)=>a+x.n,0),nw=weak.reduce((a,x)=>a+x.n,0);
   const score=sents.length?Math.max(0,100-Math.min(40,20*nu)-Math.min(30,15*conf.length)-Math.min(24,4*nv)-Math.min(15,5*nw)-Math.min(30,6*missing.length)-Math.min(30,6*gaps.length)):null;
-  return {vague,unlim,weak,conf,gaps,missing,policy,nv,nu,nw,score};
+  return {vague,unlim,weak,conf,gaps,missing,policy,plan,nv,nu,nw,score};
 }
 function docInsights(){ const st=[],wk=[],df=[],ac=[],cn=[],a=DA,add=(arr,t,e)=>arr.push({t,e}),nf=k=>a.facts[k].reduce((x,y)=>x+y.n,0);
-  if(a.scanned){ add(df,'المستند مصوّر بلا طبقة نصية','لا يمكن تحليل محتواه دون تعرّف ضوئي على الحروف'); add(ac,'حوّل المستند إلى نص بأداة OCR ثم أعد رفعه',`${a.words} كلمة فقط في ${D.pages} صفحة`); return {st,wk,df,ac,cn}; }
+  if(a.scanned){ add(df,a.garbled?'نص PDF العربي مشوّه (حروف مقلوبة أو بأشكالها الطباعية)':'المستند مصوّر بلا طبقة نصية',a.garbled?'يُقرأ نصه ضوئياً تلقائياً؛ النتيجة تُحدَّث عند الانتهاء':'لا يمكن تحليل محتواه دون تعرّف ضوئي على الحروف'); add(ac,'حوّل المستند إلى نص بأداة OCR ثم أعد رفعه',`${a.words} كلمة فقط في ${D.pages} صفحة`); return {st,wk,df,ac,cn}; }
   const subIns=()=>{const S=a.sub; if(S){ const q=x=>x.slice(0,4).map(v=>'«'+v.v+'»'+(v.n>1?' ×'+v.n:'')).join('، ');
     S.conf.slice(0,4).forEach(c=>add(df,'تعارض محتمل بين بندين',`«${c.a}» يقابله «${c.b}» (في: ${c.on.join('، ')})`)); if(S.conf.length) add(ac,'احسم التعارض بين البنود المتقابلة','اجعل الاستثناء محدداً بشروط وسقف وجهة اعتماد، أو احذف أحد البندين');
     if(S.nu){ add(df,'صلاحيات أو استثناءات مفتوحة بلا ضابط',q(S.unlim)+' · مثال: «'+S.unlim[0].ctx+'»'); add(ac,'ضع سقفاً وشروطاً وجهة اعتماد لكل صلاحية أو استثناء','عبارات مثل «دون حد أعلى» و«في جميع الحالات» تفتح باب التجاوز'); }
@@ -916,7 +923,7 @@ function docInsights(){ const st=[],wk=[],df=[],ac=[],cn=[],a=DA,add=(arr,t,e)=>
   const has=rx=>a.heads.some(h=>rx.test(AR_NORM(h.text)));
   if(H>=3&&a.words>600){ if(!has(/ملخص|مقدمه|تمهيد|نبذه|summary|introduction|overview|abstract/)) { add(wk,'لا قسم للملخص أو المقدمة بين العناوين','لم يرد عنوان يدل على ملخص أو مقدمة'); add(ac,'أضف ملخصاً في أول المستند','ثلاث إلى خمس جمل تذكر الغرض والنتيجة'); }
     if(!has(/توصي|خاتمه|خلاصه|نتائج|استنتاج|conclusion|recommend|next steps|findings/)) { add(wk,'لا قسم للخاتمة أو التوصيات بين العناوين','لم يرد عنوان يدل على خاتمة أو توصيات'); add(ac,'اختم المستند بقسم للنتائج أو التوصيات','إن كان المستند سياسة أو عقداً فقد لا يلزم'); } }
-  const thin=a.secs.filter(s=>s.level&&s.words<8); if(thin.length) add(df,'عناوين بلا محتوى يُذكر تحتها',thin.slice(0,4).map(s=>`«${s.title}» (${arN(s.words,['كلمة','كلمتان','كلمات','كلمة'])})`).join('، ')+(D.kind==='PDF'?'. في PDF قد يكون السبب خطأ في رصد العناوين.':''));
+  const thin=a.secs.filter(s=>s.level&&s.words<(a.sub&&a.sub.policy?3:8)); if(thin.length) add(df,'عناوين بلا محتوى يُذكر تحتها',thin.slice(0,4).map(s=>`«${s.title}» (${arN(s.words,['كلمة','كلمتان','كلمات','كلمة'])})`).join('، ')+(D.kind==='PDF'?'. في PDF قد يكون السبب خطأ في رصد العناوين.':''));
   if(a.piiN){ add(df,'المستند يحتوي معرّفات شخصية مباشرة',Object.entries(a.pii).map(([k,r])=>`${k}: ${r.reduce((x,y)=>x+y.n,0)}`).join('، ')); add(ac,'اطمس المعرّفات الشخصية قبل المشاركة','نزّل نسخة النص المطموسة من تبويب الامتثال وراجعها يدوياً'); }
   if(a.marks.length) add(df,'المستند موسوم بالسرية أو الاستخدام الداخلي',a.marks.map(m=>'«'+m.v+'»').join('، '));
   if(D.meta&&D.meta.Author) add(df,'البيانات الوصفية تكشف اسم المؤلف',`«${D.meta.Author}»`);
