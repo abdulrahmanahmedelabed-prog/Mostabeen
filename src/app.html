@@ -297,6 +297,9 @@ function parseCSV(text){ text=text.replace(/^﻿/,'').replace(/\r\n?/g,'\n');
   if(cur!==''||row.length){ row.push(cur); rows.push(row); } return rows; }
 const extOf=n=>(String(n).match(/\.([^./\\]+)$/)||['',''])[1].toLowerCase();
 const IMG_EXT=['jpg','jpeg','png','webp','gif','bmp','tif','tiff','heic','avif'];
+// Text files from Arabic Windows/Excel are often Windows-1256, not UTF-8: decode strictly as UTF-8 first, then fall back.
+function decodeText(buf){ const u=new Uint8Array(buf); try{ return new TextDecoder('utf-8',{fatal:true}).decode(u).replace(/^\uFEFF/,''); }catch(_){}
+  for(const enc of ['windows-1256','iso-8859-6']){ try{ return new TextDecoder(enc).decode(u); }catch(_){} } return new TextDecoder('utf-8').decode(u); }
 const readAs=(file,how)=>new Promise((ok,no)=>{ const r=new FileReader(); r.onerror=()=>no(new Error('read')); r.onload=()=>ok(r.result); how==='text'?r.readAsText(file):r.readAsArrayBuffer(file); });
 // Reads any supported file without touching the page. Resolves to one of:
 // {type:'table',rows,sheets?,name} {type:'doc',doc,name} {type:'image',file,name} {type:'html',html,name} {type:'zip',file,name} {type:'other',reason,name}
@@ -310,7 +313,7 @@ async function parseFile(file){ const name=file.relPath||file.webkitRelativePath
   if(['xlsx','xls','ods'].includes(ext)){ await loadLib('xlsx'); const buf=await readAs(file); const wb=XLSX.read(buf,{type:'array'}),sheets={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}).filter(x=>x.some(v=>String(v).trim()!=='')); if(rows.length>=3) sheets[n]=rows; });
     const names=Object.keys(sheets); if(!names.length) return {type:'other',name,reason:'لا ورقة فيها صف عناوين وصفّا بيانات على الأقل'}; const best=bestSheet(sheets); return {type:'table',rows:tableFrom(sheets[best]),sheets,sheet:best,name}; }
   if(file.size>200e6) return {type:'other',name,reason:'الملف أكبر من 200 ميغابايت'};
-  const text=await readAs(file,'text');
+  const text=decodeText(await readAs(file));
   if(ext==='html'||ext==='htm'||(!ext&&/^\s*<(!doctype html|html)/i.test(text))) return {type:'html',html:text,name};
   if(ext==='json'){ try{ const j=JSON.parse(text),arr=Array.isArray(j)?j:Object.values(j).find(Array.isArray); if(arr&&arr.length>=2&&arr.every(o=>o&&typeof o==='object'&&!Array.isArray(o))){ const keys=[...new Set(arr.flatMap(o=>Object.keys(o)))]; return {type:'table',rows:[keys,...arr.map(o=>keys.map(k=>o[k]==null?'':typeof o[k]==='object'?JSON.stringify(o[k]):String(o[k])))],name}; } }catch(_){} return {type:'doc',doc:readText(text,name),name}; }
   const first=text.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim()).slice(0,6),dl=['\t',';',','].map(d=>first.map(l=>l.split(d).length)).find(c=>c.length>=2&&c[0]>1&&c.every(x=>x===c[0]));
@@ -511,7 +514,7 @@ function mbWorker(){ MB.quiet=true; const inbox={}; let cache=null,spec=null,tok
         if(m.kind==='xlsx'){ if(!self.XLSX) (0,eval)(m.src); const wb=XLSX.read(await m.file.arrayBuffer(),{type:'array'}),sheets={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:false}).filter(x=>x.some(v=>String(v).trim()!=='')); if(rows.length>=3) sheets[n]=rows; });
           const names=Object.keys(sheets); if(!names.length){ post({id,op:'done',res:{empty:true}}); return; } const best=names.reduce((a,n)=>sheets[n].length>sheets[a].length?n:a,names[0]), first=tableFrom(sheets[best]), ig=pre(first,m);
           names.forEach(n=>sendRows(id,'sheet:'+n,sheets[n])); sendRows(id,'rows',first); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{sheets:names,sheet:best,skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
-        const rows=tableFrom(parseCSV(await m.file.text())), ig=pre(rows,m); sendRows(id,'rows',rows); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
+        const rows=tableFrom(parseCSV((b=>{ const u=new Uint8Array(b); try{ return new TextDecoder('utf-8',{fatal:true}).decode(u).replace(/^\uFEFF/,''); }catch(_){ try{ return new TextDecoder('windows-1256').decode(u); }catch(e){ return new TextDecoder().decode(u); } } })(await m.file.arrayBuffer()))), ig=pre(rows,m); sendRows(id,'rows',rows); if(ig&&ig.changed) sendRows(id,'clean',cache); post({id,op:'done',res:{skipped:S.skipped,ingest:ig}}); speculate(m.name); return; }
       if(m.op==='call'){ const ok=['integrity.corpus','integrity.table','factor.parallel']; if(!ok.includes(m.fn)) throw new Error('not allowed'); const [a,f]=m.fn.split('.'); post({id,op:'done',res:MB.api[a][f](...m.args)}); return; }
       if(m.op==='doc'){ D=m.doc; D.checks=D.checks||{}; analyzeDoc(); const bi=new Map(D.blocks.map((b,i)=>[b,i]));
         const walk=(x,d)=>{ if(!x||typeof x!=='object'||d>40) return x; if(bi.has(x)) return {__blk:bi.get(x)}; if(Array.isArray(x)) return x.map(v=>walk(v,d+1)); const p=Object.getPrototypeOf(x); if(p!==Object.prototype&&p!==null) return x; const o={}; for(const k in x){ o[k]=typeof x[k]==='function'?{__fn:k}:walk(x[k],d+1); } return o; };
@@ -793,8 +796,8 @@ function pdfPort(lib){ return pdfPortP||(pdfPortP=(async()=>{ try{ if(!(window.M
   lib.GlobalWorkerOptions.workerPort=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'}))); if(window.MB_SRC) delete window.MB_SRC.pdfw; }catch(e){ console.warn('pdf.js worker unavailable, parsing on the main thread',e); } })()); }
 // Common artefacts of Arabic text layers in PDFs: the lam-alef ligature comes out reversed at the start of a word
 // («األداء» → «الأداء»، «االستقبال» → «الاستقبال»), and the percent sign lands before the number or after its comma.
-function pdfArFix(t){ return String(t)
-  .replace(/(^|[^\p{L}])ا([أإآ])ل/gu,'$1ال$2').replace(/(^|[^\p{L}])اال/gu,'$1الا')
+function pdfArFix(t){ return String(t).replace(/[\u0000-\u0008\u000B-\u001F]/g,'')
+  .replace(/(^|[^\p{L}])ا([أإآ])ل/gu,'$1ال$2').replace(/(^|[^\p{L}])اال/gu,'$1الا').replace(/(^|[^\p{L}])ال(?=[ئؤ])/gu,'$1لا')
   .replace(/(\d+(?:[.٫]\d+)?)\s*([،,])\s*%/g,'$1%$2').replace(/(\d+(?:[.٫]\d+)?)\s+\.\s*%/g,'$1%').replace(/(\d)\.%/g,'$1%.').replace(/(^|[^\d.])%\s?(\d+(?:[.٫]\d+)?)(?![\d%])/g,'$1$2%'); }
 async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf'); const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc=window.pdfjsWorker?'':new URL(LIB.pdf[0][0],location.href).href; await pdfPort(lib); const pdf=await lib.getDocument({data:buf,isEvalSupported:false}).promise,lines=[];
   // Text of up to 8 pages is requested at once (pdf.js extracts it in its worker); lines are then built page by page in order.
@@ -805,12 +808,12 @@ async function readPdf(buf,name){ const bytes=buf.slice(0); await loadLib('pdf')
       if(cur&&Math.abs(y-cur.y)<Math.max(h,cur.h)*.5){ const gap=Math.min(Math.abs(x-(prev.x+prev.w)),Math.abs(prev.x-(x+w))); cur.text+=(gap>.2*h&&!/\s$/.test(cur.text)&&!/^\s/.test(it.str)?' ':'')+it.str; cur.h=Math.max(cur.h,h); }
       else{ cur={text:it.str,y,h,page:p}; lines.push(cur); } prev={x,w}; } }
   const hs=lines.filter(l=>l.text.trim()).map(l=>l.h).sort((a,b)=>a-b),body=hs.length?ST.q(hs,.5):10,blocks=[]; let par=null,last=null;
-  for(const l of lines){ const tx=pdfArFix(l.text.replace(/\s+/g,' ').trim()); if(!tx){ continue; }
+  let broken=0; for(const l of lines){ const raw=l.text; broken+=(raw.match(/(?:^|[^\p{L}])(?:ا[أإآ]ل|اال|ال[ئؤ])|[\u0000-\u0008\u000B-\u001F]/gu)||[]).length; const tx=pdfArFix(raw.replace(/\s+/g,' ').trim()); if(!tx){ continue; }
     if(l.h>=1.2*body&&tx.length<=90&&!/[.،:؛]$/.test(tx)){ blocks.push({t:'h',level:l.h>=1.6*body?1:2,text:tx,page:l.page}); par=null; last=l; continue; }
     const brk=!par||!last||last.page!==l.page&&/[.!?؟:]$/.test(par.text)||last.page===l.page&&Math.abs(last.y-l.y)>1.7*Math.max(last.h,l.h);
     if(brk){ par={t:'p',text:tx,page:l.page}; blocks.push(par); } else par.text+=(/-$/.test(par.text)?'':' ')+tx; last=l; }
   let meta=null; try{ const m=await pdf.getMetadata(); meta=m&&m.info?{Title:m.info.Title,Author:m.info.Author,Creator:m.info.Creator,Producer:m.info.Producer}:null; }catch(_){}
-  return {name,kind:'PDF',blocks,tables:[],pages:pdf.numPages,meta,bytes,pdf}; }
+  return {name,kind:'PDF',blocks,tables:[],pages:pdf.numPages,meta,bytes,pdf,pdfBroken:broken}; }
 function readText(text,name){ const blocks=text.replace(/\r\n?/g,'\n').split(/\n\s*\n|\n/).map(s=>s.trim()).filter(Boolean).map(s=>/^#{1,6}\s/.test(s)?{t:'h',level:s.match(/^#+/)[0].length,text:s.replace(/^#+\s*/,'')}:{t:'p',text:s}); return {name,kind:'نص',blocks,tables:[],pages:null,meta:null}; }
 function sampleDoc(){ const h=(text,level=1)=>({t:'h',level,text}),p=text=>({t:'p',text});
   loadDoc({name:'مستند تجريبي',kind:'Word',sample:true,pages:null,meta:null,blocks:[h('سياسة العمل عن بُعد'),
@@ -905,6 +908,7 @@ function substance(sents,heads,name){
   return {vague,unlim,weak,conf,gaps,missing,policy,plan,nv,nu,nw,score};
 }
 function docInsights(){ const st=[],wk=[],df=[],ac=[],cn=[],a=DA,add=(arr,t,e)=>arr.push({t,e}),nf=k=>a.facts[k].reduce((x,y)=>x+y.n,0);
+  if(!a.scanned&&D.kind==='PDF'&&D.pdfBroken>=2) add(wk,'نص PDF فيه حروف مقلوبة من برنامج التصدير',`رُصدت ${D.pdfBroken} علامة (مثل «الئحة» بدل «لائحة»)، فبعض الكلمات قد لا تُفهم وقد تفوت بعض الملاحظات. للحصول على أدق نتيجة حلّل ملف Word الأصلي إن توفر.`);
   if(a.scanned){ add(df,a.garbled?'نص PDF العربي مشوّه (حروف مقلوبة أو بأشكالها الطباعية)':'المستند مصوّر بلا طبقة نصية',a.garbled?'يُقرأ نصه ضوئياً تلقائياً؛ النتيجة تُحدَّث عند الانتهاء':'لا يمكن تحليل محتواه دون تعرّف ضوئي على الحروف'); add(ac,'حوّل المستند إلى نص بأداة OCR ثم أعد رفعه',`${a.words} كلمة فقط في ${D.pages} صفحة`); return {st,wk,df,ac,cn}; }
   const subIns=()=>{const S=a.sub; if(S){ const q=x=>x.slice(0,4).map(v=>'«'+v.v+'»'+(v.n>1?' ×'+v.n:'')).join('، ');
     S.conf.slice(0,4).forEach(c=>add(df,'تعارض محتمل بين بندين',`«${c.a}» يقابله «${c.b}» (في: ${c.on.join('، ')})`)); if(S.conf.length) add(ac,'احسم التعارض بين البنود المتقابلة','اجعل الاستثناء محدداً بشروط وسقف وجهة اعتماد، أو احذف أحد البندين');

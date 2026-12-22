@@ -366,7 +366,11 @@
     const rest = files.filter(f => !isHTMLName(f.name)), p = f => f.relPath || f.webkitRelativePath || f.name;
     return rest.every(f => /_files\//i.test(p(f)) || (/\.(css|js|mjs|woff2?|ttf|eot|otf|map|ico)$/i.test(f.name) && ASSET.test(f.name))) ? html : null;
   }
-  const readText = f => f.text ? f.text() : new Promise((ok, no) => { const r = new FileReader(); r.onerror = no; r.onload = () => ok(r.result); r.readAsText(f); });
+  // saved pages declare their charset (old Arabic sites use windows-1256); otherwise strict UTF-8, then windows-1256
+  const readText = async f => { const buf = f.arrayBuffer ? await f.arrayBuffer() : await new Promise((ok, no) => { const r = new FileReader(); r.onerror = no; r.onload = () => ok(r.result); r.readAsArrayBuffer(f); });
+    const u = new Uint8Array(buf), head = new TextDecoder('latin1').decode(u.subarray(0, 2048)), cs = (head.match(/charset\s*=\s*["']?([\w-]+)/i) || [])[1];
+    if (cs && !/utf-?8/i.test(cs)){ try { return new TextDecoder(cs).decode(u); } catch (_){ } }
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u).replace(/^\uFEFF/, ''); } catch (_){ try { return new TextDecoder('windows-1256').decode(u); } catch (e){ return new TextDecoder().decode(u); } } };
   async function loadHTMLFiles(files){
     const pages = [];
     for (let i = 0; i < files.length; i++){
