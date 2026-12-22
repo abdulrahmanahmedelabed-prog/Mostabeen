@@ -430,13 +430,20 @@
     let near = [], passages = [], flags = [], checks = [], engine = 'own', igRaw = null;
     const ig = api('integrity');
     // the cross-file scan runs in a worker when possible (plain copies of the fields it reads); same result
-    const lite = () => items.map(x => ({ path: x.path, name: x.name, type: x.type, text: x.text, info: x.info && { phash: x.info.phash }, image: x.image && { phash: x.image.phash }, doc: !x.text && x.doc && x.doc.blocks ? { blocks: x.doc.blocks.map(b => ({ text: b.text })) } : undefined }));
+      // Two near-identical files are usually versions of one document: what changed matters more than deleting one.
+    function versionDiff(ta, tb){ const sp = t => String(t || '').split(/(?<=[.!؟?:؛])\s+|\n+/).map(x => x.trim()).filter(x => x.length > 3), A1 = sp(ta), B1 = sp(tb);
+      const norm = x => x.replace(/[\d٠-٩][\d٠-٩,.٬٫]*/g, '#').replace(/\s+/g, ' '), nA = new Map(A1.map(x => [norm(x), x])), nB = new Map(B1.map(x => [norm(x), x]));
+      const changed = [], onlyA = [], onlyB = [];
+      A1.forEach(x => { if (B1.includes(x)) return; const o = nB.get(norm(x)); if (o) changed.push({ a: x, b: o }); else onlyA.push(x); });
+      B1.forEach(x => { if (A1.includes(x) || nA.has(norm(x))) return; onlyB.push(x); });
+      return { changed: changed.slice(0, 10), onlyA: onlyA.slice(0, 10), onlyB: onlyB.slice(0, 10), n: changed.length + onlyA.length + onlyB.length }; }
+  const lite = () => items.map(x => ({ path: x.path, name: x.name, type: x.type, text: x.text, info: x.info && { phash: x.info.phash }, image: x.image && { phash: x.image.phash }, doc: !x.text && x.doc && x.doc.blocks ? { blocks: x.doc.blocks.map(b => ({ text: b.text })) } : undefined }));
     let wr = null; if (ig && ig.corpus && MB.workerCall) wr = await MB.workerCall('integrity.corpus', lite());
     if (ig && ig.corpus){ const r = wr || safe(() => ig.corpus(items), null); if (r && Array.isArray(r.flags)){ igRaw = r; engine = 'integrity'; flags = r.flags.filter(x => x && x.t); checks = r.checks || []; } }
     const docs = items.filter(x => x.text && x.type !== 'table').map(x => ({ id: x.id, tokens: words(x.text).slice(0, 20000) })).filter(d => d.tokens.length >= 20);
     const pairs = similarPairs(docs);
     pairs.forEach(p => { const A2 = items[p.a], B2 = items[p.b]; if (A2.hash && A2.hash === B2.hash) return;
-      if (p.j >= .5) near.push({ a: A2.path, b: B2.path, j: p.j });
+      if (p.j >= .5) near.push({ a: A2.path, b: B2.path, j: p.j, diff: versionDiff(A2.text, B2.text) });
       else passages.push({ a: A2.path, b: B2.path, j: p.j, shared: p.shared, excerpt: longestRun(docs[p.ia].tokens, docs[p.ib].tokens).slice(0, 400) }); });
     // tables: identical content with different bytes
     const tabs = new Map(); items.filter(x => x.type === 'table' && x.text).forEach(x => { const h = fnv(x.text); if (!tabs.has(h)) tabs.set(h, []); tabs.get(h).push(x); });

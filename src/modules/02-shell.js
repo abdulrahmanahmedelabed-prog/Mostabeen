@@ -271,8 +271,15 @@
     if (md === 'corpus'){
       const d = S.corpus && S.corpus.dup, ov = MB.api.overview, G = d && ov && ov.dupGroups ? safe(() => ov.dupGroups(d)) || [] : [];
       if (!G.length && !dups.length) return '<p class="sh-note">لم نجد نسخاً مكررة.</p>';
+      // versions: near-identical files whose wording or numbers differ are shown as a comparison, not offered for deletion
+      const vers = (d && d.near || []).filter(p => p.diff && p.diff.n > 0);
+      const vHTML = vers.length ? vers.slice(0, 3).map(p => { const df = p.diff, nm = x => String(x).split('/').pop();
+        const rows = [...df.changed.map(c => `<li>${ico('warn')}<span><b>تغيّر:</b> ${E(c.a)}<br><b>إلى:</b> ${E(c.b)}</span></li>`), ...df.onlyB.map(x => `<li>${ico('warn')}<span><b>أُضيف في «${E(nm(p.b))}»:</b> ${E(x)}</span></li>`), ...df.onlyA.map(x => `<li>${ico('warn')}<span><b>حُذف من «${E(nm(p.b))}»:</b> ${E(x)}</span></li>`)].slice(0, 8);
+        return `<div class="sh-inc"><p><span class="sh-tag warn">${ico('dup')}نسختان من المستند نفسه بفروق</span></p><p class="sh-note">«${E(nm(p.a))}» و«${E(nm(p.b))}»: ${E(countAr(df.n, ['فرق', 'فرقان', 'فروق', 'فرقاً']))}. لا تحذف أياً منهما قبل التأكد أيهما المعتمدة.</p><ul class="sh-list">${rows.join('')}</ul></div>`; }).join('') : '';
+      const exactOnly = G.filter(g => g.exact);
+      if (vers.length && !exactOnly.length) return vHTML;
       if (!G.length) return `<p><span class="sh-tag warn">${ico('dup')}رُصد تشابه بين بعض الملفات</span></p>${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}اعرض الملفات المتشابهة</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
-      return `<p id="shell-dup-sum" class="sh-dupsum">${ico('dup')}<span>${E(dupSummary(G, (S.corpus.items || []).length))}</span></p>
+      return `${vHTML}<p id="shell-dup-sum" class="sh-dupsum">${ico('dup')}<span>${E(dupSummary(vers.length ? exactOnly : G, (S.corpus.items || []).length))}</span></p>
         <details class="sh-groups" id="shell-dup-groups"><summary>اعرض المجموعات</summary><ol>${G.slice(0, 20).map((g, i) => `<li><b>المجموعة ${i + 1}</b> · ${E(countAr(g.files.length, F_FILE))}${g.exact ? '' : ' (بعضها متقارب لا متطابق)'}<br><small>${g.files.slice(0, 12).map(f => `<bdi dir="ltr">${E(f)}</bdi>`).join('، ')}${g.files.length > 12 ? ` و${E(countAr(g.files.length - 12, F_FILE))} أخرى` : ''}</small></li>`).join('')}</ol>${G.length > 20 ? `<p class="sh-note">تظهر أول 20 مجموعة؛ القائمة الكاملة في قسم التكرار.</p>` : ''}</details>
         ${dupTab ? `<button type="button" class="sh-btn" id="shell-dup" data-shell-tab="${dupTab}">${ico('dup')}افتح قسم التكرار</button>` : ''}${tipBtn('dup')}${tipBox('dup')}`;
     }

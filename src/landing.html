@@ -252,3 +252,5 @@ ul.dll a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
   var src=document.querySelector('#dl-other a[data-os="'+os+'"]'), m=document.getElementById('dl-main'), n=document.getElementById('dl-main-note');
   if(src&&m){ m.href=src.getAttribute('href'); m.textContent=names[os]; if(n) n.textContent=src.getAttribute('data-note')||''; } })();</script>
 <script>document.documentElement.dir='rtl';document.documentElement.lang='ar';</script>
+<script>// Visiting this page also saves the app on the device, so it opens without internet later (even if the app page was never opened).
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)) addEventListener('load',function(){ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){}); });</script>

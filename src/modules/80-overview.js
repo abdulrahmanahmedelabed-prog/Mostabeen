@@ -141,6 +141,10 @@
     if (m.weights) m.weights.items.slice().sort((x, y) => (y.risk || 0) - (x.risk || 0)).slice(0, 3).filter(x => (x.risk || 0) > 0)
       .forEach(x => L.push({ t: `ابدأ بتحسين «${x.name}»`, e: `أهمية ${x.importance}، خطورة ${x.severity}، أداء ${Math.round(x.performance)} من 100`, severity: clamp5(x.severity || 3), tab: 'weights', src: 'الأوزان' }));
     if (m.audit) (m.audit.findings || []).slice(0, 5).forEach(x => L.push({ t: (x.status === 'n' ? 'عالج عدم المطابقة: ' : 'استكمل المطابقة الجزئية: ') + x.req, e: x.ref || '', severity: clamp5(x.sev), tab: tab.t('audit-t', 'audit', 'audit-c'), src: 'قائمة الفحص' }));
+    if (cur){ // several files: say which file to fix and which version to keep
+      (cur.dup && cur.dup.near || []).filter(p => p.diff && p.diff.n > 0).slice(0, 3).forEach(p => L.push({ t: `حدّد النسخة المعتمدة بين «${String(p.a).split('/').pop()}» و«${String(p.b).split('/').pop()}» وأرشف الأخرى`, e: `${p.diff.n} فرق في النص أو الأرقام`, severity: 4, tab: 'cdup', src: 'التكرار' }));
+      (cur.items || []).map(x => ({ x, c: x.card })).filter(o => o.c && isFinite(o.c.overall) && o.c.overall < 70).sort((u, v) => u.c.overall - v.c.overall).slice(0, 3)
+        .forEach(o => L.push({ t: `عالج ملاحظات «${o.x.name}» (${Math.round(o.c.overall)} من 100)`, e: (o.c.weaknesses || []).slice(0, 2).map(w => w.t).join(' · '), severity: o.c.overall < 55 ? 5 : 4, tab: 'cfind', src: 'الملفات' })); }
     m.plan = mergeActions(L).map(x => Object.assign(x, { tab: x.tabs.find(has) || '' }));
     return m;
   }
